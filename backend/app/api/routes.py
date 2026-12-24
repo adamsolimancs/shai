@@ -245,7 +245,7 @@ def _search_text(value: str | None) -> str | None:
     text = fold_name(value or "")
     if len(text) > MAX_SEARCH_LENGTH:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "code": "INVALID_SEARCH",
                 "message": f"Search must be at most {MAX_SEARCH_LENGTH} characters.",
@@ -260,7 +260,7 @@ def _season_type(value: str) -> str:
     canonical = canonical_season_type(value)
     if canonical is None:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "code": "INVALID_SEASON_TYPE",
                 "message": "Season type must be one such as Regular Season or Playoffs.",
@@ -730,7 +730,7 @@ async def search_suggestions(
     query = q.strip()
     if len(query) < 2:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "code": "QUERY_TOO_SHORT",
                 "message": "Search queries must contain at least two characters.",

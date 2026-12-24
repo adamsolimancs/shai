@@ -65,11 +65,11 @@ jobs:
       - name: Black
         run: black --check .
 
+      - name: Install PostgreSQL and Redis for integration tests
+        run: sudo apt-get update && sudo apt-get install -y redis-server redis-tools postgresql postgresql-contrib
+
       - name: Pytest
         run: pytest
-
-      - name: Install local Redis for rate-limit integration
-        run: sudo apt-get update && sudo apt-get install -y redis-server redis-tools
 
       - name: Atomic Redis visitor and service rate limits
         run: python -m integration.rate_limit_redis

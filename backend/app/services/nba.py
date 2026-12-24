@@ -600,7 +600,7 @@ class NBAStatsClient:
         if not stat_field:
             supported = ", ".join(sorted(LEAGUE_LEADER_STAT_FIELDS))
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail={
                     "code": "INVALID_STAT_CATEGORY",
                     "message": (

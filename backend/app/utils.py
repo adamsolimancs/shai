@@ -37,7 +37,7 @@ def validate_season(season: str) -> str:
     match = SEASON_REGEX.fullmatch(season or "")
     if not match:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "code": "INVALID_SEASON",
                 "message": "Season must be formatted as YYYY-YY.",
@@ -49,7 +49,7 @@ def validate_season(season: str) -> str:
     expected_end = (start_year + 1) % 100
     if expected_end != end_suffix:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "code": "INVALID_SEASON",
                 "message": "Season end year must match start+1 (e.g. 2024-25).",
@@ -66,7 +66,7 @@ def parse_date(value: str | None, field: str) -> date | None:
         parsed = datetime.strptime(value, "%Y-%m-%d").date()
     except ValueError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "code": "INVALID_DATE",
                 "message": f"{field} must use YYYY-MM-DD.",
@@ -79,7 +79,7 @@ def parse_date(value: str | None, field: str) -> date | None:
 def validate_date_range(date_from: date | None, date_to: date | None) -> None:
     if date_from and date_to and date_from > date_to:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "code": "INVALID_RANGE",
                 "message": "date_from must be on/before date_to.",
