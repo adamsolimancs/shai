@@ -604,23 +604,11 @@ BOX_MINUTES = """
 """
 
 
-def _box_totals(group: str, where: str) -> str:
-    """SQL for exact season totals from box scores, one row per `group`."""
-    sums = ", ".join(
-        f"COALESCE(sum(p.{stat}), 0)::float8 AS total_{stat}" for stat in _COUNTING_STATS[1:]
-    )
-    return f"""
-      SELECT {group}, count(*) AS games, sum({BOX_MINUTES}) AS total_minutes, {sums}
-      FROM {{schema}}.games g JOIN {{schema}}.boxscore_players p USING (game_id)
-      WHERE {where} AND {PLAYED} GROUP BY {group}
-    """
-
-
-_TOTAL_COLUMNS = ", ".join(f"box.total_{stat}" for stat in _COUNTING_STATS)
+_TOTAL_COLUMNS = ", ".join(f"s.{stat} AS total_{stat}" for stat in _COUNTING_STATS)
 
 
 def _season_totals(row: dict[str, Any]) -> dict[str, float | None]:
-    """Season totals from box scores, or from one-decimal averages if a game is missing."""
+    """The league's season totals, or an estimate from one-decimal averages without them."""
 
     def total(stat: str) -> float | None:
         exact, average = row[f"total_{stat}"], row[stat]
@@ -637,16 +625,11 @@ async def fetch_player_career(
     player_id: int,
     season_type: str,
 ) -> list[dict[str, Any]]:
-    # Read the type from the player's own rows: a filter on games makes PostgreSQL walk every
-    # game of the league instead of starting from the player index.
-    player_games = "p.player_id = $1 AND substr(p.game_id, 3, 1) = $3"
     rows = await supabase.fetch(
         f"""
-        SELECT s.season AS season_id, s.team_id, t.abbreviation, i.birthdate,
+        SELECT s.season AS season_id, s.team_id, t.abbreviation, s.player_age, i.birthdate,
           {_SEASON_STAT_COLUMNS}, {_TOTAL_COLUMNS}
         FROM {{schema}}.player_season_stats s
-        LEFT JOIN ({_box_totals("g.season", player_games)}) box
-          ON box.season = left(s.season, 4)::int AND box.games = s.games_played
         LEFT JOIN {{schema}}.teams t USING (team_id)
         LEFT JOIN {{schema}}.player_info i ON i.player_id = s.player_id
         WHERE s.player_id = $1 AND s.season_type = $2
@@ -654,7 +637,6 @@ async def fetch_player_career(
         """,
         str(player_id),
         season_type,
-        GAME_TYPE_DIGITS[season_type],
     )
     results = []
     for row in rows:
@@ -670,8 +652,8 @@ async def fetch_player_career(
                 **averages,
                 **totals,
                 "team_abbreviation": team_identity(row["team_id"], season, row)["abbreviation"],
-                # The league lists a player's age on February 1 of the season.
-                "player_age": _age_on(birthdate, date(season_year(season) + 1, 2, 1)),
+                "player_age": row["player_age"]
+                or _age_on(birthdate, date(season_year(season) + 1, 2, 1)),
                 "games_played": games,
                 "games_started": row["games_started"] or 0,
             }
@@ -692,26 +674,19 @@ async def fetch_player_stats(
     """One page of season averages (or totals), top scorers first, as rows and total."""
     totals = per_mode == "Totals"
     args = [season, season_type, team_id, page_size, (page - 1) * page_size]
-    value, columns, box = "s.points_pg", "", ""
-    if totals:
-        args += [season_year(season), GAME_TYPE_DIGITS[season_type]]
-        value = "COALESCE(box.total_points, s.points_pg * s.games_played)"
-        columns = f", {_TOTAL_COLUMNS}"
-        season_games = f"g.season = $6 AND {GAME_TYPE} = $7"
-        box = f"""LEFT JOIN ({_box_totals("p.player_id", season_games)}) box
-          ON box.player_id = s.player_id AND box.games = s.games_played"""
+    value = "COALESCE(s.points, s.points_pg * s.games_played)" if totals else "s.points_pg"
     rows = await supabase.fetch(
         f"""
         WITH filtered AS (
-          SELECT s.*, {value} AS rank_value{columns}
-          FROM {{schema}}.player_season_stats s {box}
+          SELECT s.*, {value} AS rank_value
+          FROM {{schema}}.player_season_stats s
           WHERE s.season = $1 AND s.season_type = $2 AND ($3::bigint IS NULL OR s.team_id = $3)
         ), page AS (
           SELECT * FROM filtered ORDER BY rank_value DESC NULLS LAST, player_id
           LIMIT $4 OFFSET $5
         )
         SELECT n.total, s.player_id, s.team_id, t.abbreviation, {_SEASON_STAT_COLUMNS},
-          {columns.replace("box.", "s.").lstrip(", ") + "," if totals else ""}
+          {_TOTAL_COLUMNS},
           COALESCE(NULLIF(p.full_name, ''), NULLIF(i.display_name, '')) AS player_name
         FROM (SELECT count(*) AS total FROM filtered) n
         LEFT JOIN page s ON true
