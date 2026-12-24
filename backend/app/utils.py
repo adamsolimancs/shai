@@ -12,7 +12,7 @@ from fastapi import HTTPException, status
 
 from .schemas import PaginationMeta
 
-SEASON_REGEX = re.compile(r"^(?P<start>\d{4})-(?P<end>\d{2})$")
+SEASON_REGEX = re.compile(r"(?P<start>[0-9]{4})-(?P<end>[0-9]{2})")
 
 T = TypeVar("T")
 
@@ -22,9 +22,10 @@ _PLAIN_LETTERS = str.maketrans({"đ": "d", "ø": "o", "ł": "l", "ı": "i"})
 
 def fold_name(value: str) -> str:
     """Lowercase a name and drop its accents, so "Jokic" finds "Jokić"."""
-    decomposed = unicodedata.normalize("NFKD", value.strip().lower())
+    # PostgreSQL text cannot hold a NUL character.
+    decomposed = unicodedata.normalize("NFKD", value.replace("\0", "")).lower()
     plain = "".join(char for char in decomposed if not unicodedata.combining(char))
-    return plain.translate(_PLAIN_LETTERS)
+    return plain.translate(_PLAIN_LETTERS).strip()
 
 
 def like_literal(value: str) -> str:
@@ -33,7 +34,7 @@ def like_literal(value: str) -> str:
 
 
 def validate_season(season: str) -> str:
-    match = SEASON_REGEX.match(season or "")
+    match = SEASON_REGEX.fullmatch(season or "")
     if not match:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

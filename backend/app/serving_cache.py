@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
+from urllib.parse import quote
 
 from .config import Settings
 from .franchises import nba_today, season_for_date
@@ -56,9 +57,17 @@ def cache_prefix(settings: Settings) -> str:
 
 
 def cache_key(settings: Settings, *parts: str) -> str:
-    prefix = cache_prefix(settings)
-    joined = ":".join(part.strip(":") for part in parts)
-    return f"{prefix}:{joined}" if joined else prefix
+    """Join the parts of a key, percent-encoding each one.
+
+    No part can then contain the separator, so two lists of parts never give one key, and
+    none can end in a suffix the cache reserves, such as ``:stale``.
+    """
+    return ":".join([cache_prefix(settings), *(quote(part, safe=" =") for part in parts)])
+
+
+def _optional(value: str | None) -> str:
+    """A caller's text as ``q=text``, so that it never equals ``all``, which means absent."""
+    return f"q={value}" if value else "all"
 
 
 def season_ttl(season: str, ttl: int) -> int:
@@ -124,10 +133,11 @@ def players_key(
     page: int,
     page_size: int,
 ) -> str:
+    # The workers clear "players:{season}:*", so the version comes after the season.
     active_part = "all" if active is None else ("active" if active else "inactive")
-    search_part = fold_name(search or "")
+    search_part = _optional(fold_name(search or ""))
     return cache_key(
-        settings, "players", season, active_part, search_part or "all", f"{page}x{page_size}"
+        settings, "players", season, "v2", active_part, search_part, f"{page}x{page_size}"
     )
 
 
@@ -161,11 +171,12 @@ def player_shots_key(
     return cache_key(
         settings,
         "player_shots",
+        "v2",
         str(player_id),
         season,
         team_part,
-        date_from or "all",
-        date_to or "all",
+        _optional(date_from),
+        _optional(date_to),
     )
 
 

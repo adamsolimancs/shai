@@ -185,6 +185,61 @@ async def test_player_list_includes_history_and_ignores_accents(api):
 
 
 @pytest.mark.asyncio
+async def test_a_search_is_never_served_as_the_full_player_list(api):
+    async def total(**params):
+        body = await api.get("players", season=SEASON, **params)
+        return body["meta"]["pagination"]["total"]
+
+    # Same cache throughout, in both orders.
+    assert await total(search="all") == 1  # Ray Allen
+    assert await total() == 10
+    assert await total(search="all") == 1
+    assert await total(search=" ") == 10
+    for text in ("all:1x50", "a:b", "%", "100%", "%3A", "\0"):
+        assert await total(search=text) == (10 if text == "\0" else 0), text
+    assert await total(active=False, search="payton") == 1
+
+
+@pytest.mark.asyncio
+async def test_caller_values_are_bounded_before_the_cache_and_the_database(api):
+    stored, queries = [], []
+    cache_set, fetch = api.cache.set, api.database.fetch
+
+    async def record_set(key, *args, **kwargs):
+        stored.append(key)
+        return await cache_set(key, *args, **kwargs)
+
+    async def record_fetch(query, *args):
+        queries.append(query)
+        return await fetch(query, *args)
+
+    api.cache.set, api.database.fetch = record_set, record_fetch
+    huge = "9" * 4000
+    rejected = {
+        "players": [{"search": "x" * 81}, {"search": "\ufdfa" * 80}, {"page": huge}],
+        "league_standings": [{"league_id": "00:x"}, {"season_type": "all"}],
+        "games": [{"team_id": huge}, {"team_abbr": "L\0L"}, {"page": huge}],
+        "players/stats": [{"team_id": huge}, {"page": huge}],
+        "league/leaders": [{"season_type": "x:y"}, {"stat_category": "PTS:5"}],
+        "teams/stats": [{"team_id": huge}, {"measure": "Base:x"}],
+        f"players/{huge}/gamelog": [{}],
+        "players/1/shots": [{"team_id": huge}, {"date_from": "all"}],
+    }
+    for path, queries_params in rejected.items():
+        for params in queries_params:
+            await api.get(path, expect=422, **{"season": SEASON, **params})
+    for path in ("info", "bio", "awards", "career"):
+        await api.get(f"players/{huge}/{path}", expect=422)
+    for path in ("details", "history"):
+        await api.get(f"teams/{huge}/{path}", expect=422)
+    await api.get("teams", expect=422, season=f"{SEASON}\n")
+    # Text after a real ID could otherwise name the box score's own cache metadata.
+    for game_id in ("0022600001:observation:v1", "0022600001:stale", "0022600001:", huge):
+        await api.get(f"boxscores/{game_id}", expect=404)
+    assert (stored, queries) == ([], [])
+
+
+@pytest.mark.asyncio
 async def test_search_suggestions_match_names_typed_without_accents(api):
     data = (await api.get("search/suggestions", q="jokic"))["data"]
     assert [(row["id"], row["name"]) for row in data] == [(203999, "Nikola Jokić")]

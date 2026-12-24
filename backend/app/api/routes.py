@@ -10,6 +10,7 @@ from datetime import date
 from typing import Annotated, Any, Literal
 
 import asyncpg
+from annotated_types import Interval
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from ..auth import require_api_key
@@ -124,6 +125,7 @@ from ..serving_cache import (
     teams_key,
 )
 from ..utils import (
+    fold_name,
     paginate,
     pagination_meta,
     parse_date,
@@ -165,6 +167,12 @@ async def authenticate_and_rate_limit(
         await rate_limiter.check(f"peer:{peer}")
     await service_rate_limiter.check(api_key)
 
+
+# Limits on caller values, which end up in cache keys and queries.
+EntityId = Annotated[int, Interval(ge=0, le=2**31 - 1)]
+GAME_ID = re.compile(r"[0-9]{1,10}")
+MAX_PAGE = 10_000
+MAX_SEARCH_LENGTH = 80
 
 router = APIRouter(prefix="/v1", dependencies=[Depends(authenticate_and_rate_limit)])
 logger = logging.getLogger("data_source")
@@ -230,6 +238,21 @@ def _parse_game_date(value: Any) -> date | None:
         except ValueError:
             return None
     return None
+
+
+def _search_text(value: str | None) -> str | None:
+    """Fold a search once and bound it, because folding can lengthen some characters."""
+    text = fold_name(value or "")
+    if len(text) > MAX_SEARCH_LENGTH:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "code": "INVALID_SEARCH",
+                "message": f"Search must be at most {MAX_SEARCH_LENGTH} characters.",
+                "retryable": False,
+            },
+        )
+    return text or None
 
 
 def _season_type(value: str) -> str:
@@ -701,7 +724,7 @@ async def search_suggestions(
     request: Request,
     supabase: SupabaseDep,
     resolver: ResolverDep,
-    q: str = Query(..., min_length=2, max_length=80),
+    q: str = Query(..., min_length=2, max_length=MAX_SEARCH_LENGTH),
     limit: int = Query(8, ge=1, le=20),
 ) -> Envelope[list[SearchSuggestion]]:
     query = q.strip()
@@ -738,14 +761,15 @@ async def league_standings(
     client: NBAClientDep,
     settings: SettingsDep,
     season: str = Query(..., description="Season like 2024-25"),
-    league_id: str = Query("00"),
+    league_id: str = Query("00", pattern="^[0-9]{2}$"),
     season_type: str = Query("Regular Season"),
     nocache: bool = Query(False, description="Bypass cache (admin only)."),
 ) -> Envelope[list[LeagueStanding]]:
     validate_season(season)
-    key = standings_key(settings, season, league_id, season_type)
+    canonical_type = _season_type(season_type)
+    key = standings_key(settings, season, league_id, canonical_type)
     # The table holds NBA regular seasons; other leagues and season types are snapshots.
-    in_table = league_id == "00" and canonical_season_type(season_type) == "Regular Season"
+    in_table = league_id == "00" and canonical_type == "Regular Season"
     stored = await _read_database(
         request,
         cache=cache,
@@ -762,7 +786,7 @@ async def league_standings(
     )
     if stored:
         return success(request, stored[0] or [], cache=stored[1])
-    result = await client.get_league_standings(league_id, season, season_type)
+    result = await client.get_league_standings(league_id, season, canonical_type)
     if not in_table:
         await _store_snapshot(supabase, key, [_row_to_dict(item) for item in result.data])
     return _live(request, result)
@@ -776,22 +800,25 @@ async def players(
     client: NBAClientDep,
     settings: SettingsDep,
     season: str = Query(...),
-    search: str | None = Query(None, max_length=80, description="Name contains, accents ignored"),
+    search: str | None = Query(
+        None, max_length=MAX_SEARCH_LENGTH, description="Name contains, accents ignored"
+    ),
     active: bool | None = Query(None),
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(50, ge=1, le=200),
 ) -> Envelope[list[Player]]:
     validate_season(season)
+    search_text = _search_text(search)
     page_size = min(page_size, settings.pagination_max_page_size)
     stored = await _read_database(
         request,
         cache=cache,
         supabase=supabase,
         settings=settings,
-        key=players_key(settings, season, active, search, page, page_size),
+        key=players_key(settings, season, active, search_text, page, page_size),
         ttl=TTLS.players,
         fetch=lambda database: fetch_players(
-            database, active=active, search=search, page=page, page_size=page_size
+            database, active=active, search=search_text, page=page, page_size=page_size
         ),
     )
     if stored:
@@ -818,8 +845,8 @@ async def games(
     supabase: SupabaseDep,
     client: NBAClientDep,
     season: str = Query(...),
-    team_id: int | None = Query(None),
-    team_abbr: str | None = Query(None),
+    team_id: EntityId | None = None,
+    team_abbr: str | None = Query(None, pattern="^[A-Za-z]{0,5}$"),
     date_from: str | None = Query(None),
     date_to: str | None = Query(None),
     game_status: Literal["final", "upcoming"] | None = Query(
@@ -828,7 +855,7 @@ async def games(
     order: Literal["asc", "desc"] | None = Query(
         None, description="By date. Newest first, or soonest first for upcoming games."
     ),
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(50, ge=1, le=200),
     per_team: bool = Query(False),
     nocache: bool = Query(False, description="Bypass cache (admin only)."),
@@ -923,7 +950,7 @@ async def player_gamelog(
     supabase: SupabaseDep,
     client: NBAClientDep,
     settings: SettingsDep,
-    player_id: int,
+    player_id: EntityId,
     season: str = Query(...),
     season_type: str = Query("Regular Season"),
     date_from: str | None = Query(None),
@@ -964,7 +991,7 @@ async def player_career(
     supabase: SupabaseDep,
     client: NBAClientDep,
     settings: SettingsDep,
-    player_id: int,
+    player_id: EntityId,
     season_type: str = Query("Regular Season"),
 ) -> Envelope[list[PlayerCareerStatsRow]]:
     canonical_type = _season_type(season_type)
@@ -991,7 +1018,7 @@ async def player_awards(
     supabase: SupabaseDep,
     client: NBAClientDep,
     settings: SettingsDep,
-    player_id: int,
+    player_id: EntityId,
 ) -> Envelope[list[PlayerAward]]:
     stored = await _read_database(
         request,
@@ -1014,7 +1041,7 @@ async def player_bio(
     supabase: SupabaseDep,
     client: NBAClientDep,
     settings: SettingsDep,
-    player_id: int,
+    player_id: EntityId,
     season: str | None = Query(None, description="Season like 2024-25"),
 ) -> Envelope[PlayerBio | None]:
     season = validate_season(season or season_for_date(nba_today()))
@@ -1039,7 +1066,7 @@ async def player_info(
     supabase: SupabaseDep,
     client: NBAClientDep,
     settings: SettingsDep,
-    player_id: int,
+    player_id: EntityId,
 ) -> Envelope[PlayerInfo | None]:
     stored = await _read_database(
         request,
@@ -1065,6 +1092,8 @@ async def full_boxscore(
     game_id: str,
     nocache: bool = Query(False, description="Bypass cache (admin only)."),
 ) -> Envelope[BoxScoreGame]:
+    if not GAME_ID.fullmatch(game_id):
+        raise _boxscore_not_found()
     nocache_allowed = _allow_nocache(request, settings, nocache)
     key = boxscore_key(settings, game_id)
     miss_source = "database"
@@ -1139,9 +1168,9 @@ async def player_shots(
     supabase: SupabaseDep,
     client: NBAClientDep,
     settings: SettingsDep,
-    player_id: int,
+    player_id: EntityId,
     season: str = Query(...),
-    team_id: int | None = Query(None),
+    team_id: EntityId | None = None,
     date_from: str | None = Query(None),
     date_to: str | None = Query(None),
 ) -> Envelope[list[ShotLocation]]:
@@ -1180,7 +1209,7 @@ async def team_details(
     supabase: SupabaseDep,
     client: NBAClientDep,
     settings: SettingsDep,
-    team_id: int,
+    team_id: EntityId,
     nocache: bool = Query(False, description="Bypass cache (admin only)."),
 ) -> Envelope[TeamDetail]:
     stored = await _read_database(
@@ -1214,7 +1243,7 @@ async def team_history(
     supabase: SupabaseDep,
     client: NBAClientDep,
     settings: SettingsDep,
-    team_id: int,
+    team_id: EntityId,
     season_type: str = Query("Regular Season"),
     per_mode: Literal["PerGame", "Totals"] = Query("Totals"),
     limit: int = Query(10, ge=1, le=50),
@@ -1291,7 +1320,7 @@ async def teams_stats(
     season: str = Query(...),
     measure: Literal["Base", "Advanced", "FourFactors"] = Query("Base"),
     per_mode: Literal["PerGame", "Totals"] = Query("PerGame"),
-    team_id: int | None = Query(None),
+    team_id: EntityId | None = None,
 ) -> Envelope[list[TeamStatsRow]]:
     return await _build_team_stats_response(
         request,
@@ -1313,7 +1342,7 @@ async def team_stats(
     supabase: SupabaseDep,
     client: NBAClientDep,
     settings: SettingsDep,
-    team_id: int,
+    team_id: EntityId,
     season: str = Query(...),
     measure: Literal["Base", "Advanced", "FourFactors"] = Query("Base"),
     per_mode: Literal["PerGame", "Totals"] = Query("PerGame"),
@@ -1342,8 +1371,8 @@ async def player_stats(
     season_type: str = Query("Regular Season"),
     measure: Literal["Base", "Advanced", "Misc", "Scoring", "Usage"] = Query("Base"),
     per_mode: Literal["PerGame", "Totals"] = Query("PerGame"),
-    team_id: int | None = Query(None),
-    page: int = Query(1, ge=1),
+    team_id: EntityId | None = None,
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(50, ge=1, le=200),
 ) -> Envelope[list[PlayerStatsRow]]:
     validate_season(season)
