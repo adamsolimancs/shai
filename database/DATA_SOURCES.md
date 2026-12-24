@@ -25,6 +25,10 @@ The daily job is described in [PIPELINE.md](../PIPELINE.md), and the importer in
 Games, box scores and standings start in 1996–97, because the archive has no schedule,
 standings or season totals before that.
 
+`202612240002_nba_record_errors.sql` corrects two mistakes in the NBA's records in a database
+that already has them. Apply it after the seed files that came with it are in use, because an
+import with the older ones puts the mistakes back. It can be applied again.
+
 ## Licenses and credit
 
 | Source | Used for | Terms |

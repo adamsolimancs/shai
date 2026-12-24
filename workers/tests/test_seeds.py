@@ -7,9 +7,9 @@ import subprocess
 import unittest
 from collections import Counter
 
-import enrich_nba
 from postgres_fixture import TEAM_IDS, DatabaseTest
 
+import enrich_nba
 from nba_archive import directory, publish
 from nba_archive.sources import season_label
 

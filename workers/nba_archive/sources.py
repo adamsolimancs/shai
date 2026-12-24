@@ -65,6 +65,7 @@ def request(url, headers=None, timeout=30):
                     raise ConnectionError(f"{url} ended after {len(body)} of {length} bytes")
                 return body, response.headers
         except HTTPError as error:
+            error.close()
             if error.code == 304:
                 return None, error.headers
             if error.code == 404:

@@ -109,6 +109,8 @@ class DailyTest(CommandTest):
                     code, receipt = self.daily()
                     self.assertEqual(code, expected, receipt)
                     self.assertTrue(receipt["errors" if expected else "warnings"])
+                    if name != "schedule":  # The other sources were still imported.
+                        self.assertEqual(receipt["latest_result"], "2026-12-22")
                     self.assertEqual(self.contents(), stored)
 
     def test_any_source_can_be_a_day_late(self):
