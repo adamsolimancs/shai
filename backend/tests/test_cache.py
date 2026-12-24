@@ -128,3 +128,17 @@ async def test_init_cache_uses_upstash_when_configured(monkeypatch: pytest.Monke
 
     await cache.close()
     assert captured["closed"] is True
+
+
+@pytest.mark.asyncio
+async def test_memory_cache_drops_the_oldest_entries_and_can_forget_one(monkeypatch):
+    cache = InMemoryCacheBackend(Settings(_env_file=None))
+    monkeypatch.setattr(cache, "MAX_ENTRIES", 2, raising=False)
+    for key in ("a", "b", "a", "c"):  # Writing "a" again makes "b" the oldest.
+        await cache.set(key, key, ttl=60)
+    assert [await cache.get_stale(key) for key in ("a", "b", "c")] == ["a", None, "c"]
+    await cache.delete("a")
+    await cache.delete("never-stored")
+    assert await cache.get("a") is None
+    await cache.close()
+    assert await cache.get_stale("c") is None

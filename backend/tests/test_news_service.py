@@ -267,3 +267,61 @@ async def test_feeds_are_merged_newest_first_and_limited():
     articles, _ = await service.get_latest()
     assert [article.title for article in articles] == ["6", "5", "4", "3", "2"]
     assert {article.source for article in articles} == {"ESPN", "CBS Sports"}
+
+
+@pytest.mark.asyncio
+async def test_one_failing_feed_leaves_the_other():
+    service, _ = _service()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "espn" in request.url.host:
+            return httpx.Response(200, text="<rss><unfinished")
+        return httpx.Response(200, text=RSS.format(name="a", summary=""))
+
+    _serve(service, handler)
+    articles, meta = await service.get_latest()
+    assert [article.source for article in articles] == ["CBS Sports"]
+    assert meta.stale is False
+
+
+@pytest.mark.asyncio
+async def test_news_survives_a_broken_cache_and_a_broken_database():
+    class Down:
+        async def fetch(self, *_args):
+            raise OSError("connection refused")
+
+    service, cache = _service(Settings(**PRODUCTION), Down())
+
+    async def broken(*_args, **_kwargs):
+        raise OSError("cache unavailable")
+
+    cache.get = cache.get_stale = cache.set = broken
+    _serve(service, lambda _request: httpx.Response(200, text=RSS.format(name="a", summary="")))
+    articles, _ = await service.get_latest()
+    assert articles[0].title == "NBA trade"
+    # With the feeds gone too there is nothing left to show, and that is a clear error.
+    _serve(service, lambda _request: httpx.Response(503))
+    with pytest.raises(NewsUpstreamError):
+        await service.get_latest()
+
+
+@pytest.mark.asyncio
+async def test_unreadable_stored_articles_are_skipped_and_times_become_utc():
+    good = _row("good", timedelta(hours=1))
+    local = datetime.fromisoformat(good["published_at"]).replace(tzinfo=None)
+    rows = [{**good, "published_at": local.isoformat()}, {**good, "published_at": "soon"}]
+    service, _ = _service(Settings(**PRODUCTION), DummySupabase(rows))
+    _serve(service, lambda _request: pytest.fail("stored news is recent enough"))
+    articles, _ = await service.get_latest()
+    assert [article.published_at for article in articles] == [local.replace(tzinfo=UTC)]
+
+
+def test_feed_items_without_the_basics_are_skipped():
+    service, _ = _service()
+    item = RSS.format(name="a", summary="")
+    for broken in (
+        item.replace("NBA trade", " "),
+        item.replace("https://example.com/nba/a", ""),
+        item.replace("Tue, 22 Dec 2026 10:00:00 GMT", "yesterday"),
+    ):
+        assert service._parse_rss_feed(broken, source="ESPN") == []
