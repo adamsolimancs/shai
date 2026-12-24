@@ -1,12 +1,21 @@
-"""A tiny season in the archive's own file format, for the importer tests."""
+"""A tiny season in the archive's own file format, and a local server that hands it out."""
 
+import csv
+import json
+import os
 import sys
+import threading
 from datetime import datetime, timezone
+from email.utils import format_datetime, parsedate_to_datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
+from urllib.parse import parse_qs, urlsplit
 
 import duckdb
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from nba_archive import directory, sources  # noqa: E402
 from nba_archive.sources import FILES, SourceFile  # noqa: E402
 
 OBSERVED = datetime(2026, 12, 24, 15, tzinfo=timezone.utc)
@@ -23,13 +32,12 @@ def write_parquet(path, rows):
     columns = {key: KINDS[next((type(row[key]) for row in rows if row[key] is not None), str)]
                for key in rows[0]}
     path.parent.mkdir(parents=True, exist_ok=True)
-    connection = duckdb.connect()
-    connection.execute("CREATE TABLE t (" + ", ".join(
-        f'"{key}" {kind}' for key, kind in columns.items()) + ")")
-    connection.executemany(f"INSERT INTO t VALUES ({', '.join('?' * len(columns))})",
-                           [list(row.values()) for row in rows])
-    connection.execute("COPY t TO '" + str(path).replace("'", "''") + "' (FORMAT parquet)")
-    connection.close()
+    # Reading JSON is many times faster than inserting row by row.
+    staged = path.with_suffix(".json")
+    staged.write_text(json.dumps(rows))
+    with duckdb.connect() as connection:
+        connection.read_json(str(staged), columns=columns).write_parquet(str(path))
+    staged.unlink()
 
 
 class SeasonFiles:
@@ -39,7 +47,7 @@ class SeasonFiles:
         self.directory, self.year = Path(directory), year
         self.rows = {name: [] for name in ("schedule", "team_boxes", "player_boxes", "standings",
                                            "player_stats", "team_stats", "rosters", "coaches",
-                                           "espn_schedule", "espn_team_boxes")}
+                                           "draft", "espn_schedule", "espn_team_boxes")}
         for team_id in range(1610612737, 1610612767 if year > 2004 else 1610612766):
             city, name, _, conference = NAMES.get(
                 team_id, (f"City {team_id % 100}", f"Team {team_id % 100}", "", "East"))
@@ -131,6 +139,27 @@ class SeasonFiles:
                         "off_rating_rank": 3, "def_rating": 110.0, "def_rating_rank": 9,
                         "net_rating": 2.0})
 
+    def roster(self, team_id, player_id, name, **details):
+        self.rows["rosters"].append({
+            "player_id": player_id, "player": name, "team_id": team_id, "num": "7",
+            "position": "G-F", "height": "6-6", "weight": "210", "school": "Duke",
+            "birth_date": "MAR 03, 1998", "exp": "4", "season": self.year, **details})
+
+    def full_rosters(self):
+        """Twelve players a team, the least that counts as a complete file."""
+        for team_id in range(1610612737, 1610612767):
+            for number in range(12):
+                player_id = team_id % 100 * 100 + number
+                self.roster(team_id, player_id, f"Player {player_id}")
+
+    def coach(self, team_id, name, kind="Head Coach", order=1):
+        self.rows["coaches"].append({"team_id": team_id, "coach_name": name, "coach_type": kind,
+                                     "sort_sequence": order})
+
+    def drafted(self, player_id, round_number, overall):
+        self.rows["draft"].append({"person_id": player_id, "season": self.year,
+                                   "round_number": round_number, "overall_pick": overall})
+
     def write(self):
         files = {}
         for name, rows in self.rows.items():
@@ -139,3 +168,165 @@ class SeasonFiles:
                 write_parquet(path, rows)
                 files[name] = SourceFile(path, OBSERVED)
         return files
+
+
+def full_season(folder):
+    """December 24, 2026: three results, one game to come, and every source present."""
+    season = SeasonFiles(folder)
+    season.game("0022600001", "2026-12-20", WARRIORS, LAKERS, (110, 104))
+    season.game("0022600002", "2026-12-21", CELTICS, SPURS, (99, 120))
+    season.game("0022600003", "2026-12-22", LAKERS, CELTICS, (101, 100))
+    season.game("0022600004", "2026-12-25", LAKERS, WARRIORS)
+    season.espn("2026-12-20", WARRIORS, LAKERS, start="2026-12-21T03:00Z", score=(110, 104),
+                periods=([30, 30, 30, 20], [26, 26, 26, 26]))
+    season.espn("2026-12-25", LAKERS, WARRIORS, start="2026-12-26T01:00Z",
+                status="STATUS_SCHEDULED")
+    season.espn_turnovers("2026-12-20", WARRIORS, 2, 5)  # The box score has 2 a team.
+    season.player_season(471, "Player LAL 1", LAKERS, 2, 60, reb=11.0)
+    season.player_season(381, "Player BOS 1", CELTICS, 2, 45)
+    season.team_seasons()
+    season.full_rosters()
+    season.coach(LAKERS, "Lakers Coach")
+    season.coach(WARRIORS, "Warriors Coach")
+    season.drafted(4700, 1, 3)
+    return season
+
+
+def write_seeds(folder):
+    """Small stand-ins for the committed seeds, which take seconds to load."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    index = dict.fromkeys(["player_id", "first_name", "last_name", "position", "jersey", "height",
+                           "weight", "school", "country", "draft_year", "draft_round",
+                           "draft_number", "from_year", "to_year"], "")
+    line = {"season": "1961-62", "season_type": "Regular Season", "player_id": 76375,
+            "team_id": WARRIORS, "age": 25, "gp": 80, "gs": "", "min": 3882, "pts": 4029,
+            "oreb": "", "dreb": "", "reb": 2052, "ast": 192, "stl": "", "blk": "", "tov": "",
+            "pf": 123, "fgm": 1597, "fga": 3159, "fg3m": "", "fg3a": "", "ftm": 835, "fta": 1363}
+    for name, rows in {
+        "players.csv": [
+            {**index, "player_id": 76375, "first_name": "Wilt", "last_name": "Chamberlain",
+             "position": "C", "weight": 275, "draft_year": 1959, "from_year": 1959,
+             "to_year": 1972},
+            {**index, "player_id": 893, "first_name": "Michael", "last_name": "Jordan"},
+            {**index, "player_id": 4700, "first_name": "Player", "last_name": "4700",
+             "country": "France"}],
+        "awards.csv": [{"player_id": 76375, "season": "1961-62", "description": "All-NBA",
+                        "subtype1": "Kia Motors", "team_number": 1}],
+        "starts.csv": [{"season": "2003-04", "season_type": "Regular Season", "player_id": 471,
+                        "games_started": 1}],
+        "careers.csv": [line, {**line, "season_type": "Playoffs", "gp": 12, "pts": 420}, {
+            **line, "season": "1995-96", "player_id": 893, "team_id": 1610612741, "age": 33,
+            "gp": 82, "gs": 82, "min": 3090, "pts": 2491, "oreb": 148, "dreb": 395, "reb": 543,
+            "ast": 352, "stl": 180, "blk": 42, "tov": 197, "pf": 195, "fgm": 916, "fga": 1850,
+            "fg3m": 111, "fg3a": 260, "ftm": 548, "fta": 657}],
+    }.items():
+        with (folder / name).open("w", newline="", encoding="utf-8") as file:
+            writer = csv.DictWriter(file, rows[0].keys())
+            writer.writeheader()
+            writer.writerows(rows)
+    (folder / "teams.json").write_text(json.dumps([{
+        "team_id": team_id, "year_founded": 1947, "arena": "Arena ", "owner": "Owner",
+        "head_coach": "Seed Coach", "championships": [], "conference_titles": [],
+        "division_titles": [], "hall_of_famers": [], "retired_numbers": [], "social_sites": {},
+    } for team_id in (LAKERS, WARRIORS)]))
+    return folder
+
+
+def scoreboard_event(day, home, away, score, status="STATUS_FINAL"):
+    def side(where, team_id, points):
+        return {"homeAway": where, "team": {"id": str(ESPN_IDS[team_id])}, "score": str(points)}
+    return {"date": f"{day}T23:00Z", "status": {"type": {"name": status}},
+            "competitions": [{"timeValid": True, "competitors": [
+                side("home", home, score[0]), side("away", away, score[1])]}]}
+
+
+class ArchiveServer:
+    """Serves a season the way GitHub and ESPN do, on this machine only.
+
+    `faults` maps a source name, a (name, season) pair or "scoreboard" to an HTTP status, to
+    bytes sent instead of the file, or to "cut" for a transfer that ends early. `events` maps a
+    day such as "20261223" to ESPN's events. `sent` lists the files handed out in full.
+    """
+
+    def __init__(self, folder):
+        self.folder, self.faults, self.events, self.sent = Path(folder), {}, {}, []
+
+    def __enter__(self):
+        archive = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                archive.answer(self)
+
+            def log_message(self, *_):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, args=[0.01], daemon=True).start()
+        base = f"http://127.0.0.1:{self.server.server_port}"
+        real = sources.urlopen
+
+        def urlopen(request, **options):
+            if not request.full_url.startswith("http://127.0.0.1:"):
+                raise AssertionError(f"A test tried to reach {request.full_url}")
+            return real(request, **options)
+
+        self.patches = [
+            mock.patch.object(sources, "RELEASES", f"{base}/releases"),
+            mock.patch.object(sources, "ESPN_SCOREBOARD", f"{base}/scoreboard"),
+            mock.patch.object(sources, "urlopen", urlopen),
+            mock.patch.object(sources.time, "sleep"),
+            mock.patch.object(directory, "SEEDS", write_seeds(self.folder / "seeds")),
+        ]
+        for patch in self.patches:
+            patch.start()
+        return self
+
+    def __exit__(self, *_):
+        for patch in self.patches:
+            patch.stop()
+        self.server.shutdown()
+        self.server.server_close()
+
+    def publish(self, season, observed=OBSERVED):
+        """Put a season's files up and return their bytes, by source name."""
+        files = {name: file.path.read_bytes() for name, file in season.write().items()}
+        self.replace(season.year, files, observed)
+        return files
+
+    def replace(self, year, files, observed):
+        for name, body in files.items():
+            path = self.folder / f"{FILES[name]}_{year}.parquet"
+            path.write_bytes(body)
+            os.utime(path, (observed.timestamp(), observed.timestamp()))
+
+    def answer(self, handler):
+        url = urlsplit(handler.path)
+        if url.path == "/scoreboard":
+            fault = self.faults.get("scoreboard")
+            body = json.dumps({"events": self.events.get(parse_qs(url.query)["dates"][0], [])})
+            body, stamp = body.encode(), OBSERVED
+        else:
+            stem, _, year = url.path.removeprefix("/releases/").rpartition("_")
+            name = next(key for key, value in FILES.items() if value == stem)
+            fault = self.faults.get(name) or self.faults.get((name, int(year[:4])))
+            path = self.folder / url.path.removeprefix("/releases/")
+            if not path.is_file():
+                return handler.send_error(404)
+            body = path.read_bytes()
+            stamp = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+        if isinstance(fault, int):
+            return handler.send_error(fault)
+        since = handler.headers["If-Modified-Since"]
+        if since and stamp <= parsedate_to_datetime(since):
+            handler.send_response(304)
+            return handler.end_headers()
+        if isinstance(fault, bytes):
+            body = fault
+        handler.send_response(200)
+        handler.send_header("Last-Modified", format_datetime(stamp, usegmt=True))
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body[:len(body) // 2] if fault == "cut" else body)
+        self.sent.append(url.path)

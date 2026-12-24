@@ -5,14 +5,23 @@ from datetime import date, datetime, timedelta, timezone
 from email.message import Message
 from pathlib import Path
 from unittest import mock
-from urllib.error import HTTPError, URLError
+from urllib.error import URLError
 
 import duckdb
-from archive_fixture import CELTICS, LAKERS, OBSERVED, SPURS, WARRIORS, SeasonFiles
+from archive_fixture import (
+    CELTICS,
+    LAKERS,
+    OBSERVED,
+    SPURS,
+    WARRIORS,
+    ArchiveServer,
+    SeasonFiles,
+    write_seeds,
+)
 
 import import_archive
 from nba_archive import directory, sources
-from nba_archive.mapping import ArchiveError, line_score, map_season, rounded
+from nba_archive.mapping import ArchiveError, espn_team_id, line_score, map_season, rounded
 
 TODAY = date(2026, 12, 24)
 
@@ -101,6 +110,44 @@ class MappingTest(unittest.TestCase):
         self.assertEqual(players["440"]["minutes"], "39:00")
         self.assertEqual(players["440"]["start_position"], "G")
 
+    def test_minutes_decide_who_played_whatever_the_comment_says(self):
+        season = SeasonFiles(self.directory)
+        season.game("0022600001", "2026-12-20", WARRIORS, LAKERS, (110, 104))
+        lines = season.rows["player_boxes"]
+        lines[1]["comment"] = "DNP - Coach's Decision"
+        lines.append({**lines[1], "person_id": 990, "minutes": "0:00"})
+        players = {row["player_id"]: row["minutes"]
+                   for row in self.table(season, "boxscore_players")}
+        self.assertEqual(players["441"], "48:00")
+        self.assertNotIn("990", players)
+
+    def test_arena_is_only_known_for_the_current_season(self):
+        # ESPN gives an old game the name its arena has today.
+        season = SeasonFiles(self.directory, year=2010)
+        season.game("0020900001", "2009-12-20", WARRIORS, LAKERS, (110, 104))
+        season.espn("2009-12-20", WARRIORS, LAKERS, start="2009-12-21T03:00Z", score=(110, 104))
+        [box] = self.table(season, "boxscores")
+        self.assertIsNone(box["arena"])
+        self.assertEqual(box["attendance"], "18064")
+
+    def test_first_charlotte_team_and_new_orleans_share_an_espn_id(self):
+        self.assertEqual(espn_team_id(3, 2002), 1610612766)
+        self.assertEqual(espn_team_id(3, 2003), 1610612740)
+        self.assertIsNone(espn_team_id(999, 2003))  # An All-Star or touring team.
+
+    def test_starters_are_marked_and_counted_only_since_the_nba_records_them(self):
+        def starts(year, game_id, day):
+            season = SeasonFiles(f"{self.directory}/{year}", year=year)
+            season.game(game_id, day, WARRIORS, LAKERS, (110, 104))
+            season.rows["player_boxes"][1]["position"] = ""
+            season.player_season(440, "Starter", WARRIORS, 1, 10)
+            season.player_season(441, "Bench", WARRIORS, 1, 10)
+            tables = self.map(season).tables
+            return ([row["games_started"] for row in tables["player_season_stats"].dicts()],
+                    [row["start_position"] for row in tables["boxscore_players"].dicts()][:2])
+        self.assertEqual(starts(2018, "0021700001", "2017-12-20"), ([1, 0], ["G", None]))
+        self.assertEqual(starts(2017, "0021600001", "2016-12-20"), ([None, None], [None, None]))
+
     def test_team_turnovers_count_only_when_both_sources_agree_on_the_players(self):
         season = SeasonFiles(self.directory)
         season.game("0022600001", "2026-12-20", WARRIORS, LAKERS, (110, 104))
@@ -155,6 +202,27 @@ class MappingTest(unittest.TestCase):
         self.assertNotIn("player_season_stats", mapped.tables)
         self.assertIn("2 wins and 1 losses", mapped.errors[0])
         self.assertIn("gp", mapped.errors[1])
+
+    def test_unreadable_file_costs_only_its_own_tables(self):
+        season = SeasonFiles(self.directory)
+        season.game("0022600001", "2026-12-20", CELTICS, LAKERS, (100, 90))
+        season.espn("2026-12-20", CELTICS, LAKERS, start="2026-12-21T00:00Z", score=(100, 90))
+        season.player_season(471, "Player LAL 1", LAKERS, 20, 400)
+        files = season.write()
+        files["standings"].path.write_bytes(b"not parquet")
+        del season.rows["espn_schedule"][0]["status_type_name"]
+        season.rows["standings"].clear()
+        files["espn_schedule"] = season.write()["espn_schedule"]
+        mapped = map_season(2027, files, today=TODAY, now=OBSERVED)
+        self.assertEqual([error.split(" ")[0] for error in mapped.errors],
+                         ["standings", "espn_schedule"])
+        self.assertIn("status_type_name", mapped.errors[1])
+        self.assertNotIn("league_standings", mapped.tables)
+        for table in ("games", "boxscores", "player_season_stats"):
+            self.assertEqual(len(mapped.tables[table]), 1)
+        files["schedule"].path.write_bytes(b"not parquet")
+        with self.assertRaisesRegex(ArchiveError, "The schedule cannot be read"):
+            map_season(2027, files, today=TODAY, now=OBSERVED)
 
     def test_player_totals_averages_and_unknown_starts(self):
         season = SeasonFiles(self.directory, year=2004)
@@ -211,6 +279,92 @@ class MappingTest(unittest.TestCase):
         with self.assertRaises(ArchiveError):
             map_season(2027, {}, today=TODAY, now=OBSERVED)
 
+    def test_schedule_with_repeated_or_no_games_is_refused(self):
+        season = SeasonFiles(self.directory)
+        season.game("0012600001", "2026-10-05", LAKERS, WARRIORS, (100, 90))
+        with self.assertRaisesRegex(ArchiveError, "0 rows"):
+            self.map(season)
+        for _ in range(2):
+            season.game("0022600001", "2026-12-20", LAKERS, WARRIORS, (110, 104))
+        with self.assertRaisesRegex(ArchiveError, "2 rows and 1 distinct"):
+            self.map(season)
+
+    def test_a_season_older_than_the_archive_is_refused(self):
+        with self.assertRaisesRegex(ArchiveError, "before 1996-97"):
+            map_season(1996, {}, today=TODAY, now=OBSERVED)
+
+
+class DirectoryTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name)
+        seeds = mock.patch.object(directory, "SEEDS", write_seeds(self.folder / "seeds"))
+        seeds.start()
+        self.addCleanup(seeds.stop)
+        self.older = SeasonFiles(self.folder, year=2026)
+        self.season = SeasonFiles(self.folder)
+        self.season.full_rosters()
+
+    def map(self):
+        self.errors = []
+        tables, self.rostered, self.label = directory.map_directory(
+            {2026: self.older.write(), 2027: self.season.write()}, "now", self.errors)
+        return {name: {str(row.get("player_id", row.get("team_id"))): row for row in rows.dicts()}
+                for name, rows in tables.items()}
+
+    def test_the_current_roster_wins_and_an_old_one_only_fills_gaps(self):
+        self.older.roster(SPURS, 4700, "Player 4700", num="55", weight="199", school="Kansas")
+        self.older.roster(SPURS, 76375, "Wilt Chamberlain", weight="1", school="Kansas")
+        self.season.rows["rosters"] = [row for row in self.season.rows["rosters"]
+                                       if row["player_id"] != 4700]
+        self.season.roster(LAKERS, 4700, "Player 4700", num="8", school="", exp="R")
+        tables = self.map()
+        current, retired = (tables["player_info"][key] for key in ("4700", "76375"))
+        self.assertEqual((current["jersey"], current["team_id"], current["position"],
+                          current["birthdate"], current["country"], current["roster_status"]),
+                         ("8", LAKERS, "Guard-Forward", "1998-03-03", "France", "Active"))
+        self.assertEqual((current["season_experience"], current["from_year"],
+                          current["to_year"]), (0, 2026, 2026))
+        self.assertEqual((retired["school"], retired["team_id"], retired["roster_status"],
+                          retired["to_year"]), ("Kansas", None, "Inactive", 1972))
+        self.assertEqual(tables["players"]["76375"]["weight"], 275)
+        self.assertEqual((self.label, len(self.rostered)), ("2026-27", 360))
+
+    def test_an_incomplete_roster_file_says_nothing_about_who_was_released(self):
+        self.season.rows["rosters"].pop()
+        info = self.map()["player_info"]
+        self.assertEqual(self.rostered, set())
+        self.assertIsNone(info["76375"]["roster_status"])
+        self.assertEqual(info["4700"]["roster_status"], "Active")
+
+    def test_a_draft_pick_fills_a_gap_and_undrafted_stays_empty(self):
+        self.season.drafted(4700, 1, 3)
+        self.season.drafted(76375, 2, 40)
+        self.season.drafted(4701, 0, 0)
+        self.season.drafted(-1, 1, 1)
+        players = self.map()["players"]
+        self.assertEqual([(players[key]["draft_year"], players[key]["draft_pick"])
+                          for key in ("4700", "76375", "4701")],
+                         [(2026, "Round 1, Pick 3"), (1959, "Round 2, Pick 40"), (2026, None)])
+
+    def test_an_interim_head_coach_counts_and_an_assistant_does_not(self):
+        self.season.coach(LAKERS, "Assistant", "Assistant Coach", 1)
+        self.season.coach(LAKERS, " Interim ", "Interim Head Coach", 2)
+        details = self.map()["team_details"]
+        self.assertEqual((details[str(LAKERS)]["head_coach"], details[str(LAKERS)]["arena"]),
+                         ("Interim", "Arena"))
+
+    def test_unreadable_files_are_reported_once_and_count_as_missing(self):
+        files = self.season.write()
+        files["rosters"].path.write_bytes(b"not parquet")
+        errors = []
+        tables, rostered, _ = directory.map_directory({2027: files}, "now", errors)
+        directory.map_directory({2027: files}, "now", errors)
+        self.assertEqual((rostered, len(errors)), (set(), 1))
+        self.assertIn("rosters cannot be read", errors[0])
+        self.assertEqual(len(tables["player_info"]), 3)
+
 
 class SourceTest(unittest.TestCase):
     def test_old_careers_keep_unrecorded_statistics_and_folded_clubs_empty(self):
@@ -230,9 +384,6 @@ class SourceTest(unittest.TestCase):
         self.assertEqual(rows["17", "1994-95", "Regular Season"]["team_id"], 1610612745)
         self.assertEqual(rows["17", "1994-95", "Regular Season"]["games_played"], 76)
 
-    def test_changes_from_both_steps_are_added_up(self):
-        self.assertEqual(import_archive.total({"a": 1, "b": 0}, {"b": 2}), {"a": 1, "b": 2})
-
     def test_season_turns_over_in_september(self):
         self.assertEqual(sources.season_end_year(date(2027, 6, 20)), 2027)
         self.assertEqual(sources.season_end_year(date(2027, 9, 1)), 2028)
@@ -251,6 +402,12 @@ class SourceTest(unittest.TestCase):
         self.assertEqual(final["game_date"], date(2026, 12, 24))
         self.assertEqual((final["home_score"], final["home_periods"]), (101, [30]))
         self.assertIsNone(live["home_score"])
+
+    def test_scoreboard_covers_the_last_days_and_tomorrow(self):
+        with mock.patch.object(sources, "request", return_value=(b'{"events": []}', {})) as asked:
+            self.assertEqual(sources.live_scoreboard(date(2027, 1, 1)), [])
+        self.assertEqual([call.args[0].rpartition("=")[2] for call in asked.call_args_list],
+                         ["20261229", "20261230", "20261231", "20270101", "20270102"])
 
     def test_download_retries_then_keeps_the_publish_time(self):
         class Response:
@@ -274,25 +431,59 @@ class SourceTest(unittest.TestCase):
             self.assertEqual(file.observed_at, OBSERVED)
             self.assertEqual(file.path.read_bytes(), b"PAR1")
 
-    def test_daily_goes_on_without_a_file_that_will_not_download(self):
-        def download(name, *_):
-            if name in broken:
-                raise ConnectionError(name)
-            return name
-        broken = {"coaches"}
-        with mock.patch.object(sources, "download", side_effect=download):
-            self.assertNotIn("coaches", sources.load_season(2027, Path(), tolerant=True))
-            with self.assertRaises(ConnectionError):
-                sources.load_season(2027, Path())
-            broken = {"schedule"}
-            with self.assertRaises(ConnectionError):
-                sources.load_season(2027, Path(), tolerant=True)
+
+
+class DownloadTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.cache = Path(temporary.name) / "cache"
+        self.server = ArchiveServer(Path(temporary.name) / "served")
+        self.enterContext(self.server)
+        season = SeasonFiles(self.server.folder)
+        season.game("0022600001", "2026-12-20", LAKERS, WARRIORS, (110, 104))
+        self.server.publish(season)
+
+    def test_which_answers_are_tried_again(self):
+        for status, tries in ((500, 4), (503, 4), (429, 4), (408, 4), (403, 1), (404, 1)):
+            with self.subTest(status), \
+                    mock.patch.object(sources, "urlopen", wraps=sources.urlopen) as opened:
+                self.server.faults = {"schedule": status}
+                with self.assertRaises(OSError):
+                    sources.request(f"{sources.RELEASES}/{sources.FILES['schedule']}_2027.parquet")
+                self.assertEqual(opened.call_count, tries)
+
+    def test_a_download_that_was_cut_off_is_not_a_file(self):
+        self.server.faults = {"schedule": "cut"}
+        with self.assertRaisesRegex(ConnectionError, "failed after 4 attempts"):
+            sources.download("schedule", 2027, self.cache)
+        self.assertEqual([path for path in self.cache.rglob("*") if path.is_file()], [])
+
+    def test_a_file_that_is_too_large_is_refused(self):
+        with mock.patch.object(sources, "MAX_BYTES", 10):
+            with self.assertRaisesRegex(ValueError, "larger than 10 bytes"):
+                sources.download("schedule", 2027, self.cache)
+
+    def test_an_unchanged_file_is_not_sent_again(self):
+        first = sources.download("schedule", 2027, self.cache)
+        self.assertEqual(sources.download("schedule", 2027, self.cache), first)
+        self.assertEqual(len(self.server.sent), 1)
+
+    def test_a_file_that_will_not_download_is_named_and_left_out(self):
+        self.server.faults = {"standings": 403, "team_boxes": "cut", "player_boxes": 503}
+        problems = []
+        files = sources.load_season(2027, self.cache, problems)
+        self.assertEqual(set(files), {"schedule"})
+        named = {line.split(" ")[0]: line for line in problems}
+        self.assertEqual(set(named), set(sources.FILES) - {"schedule"})
+        self.assertIn("was not downloaded: HTTP Error 403", named["standings"])
+        self.assertIn("was not downloaded", named["team_boxes"])
+        self.assertIn("is not in the archive", named["rosters"])
+        with self.assertRaises(OSError):  # History has no later run to fill the gap.
+            sources.load_season(2027, self.cache)
 
     def test_file_that_does_not_exist_yet_is_none(self):
-        missing = HTTPError("u", 404, "Not Found", Message(), None)
-        with tempfile.TemporaryDirectory() as directory, \
-                mock.patch.object(sources, "urlopen", side_effect=missing):
-            self.assertIsNone(sources.download("schedule", 2028, Path(directory)))
+        self.assertIsNone(sources.download("schedule", 2028, self.cache))
 
 
 class FreshnessTest(unittest.TestCase):

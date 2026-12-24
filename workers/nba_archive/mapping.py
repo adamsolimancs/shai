@@ -70,6 +70,8 @@ class ArchiveError(ValueError):
 class Rows:
     columns: list
     rows: list
+    # Columns that hold second-best values this time. They fill gaps and replace nothing.
+    fallback: frozenset = frozenset()
 
     def __len__(self):
         return len(self.rows)
@@ -106,9 +108,9 @@ def line_score(home, away, home_score, away_score):
     return json.dumps(periods, separators=(",", ":"))
 
 
-def espn_games(connection, path):
+def espn_games(connection):
     """Read the archived ESPN schedule into the shape parse_scoreboard returns."""
-    relation = connection.execute("SELECT * FROM read_parquet(?)", [str(path)])
+    relation = connection.execute("SELECT * FROM espn_schedule")
     columns = [column[0] for column in relation.description]
     games = []
     for values in relation.fetchall():
@@ -172,9 +174,24 @@ def load_espn_turnovers(connection, season):
         GROUP BY ALL HAVING count(*) = 1""")
 
 
-def view(connection, name, path):
-    escaped = str(path).replace("'", "''")
-    connection.execute(f"CREATE VIEW {name} AS SELECT * FROM read_parquet('{escaped}')")
+def reason(error):
+    return str(error).splitlines()[0]
+
+
+def open_files(connection, season, files):
+    """Make a view of each file and return the readable ones."""
+    readable = {}
+    for name, file in files.items():
+        escaped = str(file.path).replace("'", "''")
+        try:
+            connection.execute(f"CREATE VIEW {name} AS SELECT * FROM read_parquet('{escaped}')")
+        except duckdb.Error as error:
+            if name == "schedule":
+                raise ArchiveError(f"The schedule cannot be read: {reason(error)}") from error
+            season.errors.append(f"{name} cannot be read: {reason(error)}")
+            continue
+        readable[name] = file
+    return readable
 
 
 def query(connection, sql, parameters=None):
@@ -197,10 +214,13 @@ def map_season(year, files, *, starts=None, live=(), today=None, now=None):
     season = Season(year)
     connection = duckdb.connect()
     connection.execute("SET TimeZone = 'UTC'")
-    for name, file in files.items():
-        if name != "espn_schedule":
-            view(connection, name, file.path)
-    espn = espn_games(connection, files["espn_schedule"].path) if "espn_schedule" in files else []
+    files = open_files(connection, season, files)
+    espn = []
+    if "espn_schedule" in files:
+        try:
+            espn = espn_games(connection)
+        except (LookupError, TypeError, ValueError, AttributeError) as error:
+            season.errors.append(f"espn_schedule has an unknown shape: {error!r}")
     load_espn(connection, year, [*espn, *live])
     if not espn:
         season.warnings.append("ESPN schedule is missing, so tip-off times were not refreshed")
@@ -208,10 +228,13 @@ def map_season(year, files, *, starts=None, live=(), today=None, now=None):
     map_games(connection, season, files, today, now)
     connection.execute("""CREATE TABLE espn_turnovers (game_date DATE, team_id BIGINT,
         player_turnovers INTEGER, all_turnovers INTEGER)""")
-    if "espn_team_boxes" in files:
-        attempt(season, load_espn_turnovers, connection, season)
+    counted = "espn_team_boxes" in files and attempt(
+        season, load_espn_turnovers, connection, season)
     if {"team_boxes", "player_boxes"} <= files.keys():
         attempt(season, map_boxes, connection, season, files, today)
+    if "boxscores" in season.tables and not counted:
+        # The players' turnovers stand in for the team's, so keep a stored count.
+        season.tables["boxscores"].fallback = frozenset({"team_totals"})
     # Still missing: results without a verified box score, and past games nobody has a result for.
     connection.execute("CREATE TABLE IF NOT EXISTS verified (game_id TEXT)")
     season.pending = connection.execute("""
@@ -224,6 +247,7 @@ def map_season(year, files, *, starts=None, live=(), today=None, now=None):
         attempt(season, map_standings, connection, season)
     if "player_stats" in files:
         attempt(season, map_player_stats, connection, season, starts or [], files)
+    map_players(connection, season)
     if "player_season_stats" in season.tables:
         attempt(season, map_leaders, connection, season)
     if "team_stats" in files and "league_standings" in season.tables:
@@ -233,10 +257,18 @@ def map_season(year, files, *, starts=None, live=(), today=None, now=None):
 
 
 def attempt(season, mapper, *arguments):
+    """Run one step. If its file is bad, report that and return False."""
     try:
         mapper(*arguments)
     except (ArchiveError, duckdb.Error) as error:
-        season.errors.append(f"{mapper.__name__}: {str(error).splitlines()[0]}")
+        season.errors.append(f"{mapper.__name__}: {reason(error)}")
+        return False
+    return True
+
+
+def map_names(connection, source, priority):
+    connection.execute(f"INSERT INTO names SELECT team_id, team_name, {priority} "
+                       f"FROM {source} WHERE team_id > 0 AND team_name <> ''")
 
 
 def map_games(connection, season, files, today, now):
@@ -267,8 +299,7 @@ def map_games(connection, season, files, today, now):
     connection.execute("CREATE TABLE names (team_id BIGINT, name TEXT, priority INTEGER)")
     for priority, source in enumerate(("team_boxes", "standings")):
         if source in files:
-            connection.execute(f"INSERT INTO names SELECT team_id, team_name, {priority} "
-                               f"FROM {source} WHERE team_id > 0 AND team_name <> ''")
+            attempt(season, map_names, connection, source, priority)
     connection.execute("""CREATE TABLE nicknames AS
         SELECT team_id, arg_min(name, priority) AS name FROM names GROUP BY team_id""")
     # An unplayed game that is days old was cancelled, or is waiting for a new date.
@@ -473,13 +504,22 @@ def map_player_stats(connection, season, starts, files):
           ON s.player_id = p.player_id AND s.season_type = p.season_type""",
         [season_label(season.year), [name for (name,) in known]])
     season.tables["player_season_stats"] = query(connection, PLAYER_SEASONS)
-    season.tables["players"] = query(connection, f"""
-        SELECT CAST(player_id AS TEXT) AS player_id, min(full_name) AS full_name FROM (
-          SELECT player_id, player_name AS full_name FROM player_totals
-          {'''UNION ALL SELECT person_id,
-               trim(coalesce(first_name, '') || ' ' || coalesce(family_name, ''))
-             FROM lines''' if "boxscore_players" in season.tables else ""}
-        ) WHERE full_name <> '' GROUP BY player_id ORDER BY player_id""")
+
+
+def map_players(connection, season):
+    """Everyone the other tables refer to, from whichever files could be read."""
+    named = {
+        "player_season_stats": "SELECT player_id, player_name AS full_name FROM player_totals",
+        "boxscore_players": """SELECT person_id AS player_id,
+            trim(coalesce(first_name, '') || ' ' || coalesce(family_name, '')) AS full_name
+            FROM lines""",
+    }
+    sources = [select for table, select in named.items() if table in season.tables]
+    if sources:
+        season.tables["players"] = query(connection, f"""
+            SELECT CAST(player_id AS TEXT) AS player_id, min(full_name) AS full_name
+            FROM ({" UNION ALL ".join(sources)})
+            WHERE full_name <> '' GROUP BY player_id ORDER BY player_id""")
 
 
 def map_leaders(connection, season):

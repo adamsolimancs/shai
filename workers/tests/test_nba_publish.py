@@ -1,57 +1,22 @@
 """Publishes the fixture season into a throwaway, socket-only PostgreSQL cluster."""
 
-import shutil
-import subprocess
-import sys
-import tempfile
+import threading
+import time
 import unittest
 from dataclasses import replace
 from datetime import date, timedelta
-from pathlib import Path
 
 import psycopg
-from archive_fixture import CELTICS, LAKERS, NAMES, OBSERVED, WARRIORS, SeasonFiles
+from archive_fixture import CELTICS, LAKERS, OBSERVED, WARRIORS, SeasonFiles
+from postgres_fixture import DatabaseTest
 
 from nba_archive import publish
 from nba_archive.mapping import ArchiveError, Rows, map_season
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "database"))
-from build_baseline import render  # noqa: E402
-
 TODAY = date(2026, 12, 24)
 
 
-@unittest.skipUnless(shutil.which("initdb"), "PostgreSQL server binaries are not on PATH")
-class PublishTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        # A short path, because Unix socket names are limited to about 100 characters.
-        temporary = tempfile.TemporaryDirectory(prefix="shai-", dir="/tmp")
-        cls.addClassCleanup(temporary.cleanup)
-        data = f"{temporary.name}/data"
-        subprocess.run(["initdb", "-D", data, "-A", "trust", "-U", "postgres", "--no-locale",
-                        "-E", "UTF8"], check=True, capture_output=True)
-        subprocess.run(["pg_ctl", "-D", data, "-w", "-l", f"{temporary.name}/log",
-                        "-o", f"-h '' -k {temporary.name}", "start"],
-                       check=True, capture_output=True)
-        cls.addClassCleanup(subprocess.run, ["pg_ctl", "-D", data, "-m", "immediate", "stop"],
-                            capture_output=True)
-        cls.connection = psycopg.connect(host=temporary.name, user="postgres", dbname="postgres",
-                                         autocommit=True)
-        cls.addClassCleanup(cls.connection.close)
-        cls.connection.execute(render())
-
-    def setUp(self):
-        self.connection.execute("TRUNCATE teams, players, games, ingestion_state CASCADE")
-        for team_id in range(1610612737, 1610612767):
-            city, name, tricode, _ = NAMES.get(team_id, ("City", "Team", str(team_id), ""))
-            self.connection.execute(
-                "INSERT INTO teams (team_id, city, name, abbreviation) VALUES (%s, %s, %s, %s)",
-                [team_id, city, name, tricode])
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.directory = temporary.name
-
+class PublishTest(DatabaseTest):
     def season(self):
         season = SeasonFiles(self.directory)
         season.game("0022600001", "2026-12-20", WARRIORS, LAKERS, (110, 104))
@@ -64,9 +29,6 @@ class PublishTest(unittest.TestCase):
         files = season.write()
         mapped = map_season(season.year, files, today=TODAY, now=OBSERVED)
         return publish.publish_season(self.connection, mapped, files), files, mapped
-
-    def scalar(self, statement, *parameters):
-        return self.connection.execute(statement, parameters).fetchone()[0]
 
     def test_import_is_complete_and_a_rerun_changes_nothing(self):
         season = self.season()
@@ -158,6 +120,102 @@ class PublishTest(unittest.TestCase):
             FROM players p JOIN player_info i USING (player_id)
             WHERE player_id = '2'""").fetchone(),
             ("false", None, None, None, "Inactive"))
+
+    def test_a_team_record_behind_the_stored_one_is_kept(self):
+        self.publish(self.season())
+        self.connection.execute("UPDATE team_season_history SET games_played = 99, wins = 60")
+        self.connection.execute("UPDATE team_advanced_stats SET ppg = 121")
+        changed, _, mapped = self.publish(self.season())
+        self.assertIn("Kept stored team_season_history", " ".join(mapped.warnings))
+        self.assertTrue({"team_season_history", "team_advanced_stats", "api_snapshots"}
+                        .isdisjoint(changed))
+        self.assertEqual(self.scalar("SELECT max(wins) FROM team_season_history"), 60)
+        self.assertEqual(self.scalar("SELECT max(ppg) FROM team_advanced_stats"), 121)
+
+    def test_other_seasons_are_never_touched(self):
+        older = SeasonFiles(self.directory, year=2026)
+        older.game("0022500001", "2025-12-20", WARRIORS, LAKERS, (110, 104))
+        older.player_season(471, "Player LAL 1", LAKERS, 20, 400)
+        older.player_season(381, "Player BOS 1", CELTICS, 20, 300)
+        older.team_seasons()
+        self.publish(older)
+        self.connection.execute("""INSERT INTO player_season_stats
+            (season, player_id, season_type, games_played, points)
+            VALUES ('1961-62', '471', 'Regular Season', 80, 4029)""")
+        stored = self.contents()
+        self.publish(self.season())
+        season = self.season()
+        season.rows["player_stats"][0]["pts"] = 380.0  # Corrected, so its leader rows change.
+        self.publish(season)
+        now = self.contents()
+        for table, rows in stored.items():
+            with self.subTest(table):
+                self.assertEqual([row for row in rows if row not in now[table]], [])
+
+    def test_a_source_that_goes_missing_erases_nothing(self):
+        season = self.season()
+        season.espn("2026-12-20", WARRIORS, LAKERS, start="2026-12-21T03:00Z", score=(110, 104),
+                    periods=([30, 30, 30, 20], [26, 26, 26, 26]))
+        season.espn_turnovers("2026-12-20", WARRIORS, 2, 5)
+        self.publish(season)
+        stored = self.contents()
+        for name in ("espn_schedule", "espn_team_boxes"):
+            with self.subTest(name):
+                rows, season.rows[name] = season.rows[name], []
+                files = {key: file for key, file in season.write().items() if key != name}
+                mapped = map_season(2027, files, today=TODAY, now=OBSERVED)
+                publish.publish_season(self.connection, mapped, files)
+                season.rows[name] = rows
+                self.assertEqual(self.contents(), stored)
+
+    def test_a_fallback_value_fills_a_gap_and_replaces_nothing(self):
+        def coach(name, fallback=frozenset()):
+            with self.connection.transaction(), self.connection.cursor() as cursor:
+                return publish.upsert(cursor, "team_details", Rows(
+                    ["team_id", "head_coach"], [(LAKERS, name)], fallback))
+        seed = frozenset({"head_coach"})
+        self.assertEqual(coach(None), 1)
+        self.assertEqual(coach("From the seed", seed), 1)
+        self.assertEqual(coach("From the archive"), 1)
+        self.assertEqual(coach("From the seed", seed), 0)
+        self.assertEqual(self.scalar("SELECT head_coach FROM team_details"), "From the archive")
+
+    def test_stored_player_names_stay(self):
+        self.connection.execute("""INSERT INTO players (player_id, full_name)
+            VALUES ('471', 'Luka Dončić'), ('470', '')""")
+        self.publish(self.season())
+        self.assertEqual(self.connection.execute("""SELECT full_name FROM players
+            WHERE player_id IN ('470', '471') ORDER BY player_id""").fetchall(),
+            [("Player LAL 0",), ("Luka Dončić",)])
+
+    def test_a_second_writer_waits_for_the_first(self):
+        season = self.season()
+        files = season.write()
+        mapped = map_season(2027, files, today=TODAY, now=OBSERVED)
+        waiting = """SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"""
+        with psycopg.connect(self.url, autocommit=True) as second, \
+                psycopg.connect(self.url) as first:
+            publish.lock(first.cursor())
+            writer = threading.Thread(target=publish.publish_season, args=(second, mapped, files))
+            writer.start()
+            deadline = time.monotonic() + 10
+            while not self.scalar(waiting) and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertEqual(self.scalar(waiting), 1)
+            self.assertEqual(self.scalar("SELECT count(*) FROM games"), 0)
+            first.rollback()
+            writer.join(10)
+        self.assertEqual(self.scalar("SELECT count(*) FROM games"), 2)
+
+    def test_games_without_a_stored_box_score_are_found(self):
+        self.publish(self.season())
+        games = publish.past_games(self.connection, 2027, date(2026, 12, 26))
+        self.assertEqual(games, [("0022600001", date(2026, 12, 20)),
+                                 ("0022600002", date(2026, 12, 25))])
+        self.assertEqual(publish.past_games(self.connection, 2027, TODAY), games[:1])
+        self.assertEqual(publish.without_box(self.connection, games), games[1:])
+        self.assertTrue(publish.has_games(self.connection, 2027))
+        self.assertFalse(publish.has_games(self.connection, 2028))
 
 
 if __name__ == "__main__":

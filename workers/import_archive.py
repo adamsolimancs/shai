@@ -17,6 +17,8 @@ import os
 import sys
 import tempfile
 import time
+import traceback
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -40,8 +42,13 @@ def connect():
     url = os.environ.get("DATABASE_URL")
     if not url:
         raise SystemExit("DATABASE_URL is required")
+    try:
+        host = conninfo_to_dict(url).get("host")
+    except psycopg.ProgrammingError:
+        # The original message quotes the part it cannot read, which can be the password.
+        raise SystemExit("DATABASE_URL is not a valid connection string") from None
     options = {}
-    if conninfo_to_dict(url).get("host") not in ("localhost", "127.0.0.1", "::1"):
+    if host not in ("localhost", "127.0.0.1", "::1"):
         options = {"sslmode": "verify-full", "sslrootcert": certifi.where()}
     # Neon's pooler can move a session between servers, so prepared statements are off.
     return psycopg.connect(url, autocommit=True, connect_timeout=15, prepare_threshold=None,
@@ -49,7 +56,7 @@ def connect():
 
 
 def overdue_games(pending, now):
-    """Games that ended more than 36 hours ago and still have no verified box score."""
+    """Games that ended more than 36 hours ago and still have no stored box score."""
     overdue = []
     for game_id, day in pending:
         ended = datetime(day.year, day.month, day.day, tzinfo=sources.EASTERN) + timedelta(days=1)
@@ -67,61 +74,68 @@ def import_season(connection, year, files, starts, live=(), now=None):
     return season, changed
 
 
-def import_directory(connection, files_by_year, now):
-    tables, rostered, label = directory.map_directory(files_by_year, now.isoformat())
+def import_directory(connection, files_by_year, now, errors):
+    tables, rostered, label = directory.map_directory(files_by_year, now.isoformat(), errors)
     if not rostered:
         say("warning: current rosters are incomplete, so player teams were not refreshed")
     return publish.publish_directory(connection, tables, rostered, label)
 
 
-def total(*counts):
-    """Add up how many rows of each table changed."""
-    return {name: sum(count.get(name, 0) for count in counts)
-            for name in dict.fromkeys(name for count in counts for name in count)}
+def scoreboard(today, problems):
+    try:
+        return sources.live_scoreboard(today)
+    except Exception as error:  # ESPN can change its format without notice.
+        problems.append(f"ESPN scoreboard unavailable: {type(error).__name__}: {error}")
+        return []
 
 
-def daily(cache, now):
+def daily(cache, now, changed):
+    """Refresh the current season. `changed` counts rows as each step is saved."""
     today = sources.eastern_today(now)
     year = sources.season_end_year(today)
-    files = sources.load_season(year, cache, tolerant=True)
-    if "schedule" not in files:  # The new season's schedule is not out yet.
-        year -= 1
-        files = sources.load_season(year, cache, tolerant=True)
     problems = []
-    try:
-        live = sources.live_scoreboard(today)
-    except (OSError, ValueError, KeyError) as error:
-        live = []
-        problems.append(f"ESPN scoreboard unavailable: {error}")
+    files = sources.load_season(year, cache, problems)
     with connect() as connection:
-        season, changed = import_season(connection, year, files, directory.starts_by_season(),
-                                        live, now)
-        people = import_directory(connection, {year: files}, now)
-    missing = sorted(set(sources.FILES) - set(files))
-    if missing:
-        problems.append(f"Archive files missing: {', '.join(missing)}")
-    overdue = overdue_games(season.pending, now)
-    finals = [row["date"] for row in season.tables["games"].dicts()
-              if row["home_team_score"] is not None]
-    boxed = [row["game_date"]
-             for row in season.tables.get("boxscores", mapping.Rows([], [])).dicts()]
-    return {
-        "event": "archive_import", "mode": "daily", "season": sources.season_label(year),
-        "ok": not overdue and not season.errors, "latest_result": max(finals, default=None),
-        "latest_box_score": max(boxed, default=None),
-        "waiting_for_box_scores": [game_id for game_id, day in season.pending
+        if "schedule" not in files and not publish.has_games(connection, year):
+            year -= 1  # The new season's schedule is not out yet.
+            problems = []
+            files = sources.load_season(year, cache, problems)
+        receipt = {"event": "archive_import", "mode": "daily", "ok": False,
+                   "season": sources.season_label(year)}
+        if "schedule" not in files and publish.has_games(connection, year):
+            # Everything hangs on the schedule. A later run today gets another chance.
+            season = mapping.Season(year, pending=publish.past_games(connection, year, today))
+            season.warnings.append("Nothing was imported, because there is no schedule file")
+        else:
+            season, imported = import_season(connection, year, files,
+                                             directory.starts_by_season(),
+                                             scoreboard(today, problems), now)
+            changed.update(imported)
+            changed.update(import_directory(connection, {year: files}, now, season.errors))
+            finals = [row["date"] for row in season.tables["games"].dicts()
+                      if row["home_team_score"] is not None]
+            boxed = [row["game_date"]
+                     for row in season.tables.get("boxscores", mapping.Rows([], [])).dicts()]
+            receipt |= {"latest_result": max(finals, default=None),
+                        "latest_box_score": max(boxed, default=None),
+                        "archive_published": files["schedule"].observed_at.isoformat()}
+        waiting = publish.without_box(connection, season.pending)
+    overdue = overdue_games(waiting, now)
+    return receipt | {
+        "ok": not overdue and not season.errors,
+        "waiting_for_box_scores": [game_id for game_id, day in waiting
                                    if (today - day).days <= LOOKBACK_DAYS],
         "overdue": overdue, "errors": season.errors, "warnings": problems + season.warnings,
-        "archive_published": files["schedule"].observed_at.isoformat(),
-        "changed": total(changed, people),
+        "changed": dict(changed),
     }
 
 
-def backfill(cache, first, last, force, now):
+def backfill(cache, first, last, force, now, changed):
+    """Import a range of seasons. `changed` counts rows as each season is saved."""
     if not sources.FIRST_SEASON <= first <= last:
         raise SystemExit(f"Seasons run from {sources.FIRST_SEASON} upward, first to last")
     starts = directory.starts_by_season()
-    files_by_year, totals, warnings = {}, {}, []
+    files_by_year, warnings, errors = {}, [], []
     for year in range(first, last + 1):
         started = time.monotonic()
         files = files_by_year[year] = sources.load_season(year, cache)
@@ -129,21 +143,22 @@ def backfill(cache, first, last, force, now):
             if not force and publish.is_imported(connection, year, files):
                 say(f"{sources.season_label(year)}: already imported")
                 continue
-            season, changed = import_season(connection, year, files, starts, now=now)
+            season, imported = import_season(connection, year, files, starts, now=now)
+        changed.update(imported)
         if season.errors:
-            raise SystemExit(f"{sources.season_label(year)}: {'; '.join(season.errors)}")
+            raise mapping.ArchiveError(
+                f"{sources.season_label(year)}: {'; '.join(season.errors)}")
         warnings.extend(season.warnings)
-        totals = total(totals, changed)
         say(f"{sources.season_label(year)}: {len(season.tables['games'])} games, "
             f"{len(season.tables.get('boxscores', ()))} box scores "
             f"in {time.monotonic() - started:.1f}s")
     if last >= sources.season_end_year(sources.eastern_today(now)):
         # Bios describe players as they are now, so they need the current season's files.
         with connect() as connection:
-            totals = total(totals, import_directory(connection, files_by_year, now))
-    return {"event": "archive_import", "mode": "backfill", "ok": True,
+            changed.update(import_directory(connection, files_by_year, now, errors))
+    return {"event": "archive_import", "mode": "backfill", "ok": not errors,
             "seasons": [sources.season_label(first), sources.season_label(last)],
-            "warnings": warnings, "changed": totals}
+            "errors": errors, "warnings": warnings, "changed": dict(changed)}
 
 
 def main():
@@ -168,13 +183,20 @@ def main():
     now = datetime.now(timezone.utc)
     with tempfile.TemporaryDirectory(prefix="nba-archive-") as temporary:
         cache = args.cache or Path(temporary)
-        if args.mode == "daily":
-            receipt = daily(cache, now)
-        else:
-            receipt = backfill(cache, args.first, args.last, args.force, now)
+        changed = Counter()
+        try:
+            if args.mode == "daily":
+                receipt = daily(cache, now, changed)
+            else:
+                receipt = backfill(cache, args.first, args.last, args.force, now, changed)
+        except Exception as error:
+            # Steps before this one are saved, and the caller has to clear what is cached of them.
+            traceback.print_exc()
+            receipt = {"event": "archive_import", "mode": args.mode, "ok": False,
+                       "errors": [f"{type(error).__name__}: {error}"], "changed": dict(changed)}
     print(json.dumps(receipt))
     if not receipt["ok"]:
-        if receipt["overdue"]:
+        if receipt.get("overdue"):
             say(f"No verified box score after 36 hours: {', '.join(receipt['overdue'])}")
         for error in receipt["errors"]:
             say(f"Held back: {error}")
