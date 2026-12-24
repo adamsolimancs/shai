@@ -9,9 +9,11 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 const wait = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
 
 describe("WakingUp", () => {
+  // A day of its own for each test, because sections share the time of the last refresh.
+  let day = 1;
   beforeEach(() => {
     refresh.mockClear();
-    vi.useFakeTimers();
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, day++) });
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -51,5 +53,14 @@ describe("WakingUp", () => {
     render(<><WakingUp what="scores" /><RetryQuietly /><RetryQuietly /></>);
     await wait(2);
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps trying when the computer's clock is set back", async () => {
+    render(<WakingUp what="scores" />);
+    await wait(2);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await wait(4);
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 });
