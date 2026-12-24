@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { StorySource } from "@/components/news/Headlines";
 import RemoteImage from "@/components/ui/RemoteImage";
@@ -17,17 +18,21 @@ export const metadata: Metadata = {
 // Rendered per request from cached stories, so a sleeping backend never gets baked in.
 export const dynamic = "force-dynamic";
 
-export default async function NewsPage() {
-  const news = await getNews();
+export default function NewsPage() {
   return (
     <>
       <h1 className="mb-6 text-3xl font-extrabold">NBA news</h1>
-      {news.state === "ok" ? <Stories stories={nbaStories(news.data).slice(0, 24)} /> : <WakingUp what="the news" retryAfter={news.state === "down" ? news.retryAfter : undefined} />}
+      <Suspense fallback={<div className="skeleton h-[36rem] rounded-lg" role="status" aria-label="Loading news" />}>
+        <Stories />
+      </Suspense>
     </>
   );
 }
 
-function Stories({ stories }: { stories: ReturnType<typeof nbaStories> }) {
+async function Stories() {
+  const news = await getNews();
+  if (news.state !== "ok") return <WakingUp what="the news" retryAfter={news.state === "down" ? news.retryAfter : undefined} />;
+  const stories = nbaStories(news.data).slice(0, 24);
   if (!stories.length) return <Note>No NBA stories right now. Check back later today.</Note>;
   return (
     <ul className="grid gap-x-10 md:grid-cols-2">
