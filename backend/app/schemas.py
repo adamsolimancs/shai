@@ -383,8 +383,9 @@ class PlayerStatsRow(BaseModel):
     team_id: int | None
     team_abbreviation: str | None
     points: float
-    rebounds: float
-    assists: float
+    # None when the league did not record a statistic that season.
+    rebounds: float | None = None
+    assists: float | None = None
     minutes: float | None = None
     games_played: int | None = None
     games_started: int | None = None
@@ -397,18 +398,21 @@ class PlayerStatsRow(BaseModel):
 
 
 class PlayerCareerStatsRow(BaseModel):
-    """One season. Counting stats are season totals, as NBA Stats reports careers."""
+    """One season. Counting stats are season totals, as NBA Stats reports careers.
+
+    A statistic the league did not record that season is None.
+    """
 
     season_id: str
     team_id: int | None
     team_abbreviation: str | None = None
     player_age: float | None = None
     games_played: int
-    games_started: int
-    minutes: float
+    games_started: int | None = None
+    minutes: float | None = None
     points: float
-    rebounds: float
-    assists: float
+    rebounds: float | None = None
+    assists: float | None = None
     steals: float | None = None
     blocks: float | None = None
     field_goal_pct: float | None = None

@@ -18,6 +18,7 @@ import {
   toFailure,
   type Loaded,
 } from "@/lib/statsCache";
+import type { RecentSlates } from "@/lib/statsSearch";
 import type {
   Award,
   BoxScore,
@@ -87,6 +88,11 @@ export const getFinalsGames = cache((): Promise<Loaded<Game[]>> => {
   const year = seasonStartYear(season) + 1;
   return loadStats<Game[]>(gamesBetween(season, `${year}-06-01`, `${year}-06-30`), { reader: "shared", tags: ["scores"] });
 });
+
+// Box scores of the last three days with games, for the stats search.
+export const getRecentSlates = cache((): Promise<Loaded<RecentSlates>> =>
+  loadStats<RecentSlates>("/v1/slates/recent", { reader: "shared", tags: ["scores"] }),
+);
 
 export const getWeekGames = cache(async (date: string): Promise<Loaded<Game[]>> => {
   if (!isGameDate(date, currentSeason())) return MISSING_RESULT;

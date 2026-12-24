@@ -25,8 +25,8 @@ export type Game = {
   didNotPlay: Pick<PlayerLine, "id" | "name" | "team">[];
 };
 
-export type OvernightSnapshot = {
-  observed_at: string;
+// The last days with box scores, newest first.
+export type RecentSlates = {
   slates: { date: string; games: Game[] }[];
 };
 

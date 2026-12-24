@@ -89,8 +89,9 @@ export type PlayerStats = {
   games_started?: number | null;
   minutes?: number | null;
   points: number;
-  rebounds: number;
-  assists: number;
+  // Null when the league did not record a statistic that season.
+  rebounds?: number | null;
+  assists?: number | null;
   steals?: number | null;
   blocks?: number | null;
   field_goal_pct?: number | null;
@@ -132,10 +133,11 @@ export type CareerRow = {
   player_age?: number | null;
   games_played: number;
   games_started?: number | null;
-  minutes: number;
+  // Null when the league did not record a statistic that season.
+  minutes?: number | null;
   points: number;
-  rebounds: number;
-  assists: number;
+  rebounds?: number | null;
+  assists?: number | null;
   steals?: number | null;
   blocks?: number | null;
   points_per_game?: number | null;
