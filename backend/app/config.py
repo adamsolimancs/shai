@@ -39,6 +39,11 @@ class Settings(BaseSettings):
         description="How long stale cache copies live.",
     )
     rate_limit_requests_per_minute: int = Field(240, ge=1)
+    rate_limit_shared_requests_per_minute: int = Field(
+        600,
+        ge=1,
+        description="Budget for the frontend's own cache refreshes, which have no visitor.",
+    )
     rate_limit_service_requests_per_minute: int = Field(6000, ge=1)
     readiness_timeout_seconds: float = Field(2.0, ge=0.1, le=30)
     cache_redis_timeout_seconds: float = Field(0.5, ge=0.05, le=5)

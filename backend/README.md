@@ -89,9 +89,16 @@ budget per service key (default 6000). A rejected visitor does not spend the ser
 budget. Redis counters/expiry are atomic, namespace-separated, and hashed so raw
 service credentials and peer IPs are not stored in counter keys.
 
+`RATE_LIMIT_SHARED_REQUESTS_PER_MINUTE` (default 600) is one budget per service key for
+data the frontend caches for everyone and refreshes without a visitor. An authenticated
+call opts in with `x-shai-shared-read: 1`; it then spends this budget and the service
+budget instead of the peer budget. A valid `x-shai-visitor-id` always wins over that
+header, so it cannot be used to escape a visitor budget. The API key is checked before
+either header is read or any budget is spent.
+
 Authenticated service callers may supply `x-shai-visitor-id` as a 64-character
 lowercase hex digest. The Next frontend derives it from a trusted ingress IP and
-replaces caller-supplied identities. Without that header, the API limits the direct
+replaces caller-supplied identities. Without either header, the API limits the direct
 peer; raw forwarded-IP headers are ignored. API keys therefore remain trusted
 server credentials, never browser credentials. Visitors sharing a public IP share
 a budget. On Redis failure, limits fall back to per-process memory with expiring

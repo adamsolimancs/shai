@@ -29,6 +29,7 @@ from ..dependencies import (
     get_resolver,
     get_service_rate_limiter,
     get_settings_dependency,
+    get_shared_rate_limiter,
 )
 from ..rate_limit import RateLimiter
 from ..resolvers import NameResolver
@@ -109,6 +110,7 @@ from ..utils import paginate, parse_date, validate_date_range, validate_season
 from .responses import success
 
 RateLimiterDep = Annotated[RateLimiter, Depends(get_rate_limiter)]
+SharedRateLimiterDep = Annotated[RateLimiter, Depends(get_shared_rate_limiter)]
 ServiceRateLimiterDep = Annotated[RateLimiter, Depends(get_service_rate_limiter)]
 ApiKeyDep = Annotated[str, Depends(require_api_key)]
 NBAClientDep = Annotated[NBAStatsClient, Depends(get_nba_client)]
@@ -121,19 +123,23 @@ ResolverDep = Annotated[NameResolver, Depends(get_resolver)]
 
 async def authenticate_and_rate_limit(
     request: Request,
-    rate_limiter: RateLimiterDep,
     api_key: ApiKeyDep,
+    rate_limiter: RateLimiterDep,
+    shared_rate_limiter: SharedRateLimiterDep,
     service_rate_limiter: ServiceRateLimiterDep,
 ) -> None:
-    # Only authenticated service callers can supply this opaque identity. The
-    # frontend replaces client input with an HMAC of a trusted ingress IP.
+    # The api_key dependency rejects a bad key before this body runs, so only the
+    # authenticated service reaches a limiter or has its headers honored. The frontend
+    # replaces client input with an HMAC of a trusted ingress IP.
     visitor = request.headers.get("x-shai-visitor-id", "")
-    identifier = (
-        f"visitor:{visitor}"
-        if re.fullmatch(r"[0-9a-f]{64}", visitor)
-        else f"peer:{request.client.host if request.client else 'unknown'}"
-    )
-    await rate_limiter.check(identifier)
+    if re.fullmatch(r"[0-9a-f]{64}", visitor):
+        # A visitor identity always wins, so the shared header cannot escape its budget.
+        await rate_limiter.check(f"visitor:{visitor}")
+    elif request.headers.get("x-shai-shared-read") == "1":
+        await shared_rate_limiter.check(api_key)
+    else:
+        peer = request.client.host if request.client else "unknown"
+        await rate_limiter.check(f"peer:{peer}")
     await service_rate_limiter.check(api_key)
 
 

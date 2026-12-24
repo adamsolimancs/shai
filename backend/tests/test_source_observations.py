@@ -17,6 +17,7 @@ from app.dependencies import (
     get_rate_limiter,
     get_service_rate_limiter,
     get_settings_dependency,
+    get_shared_rate_limiter,
 )
 from app.rate_limit import RateLimiter
 from app.schemas import CacheMeta
@@ -131,6 +132,9 @@ async def test_games_http_distinguishes_empty_stale_and_unavailable(monkeypatch,
     app.dependency_overrides[routes.require_api_key] = lambda: "fixture-key"
     app.dependency_overrides[get_rate_limiter] = lambda: RateLimiter(requests_per_minute=1000)
     app.dependency_overrides[get_service_rate_limiter] = lambda: RateLimiter(
+        requests_per_minute=1000
+    )
+    app.dependency_overrides[get_shared_rate_limiter] = lambda: RateLimiter(
         requests_per_minute=1000
     )
     app.dependency_overrides[get_settings_dependency] = lambda: settings

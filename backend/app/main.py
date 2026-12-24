@@ -42,6 +42,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         redis_client,
         namespace=f"{settings.cache_key_prefix}:rl:visitor",
     )
+    shared_rate_limiter = RateLimiter(
+        settings.rate_limit_shared_requests_per_minute,
+        redis_client,
+        namespace=f"{settings.cache_key_prefix}:rl:shared",
+    )
     service_rate_limiter = RateLimiter(
         settings.rate_limit_service_requests_per_minute,
         redis_client,
@@ -56,6 +61,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.nba_client = nba_client
     app.state.news_client = news_client
     app.state.rate_limiter = rate_limiter
+    app.state.shared_rate_limiter = shared_rate_limiter
     app.state.service_rate_limiter = service_rate_limiter
 
     app.state.background_tasks = []
