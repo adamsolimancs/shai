@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { AdvancedBox, LineScore, TeamComparison, TraditionalBox } from "@/components/games/BoxTables";
 import Scoreboard from "@/components/games/Scoreboard";
 import GameTime from "@/components/ui/GameTime";
+import Link from "@/components/ui/Link";
 import { Note } from "@/components/ui/Section";
 import Switcher from "@/components/ui/Switcher";
 import WakingUp from "@/components/ui/WakingUp";

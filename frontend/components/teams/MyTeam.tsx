@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 
 import GameTime from "@/components/ui/GameTime";
+import Link from "@/components/ui/Link";
 import TeamLogo from "@/components/ui/TeamLogo";
 import { formatDate } from "@/lib/dates";
 import { TEAMS, teamById, teamFullName, teamHref } from "@/lib/teams";

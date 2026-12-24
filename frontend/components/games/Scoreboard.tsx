@@ -1,6 +1,6 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 
+import Link from "@/components/ui/Link";
 import TeamLogo from "@/components/ui/TeamLogo";
 import type { GameSide, GameView } from "@/lib/games";
 import { teamById, teamHref } from "@/lib/teams";

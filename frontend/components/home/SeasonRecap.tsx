@@ -1,7 +1,6 @@
-import Link from "next/link";
-
 import { GameGrid } from "@/components/games/GameTile";
 import LeaderBoards from "@/components/players/LeaderBoards";
+import Link from "@/components/ui/Link";
 import Section, { Note } from "@/components/ui/Section";
 import TeamLogo from "@/components/ui/TeamLogo";
 import WakingUp from "@/components/ui/WakingUp";

@@ -1,6 +1,5 @@
-import Link from "next/link";
-
 import Headshot from "@/components/ui/Headshot";
+import Link from "@/components/ui/Link";
 import { decimal, whole } from "@/lib/format";
 import { LEADER_LABELS } from "@/lib/leaders";
 import type { LeaderStat } from "@/lib/queries";

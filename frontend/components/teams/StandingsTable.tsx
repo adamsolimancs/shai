@@ -1,5 +1,4 @@
-import Link from "next/link";
-
+import Link from "@/components/ui/Link";
 import TeamLogo from "@/components/ui/TeamLogo";
 import { gamesBack, streak, winPct } from "@/lib/format";
 import { isCurrentIdentity, teamById, teamHref, teamNameFor } from "@/lib/teams";

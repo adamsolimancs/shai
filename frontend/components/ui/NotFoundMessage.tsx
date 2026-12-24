@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 
 type NotFoundMessageProps = { title: string; children: string; links: { href: string; label: string }[] };
 

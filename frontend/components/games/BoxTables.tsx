@@ -1,6 +1,6 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 
+import Link from "@/components/ui/Link";
 import TeamLogo from "@/components/ui/TeamLogo";
 import { shortName, type BoxSide, type Period } from "@/lib/boxscore";
 import { clockMinutes, decimal, madeAttempted, percent, signed, whole } from "@/lib/format";

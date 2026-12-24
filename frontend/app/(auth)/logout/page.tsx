@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { auth, signOut } from "@/auth";
+import Link from "@/components/ui/Link";
 
 export const metadata: Metadata = { title: "Sign out" };
 

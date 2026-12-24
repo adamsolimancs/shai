@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 
+import Link from "@/components/ui/Link";
 import TeamLogo from "@/components/ui/TeamLogo";
 import { decimal, percent, signed, whole } from "@/lib/format";
 import { isCurrentIdentity, teamById, teamHref } from "@/lib/teams";

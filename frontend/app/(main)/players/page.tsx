@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 
 import LeaderBoards from "@/components/players/LeaderBoards";
 import LeaderTable from "@/components/players/LeaderTable";
+import Link from "@/components/ui/Link";
 import QuerySelect from "@/components/ui/QuerySelect";
 import { Note } from "@/components/ui/Section";
 import WakingUp, { RetryQuietly } from "@/components/ui/WakingUp";

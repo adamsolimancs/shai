@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { auth } from "@/auth";
 import GoogleButton from "@/components/account/GoogleButton";
 import SignedInNotice from "@/components/account/SignedInNotice";
+import Link from "@/components/ui/Link";
 
 export const metadata: Metadata = { title: "Create an account" };
 

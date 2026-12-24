@@ -1,5 +1,4 @@
-import Link from "next/link";
-
+import Link from "@/components/ui/Link";
 import TeamLogo from "@/components/ui/TeamLogo";
 import { formatDate } from "@/lib/dates";
 import { madeAttempted, signed, whole } from "@/lib/format";
