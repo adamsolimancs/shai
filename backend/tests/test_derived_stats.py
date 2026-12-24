@@ -107,6 +107,9 @@ async def test_ratings_are_estimated_when_none_are_published(one_game):
     assert lakers["offensive_rating"] == boston["defensive_rating"] == 125.3
     assert lakers["defensive_rating"] == boston["offensive_rating"] == 112.8
     assert (lakers["net_rating"], boston["net_rating"]) == (12.5, -12.5)
+    # Threes: 5 of 17 and 5 of 20. Free throws: 12 of 20 and 15 of 20.
+    assert (lakers["three_point_pct"], boston["three_point_pct"]) == (0.294, 0.25)
+    assert (lakers["free_throw_pct"], boston["free_throw_pct"]) == (0.6, 0.75)
 
 
 # Best value, how many of the twelve share it, and the totals over both games. A Boston player
@@ -331,3 +334,80 @@ def test_scores_are_kept_longer_once_the_day_is_over():
         TTLS.scoreboard_final,
     ]
     assert ages[0] < ages[1] < ages[2]
+
+
+@pytest.mark.asyncio
+async def test_suggestions_put_the_closest_name_first(api):
+    # Longer names lose points, so only the kind of match can explain this order.
+    ranked = [
+        ("9101", "Qar", "false"),  # The whole name.
+        ("9102", "Qarvin Zz", "true"),  # Starts the name, and still playing.
+        ("9103", "Qarvin Aa", "false"),
+        ("9104", "Qarvellous Longname-Surname", "false"),
+        ("9105", "Al Qarks", "false"),  # Starts a later word.
+        ("9106", "Oqar", "false"),  # Inside a word.
+    ]
+    rows = [{"player_id": key, "full_name": name, "is_active": on} for key, name, on in ranked]
+    await api.database.upsert("players", rows, on_conflict="player_id")
+    try:
+        for limit in (1, 3, 20):  # The limit has to keep the best ones too.
+            found = (await api.get("search/suggestions", q="qar", limit=limit))["data"]
+            assert [row["name"] for row in found] == [name for _, name, _ in ranked][:limit]
+    finally:
+        await api.database.fetch(
+            "DELETE FROM {schema}.players WHERE player_id = ANY($1)", [key for key, _, _ in ranked]
+        )
+
+
+@pytest.mark.asyncio
+async def test_upcoming_games_never_include_a_day_that_has_passed(api):
+    today = nba_today()
+    season = season_for_date(today)
+    days = {"0029900001": today - timedelta(days=1), "0029900002": today}
+    pool = await api.database._get_pool()
+    common = {"season": int(season[:4]), "home_team_id": LAL, "away_team_id": BOS}
+    await _insert(
+        pool, "games", [{"game_id": key, "date": str(day), **common} for key, day in days.items()]
+    )
+    try:
+        options = {"season": season, "status": "upcoming", "page_size": 200}
+        for start in ({}, {"date_from": str(today - timedelta(days=5))}):
+            found = {row["game_id"] for row in (await api.get("games", **options, **start))["data"]}
+            assert found & set(days) == {"0029900002"}
+    finally:
+        await pool.execute("DELETE FROM games WHERE game_id = ANY($1)", list(days))
+
+
+@pytest.mark.asyncio
+async def test_a_filtered_slate_is_not_shared_as_the_whole_slate(api):
+    day = "2003-11-01"
+    key = scoreboard_key(api.settings, date.fromisoformat(day))
+    for option in (
+        {"status": "final"},
+        {"order": "asc"},
+        {"per_team": True},
+        {"team_abbr": "LAL"},
+        {"team_id": LAL},
+    ):
+        await api.get("games", season="2003-04", date_from=day, date_to=day, **option)
+        assert await api.cache.get(key) is None, option
+
+
+@pytest.mark.asyncio
+async def test_the_home_side_comes_first_when_a_game_is_listed_per_team(one_game):
+    rows = (await one_game.get("games", season=SEASON, per_team=True, order="asc"))["data"]
+    assert [(row["game_id"], row["team_id"]) for row in rows] == [
+        (game, team) for game in GAMES for team in (LAL, BOS)
+    ]
+
+
+@pytest.mark.asyncio
+async def test_standings_of_another_league_are_not_answered_with_the_nba_ones(api):
+    for other in ({"league_id": "20"}, {"season_type": "Playoffs"}):
+        assert (await api.get("league_standings", season="2003-04", **other))["data"] == []
+
+
+@pytest.mark.asyncio
+async def test_a_blank_name_finds_nobody(api):
+    data = (await api.get("resolve", player="   ", team=" "))["data"]
+    assert data == {"player": None, "team": None}
