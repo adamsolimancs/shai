@@ -435,6 +435,14 @@ async def test_stored_leader_rows_win_over_derived_ones(api):
         body = await api.get("league/leaders", season="2003-04", stat_category="AST")
         assert [item["stat_value"] for item in body["data"]] == [9.9]
         assert body["meta"]["note"] is None
+        # The stored row answers for its own category and season only.
+        for other in (
+            {"season": "2003-04", "stat_category": "PTS"},
+            {"season": "2010-11", "stat_category": "AST"},
+            {"season": "2003-04", "stat_category": "AST", "season_type": "Playoffs"},
+        ):
+            derived = (await api.get("league/leaders", **other))["data"]
+            assert derived and 9.9 not in [item["stat_value"] for item in derived]
     finally:
         await api.database.fetch("DELETE FROM {schema}.league_leader_rows WHERE rank >= $1", 0)
 

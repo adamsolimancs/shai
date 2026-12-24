@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import httpx
 import pytest
 
@@ -52,6 +54,33 @@ async def test_a_started_server_answers_from_the_database_and_shuts_down(product
         pool = app.state.database._pool
     assert pool.is_closing()
     assert app.state.news_client._client.is_closed
+
+
+@pytest.mark.asyncio
+async def test_stored_news_reaches_visitors_newest_first(production):
+    production.news_max_articles = 5
+    now = datetime.now(UTC)
+    rows = [
+        {
+            "id": f"stored-{hours}",
+            "source": "ESPN",
+            "title": f"{hours} hours old",
+            "summary": "",
+            "url": f"https://example.com/{hours}",
+            "published_at": (now - timedelta(hours=hours)).isoformat(),
+        }
+        for hours in (3, 1, 7, 5, 2, 6, 4)
+    ]
+    async with lifespan(app), _client(headers={"x-api-key": production.api_key}) as client:
+        database = app.state.database
+        await database.upsert("news_articles", rows, on_conflict="id")
+        try:
+            answer = await client.get("/v1/news")
+        finally:
+            pool = await database._get_pool()
+            await pool.execute("DELETE FROM news_articles WHERE id LIKE 'stored-%'")
+    titles = [article["title"] for article in answer.json()["data"]]
+    assert titles == [f"{hours} hours old" for hours in (1, 2, 3, 4, 5)]
 
 
 @pytest.mark.asyncio
