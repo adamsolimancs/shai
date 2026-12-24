@@ -302,6 +302,13 @@ test.describe('box score', () => {
     await checkPage(page);
   });
 
+  test('a club under its old name leads to its page for that season', async ({ page }) => {
+    await open(page, '/boxscore/0020500210');
+    const header = page.getByRole('main').getByRole('link', { name: 'SuperSonics' }).first();
+    await expect(header).toHaveAttribute('href', '/teams/oklahoma-city-thunder?season=2005-06');
+    await checkPage(page);
+  });
+
   test('totals leave out what does not add up', async ({ page }) => {
     await open(page, `/boxscore/${lastNightsGame()!.game_id}`);
     const box = page.getByRole('region', { name: 'Lakers box score', exact: true });
