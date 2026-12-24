@@ -23,6 +23,8 @@ MAX_CONSECUTIVE_ERRORS = 4
 STARTER_SEASONS = range(1996, 2017)
 # The archive's season totals start in 1996-97. Older seasons come from career pages.
 FIRST_ARCHIVE_SEASON = 1996
+CAREER_COLUMNS = ["GP", "GS", "MIN", "PTS", "OREB", "DREB", "REB", "AST", "STL", "BLK", "TOV",
+                  "PF", "FGM", "FGA", "FG3M", "FG3A", "FTM", "FTA"]
 TEAM_IDS = range(1610612737, 1610612767)
 # One row per season is kept for these honors. Weekly and monthly awards repeat
 # within a season and the player page does not show them.
@@ -183,6 +185,28 @@ def build(cache):
     write_csv("awards.csv", ["player_id", "season", "description", "subtype1", "team_number"],
               sorted(awards))
     print(f"awards cover {fetched} of {len(index)} players", file=sys.stderr)
+
+    careers = []
+    fetched = 0
+    for path in (cache / "careers").glob("*.json"):
+        fetched += 1
+        for name, kind in (("SeasonTotalsRegularSeason", "Regular Season"),
+                           ("SeasonTotalsPostSeason", "Playoffs")):
+            seasons = {}
+            for row in rows(load(path), name):
+                if row["SEASON_ID"] < season_label(FIRST_ARCHIVE_SEASON):
+                    seasons.setdefault(row["SEASON_ID"], []).append(row)
+            for season, parts in seasons.items():
+                # A traded player has a row per club, in order, and one for the whole season.
+                whole = next((row for row in parts if row["TEAM_ID"] == 0), parts[0])
+                club = [row["TEAM_ID"] for row in parts if row["TEAM_ID"]][-1]
+                careers.append([season, kind, whole["PLAYER_ID"], club, int(whole["PLAYER_AGE"])
+                                if whole["PLAYER_AGE"] else None,
+                                *(whole[column] for column in CAREER_COLUMNS)])
+    write_csv("careers.csv", ["season", "season_type", "player_id", "team_id", "age",
+                              *(column.lower() for column in CAREER_COLUMNS)],
+              sorted(careers, key=lambda row: row[:3]))
+    print(f"careers cover {fetched} players", file=sys.stderr)
 
     starts = []
     for path in (cache / "starters").glob("*.json"):

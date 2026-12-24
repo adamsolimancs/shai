@@ -74,6 +74,12 @@ def import_directory(connection, files_by_year, now):
     return publish.publish_directory(connection, tables, rostered, label)
 
 
+def total(*counts):
+    """Add up how many rows of each table changed."""
+    return {name: sum(count.get(name, 0) for count in counts)
+            for name in dict.fromkeys(name for count in counts for name in count)}
+
+
 def daily(cache, now):
     today = sources.eastern_today(now)
     year = sources.season_end_year(today)
@@ -107,7 +113,7 @@ def daily(cache, now):
                                    if (today - day).days <= LOOKBACK_DAYS],
         "overdue": overdue, "errors": season.errors, "warnings": problems + season.warnings,
         "archive_published": files["schedule"].observed_at.isoformat(),
-        "changed": {**changed, **people},
+        "changed": total(changed, people),
     }
 
 
@@ -127,15 +133,14 @@ def backfill(cache, first, last, force, now):
         if season.errors:
             raise SystemExit(f"{sources.season_label(year)}: {'; '.join(season.errors)}")
         warnings.extend(season.warnings)
-        for name, count in changed.items():
-            totals[name] = totals.get(name, 0) + count
+        totals = total(totals, changed)
         say(f"{sources.season_label(year)}: {len(season.tables['games'])} games, "
             f"{len(season.tables.get('boxscores', ()))} box scores "
             f"in {time.monotonic() - started:.1f}s")
     if last >= sources.season_end_year(sources.eastern_today(now)):
         # Bios describe players as they are now, so they need the current season's files.
         with connect() as connection:
-            totals.update(import_directory(connection, files_by_year, now))
+            totals = total(totals, import_directory(connection, files_by_year, now))
     return {"event": "archive_import", "mode": "backfill", "ok": True,
             "seasons": [sources.season_label(first), sources.season_label(last)],
             "warnings": warnings, "changed": totals}

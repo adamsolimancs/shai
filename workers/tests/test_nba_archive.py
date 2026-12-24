@@ -10,7 +10,7 @@ from urllib.error import HTTPError, URLError
 from archive_fixture import CELTICS, LAKERS, OBSERVED, SPURS, WARRIORS, SeasonFiles
 
 import import_archive
-from nba_archive import sources
+from nba_archive import directory, sources
 from nba_archive.mapping import ArchiveError, line_score, map_season
 
 TODAY = date(2026, 12, 24)
@@ -203,6 +203,26 @@ class MappingTest(unittest.TestCase):
 
 
 class SourceTest(unittest.TestCase):
+    def test_old_careers_keep_unrecorded_statistics_and_folded_clubs_empty(self):
+        rows = {(row["player_id"], row["season"], row["season_type"]): row
+                for row in directory.careers_before_archive().dicts()}
+        chamberlain = rows["76375", "1961-62", "Regular Season"]
+        self.assertEqual((chamberlain["points"], chamberlain["points_pg"],
+                          chamberlain["rebounds_pg"]), (4029, 50.4, 25.6))
+        for column in ("steals", "blocks_pg", "turnovers", "three_point_made",
+                       "three_point_pct_pg", "games_started"):
+            self.assertIsNone(chamberlain[column], column)
+        self.assertEqual(max(season for _, season, _ in rows), "1995-96")
+        self.assertIn(None, {row["team_id"] for row in rows.values()})
+        self.assertLessEqual({row["team_id"] for row in rows.values()} - {None},
+                             set(range(1610612737, 1610612767)))
+        # Clyde Drexler was traded from Portland to Houston, and has one row for the season.
+        self.assertEqual(rows["17", "1994-95", "Regular Season"]["team_id"], 1610612745)
+        self.assertEqual(rows["17", "1994-95", "Regular Season"]["games_played"], 76)
+
+    def test_changes_from_both_steps_are_added_up(self):
+        self.assertEqual(import_archive.total({"a": 1, "b": 0}, {"b": 2}), {"a": 1, "b": 2})
+
     def test_season_turns_over_in_september(self):
         self.assertEqual(sources.season_end_year(date(2027, 6, 20)), 2027)
         self.assertEqual(sources.season_end_year(date(2027, 9, 1)), 2028)

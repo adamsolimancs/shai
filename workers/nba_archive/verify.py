@@ -52,6 +52,17 @@ FACTS = [
         SELECT sum(games_played)::int, sum(points)::int, sum(rebounds)::int, sum(assists)::int
         FROM player_season_stats WHERE player_id = '2544' AND season_type = 'Regular Season'
           AND season <= '2022-23'"""),
+    ("Career points: Jordan, Abdul-Jabbar, Chamberlain", (32292, 38387, 31419), """
+        SELECT sum(points) FILTER (WHERE player_id = '893')::int,
+               sum(points) FILTER (WHERE player_id = '76003')::int,
+               sum(points) FILTER (WHERE player_id = '76375')::int
+        FROM player_season_stats WHERE season_type = 'Regular Season'"""),
+    ("statistics stored for seasons before the NBA kept them", (0,), """
+        SELECT count(*)::int FROM player_season_stats
+        WHERE season < '1973-74' AND (steals IS NOT NULL OR steals_pg IS NOT NULL
+                OR blocks IS NOT NULL OR blocks_pg IS NOT NULL)
+           OR season < '1979-80' AND (three_point_attempted IS NOT NULL
+                OR three_point_pct_pg IS NOT NULL)"""),
     ("2015-16 champion", ("Cavaliers",), """
         SELECT team_name FROM team_season_history WHERE season = '2015-16'
           AND per_mode = 'Totals' AND finals_result = 'LEAGUE CHAMPION'"""),

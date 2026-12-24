@@ -1,4 +1,4 @@
-"""Current facts about players and teams: bios, rosters, awards and franchises."""
+"""Facts that belong to no archived season: bios, rosters, awards, franchises, old careers."""
 
 import csv
 import json
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import duckdb
 
-from .mapping import Rows, query
+from .mapping import PLAYER_SEASONS, Rows, query
 from .sources import season_label
 
 SEEDS = Path(__file__).with_name("seeds")
@@ -49,6 +49,28 @@ def number(value):
 def as_rows(records):
     columns = list(records[0])
     return Rows(columns, [tuple(record[column] for column in columns) for record in records])
+
+
+def careers_before_archive():
+    """Season totals for 1946-47 to 1995-96, which only the NBA's career pages have.
+
+    A statistic the NBA did not keep yet stays empty. Clubs that folded have no row in
+    `teams`, so their seasons carry no team.
+    """
+    connection = duckdb.connect()
+    connection.execute("""
+        CREATE TABLE season_totals AS
+        SELECT * EXCLUDE (team_id),
+               CASE WHEN team_id BETWEEN 1610612737 AND 1610612766 THEN team_id END AS team_id,
+               round(fgm / nullif(fga, 0), 3) AS fg_pct,
+               round(fg3m / nullif(fg3a, 0), 3) AS fg3_pct,
+               round(ftm / nullif(fta, 0), 3) AS ft_pct,
+               round(pts / nullif(2 * (fga + 0.44 * fta), 0), 3) AS ts_pct
+        FROM read_csv(?, header = true, types = {'season': 'TEXT', 'season_type': 'TEXT'},
+                      sample_size = -1)""", [str(SEEDS / "careers.csv")])
+    rows = query(connection, PLAYER_SEASONS)
+    connection.close()
+    return rows
 
 
 def map_directory(files_by_year, updated_at):
@@ -152,4 +174,5 @@ def map_directory(files_by_year, updated_at):
               "team_details": as_rows(details)}
     if awards:
         tables["player_awards"] = as_rows(awards)
+    tables["player_season_stats"] = careers_before_archive()
     return tables, set(rostered) if len(rostered) >= MIN_ROSTERED else set(), season_label(current)

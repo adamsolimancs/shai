@@ -29,6 +29,30 @@ ESPN_TEAMS = {
 }
 
 
+# One row per player, season and season type, from a table of totals. A traded player has one
+# row for the whole season, under his last team.
+PLAYER_SEASONS = """
+    SELECT season, CAST(player_id AS TEXT) AS player_id, team_id, gp AS games_played,
+           gs AS games_started,
+           round(min / gp, 1) AS minutes_pg, round(pts / gp, 1) AS points_pg,
+           round(reb / gp, 1) AS rebounds_pg, round(ast / gp, 1) AS assists_pg,
+           round(stl / gp, 1) AS steals_pg, round(blk / gp, 1) AS blocks_pg,
+           fg_pct AS field_goal_pct_pg, fg3_pct AS three_point_pct_pg,
+           ft_pct AS free_throw_pct_pg, ts_pct AS true_shooting_pct_pg, season_type,
+           age AS player_age, CAST(round(min) AS INTEGER) AS minutes,
+           CAST(pts AS INTEGER) AS points, CAST(oreb AS INTEGER) AS offensive_rebounds,
+           CAST(dreb AS INTEGER) AS defensive_rebounds, CAST(reb AS INTEGER) AS rebounds,
+           CAST(ast AS INTEGER) AS assists, CAST(stl AS INTEGER) AS steals,
+           CAST(blk AS INTEGER) AS blocks, CAST(tov AS INTEGER) AS turnovers,
+           CAST(pf AS INTEGER) AS fouls, CAST(fgm AS INTEGER) AS field_goals_made,
+           CAST(fga AS INTEGER) AS field_goals_attempted,
+           CAST(fg3m AS INTEGER) AS three_point_made,
+           CAST(fg3a AS INTEGER) AS three_point_attempted,
+           CAST(ftm AS INTEGER) AS free_throws_made,
+           CAST(fta AS INTEGER) AS free_throws_attempted
+    FROM season_totals ORDER BY season, season_type, player_id"""
+
+
 class ArchiveError(ValueError):
     """A file is missing, incomplete or inconsistent."""
 
@@ -433,31 +457,13 @@ def map_player_stats(connection, season, starts, files):
           AND a.measure_type = 'advanced' AND a.per_mode = 'totals'
         WHERE t.measure_type = 'base' AND t.per_mode = 'totals' AND t.gp > 0
           AND t.season_type IN ({", ".join(f"'{name}'" for name in STAT_TYPES)})""")
-    season.tables["player_season_stats"] = query(connection, """
-        SELECT ? AS season, CAST(p.player_id AS TEXT) AS player_id, team_id,
-               gp AS games_played,
-               CASE WHEN list_contains(?, p.season_type) THEN coalesce(s.games_started, 0)
-                    END AS games_started,
-               round(min / gp, 1) AS minutes_pg, round(pts / gp, 1) AS points_pg,
-               round(reb / gp, 1) AS rebounds_pg, round(ast / gp, 1) AS assists_pg,
-               round(stl / gp, 1) AS steals_pg, round(blk / gp, 1) AS blocks_pg,
-               fg_pct AS field_goal_pct_pg, fg3_pct AS three_point_pct_pg,
-               ft_pct AS free_throw_pct_pg, ts_pct AS true_shooting_pct_pg, p.season_type,
-               age AS player_age, CAST(round(min) AS INTEGER) AS minutes,
-               CAST(pts AS INTEGER) AS points, CAST(oreb AS INTEGER) AS offensive_rebounds,
-               CAST(dreb AS INTEGER) AS defensive_rebounds, CAST(reb AS INTEGER) AS rebounds,
-               CAST(ast AS INTEGER) AS assists, CAST(stl AS INTEGER) AS steals,
-               CAST(blk AS INTEGER) AS blocks, CAST(tov AS INTEGER) AS turnovers,
-               CAST(pf AS INTEGER) AS fouls, CAST(fgm AS INTEGER) AS field_goals_made,
-               CAST(fga AS INTEGER) AS field_goals_attempted,
-               CAST(fg3m AS INTEGER) AS three_point_made,
-               CAST(fg3a AS INTEGER) AS three_point_attempted,
-               CAST(ftm AS INTEGER) AS free_throws_made,
-               CAST(fta AS INTEGER) AS free_throws_attempted
+    connection.execute("""CREATE TABLE season_totals AS
+        SELECT ? AS season, p.*, CASE WHEN list_contains(?, p.season_type)
+          THEN coalesce(s.games_started, 0) END AS gs
         FROM player_totals p LEFT JOIN starts s
-          ON s.player_id = p.player_id AND s.season_type = p.season_type
-        ORDER BY p.season_type, p.player_id""",
+          ON s.player_id = p.player_id AND s.season_type = p.season_type""",
         [season_label(season.year), [name for (name,) in known]])
+    season.tables["player_season_stats"] = query(connection, PLAYER_SEASONS)
     season.tables["players"] = query(connection, f"""
         SELECT CAST(player_id AS TEXT) AS player_id, min(full_name) AS full_name FROM (
           SELECT player_id, player_name AS full_name FROM player_totals
