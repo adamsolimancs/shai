@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import ProfileForm from "@/components/account/ProfileForm";
+import Link from "@/components/ui/Link";
 
 export const metadata: Metadata = {
   title: "Your profile",

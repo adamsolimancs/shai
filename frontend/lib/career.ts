@@ -47,7 +47,7 @@ function lineFor(row: CareerRow, value: (row: CareerRow, stat: Counting) => numb
   return line;
 }
 
-// Sum of several rows. A stat missing from any row (blocks before 1973-74) stays missing.
+// Sum of several rows from one season. A stat missing from any row stays missing.
 function sumTotals(rows: CareerRow[]): StatLine {
   const add = (values: (number | null | undefined)[]) =>
     values.every((value): value is number => typeof value === "number")
@@ -98,42 +98,37 @@ export function seasonLines(rows: CareerRow[]): SeasonLine[] {
     });
 }
 
+// The league added stats over time: minutes and rebounds in the 1950s, steals and blocks in
+// 1973-74. A career figure adds up the seasons that have the stat and averages over the
+// games of those seasons only, which is how the league does it.
 export function careerLine(lines: SeasonLine[]): { perGame: StatLine; totals: StatLine } | null {
   if (!lines.length) return null;
-  const totals = lines
-    .map((line) => line.totals)
-    .reduce((sum, line) => {
-      const next = { games: sum.games + line.games } as StatLine;
-      next.starts = sum.starts === null || line.starts === null ? null : sum.starts + line.starts;
-      for (const stat of COUNTING) {
-        const [a, b] = [sum[stat], line[stat]];
-        next[stat] = a === null || b === null ? null : a + b;
-      }
-      return next;
-    });
-  return { totals, perGame: average(totals) };
+  const sum = (own: SeasonLine[], key: keyof StatLine) => own.reduce((result, line) => result + (line.totals[key] ?? 0), 0);
+  const totals = { games: sum(lines, "games") } as StatLine;
+  const perGame = { games: totals.games } as StatLine;
+  for (const stat of ["starts", ...COUNTING] as const) {
+    const recorded = lines.filter((line) => line.totals[stat] !== null);
+    totals[stat] = recorded.length ? sum(recorded, stat) : null;
+    perGame[stat] = totals[stat] === null ? null : totals[stat] / sum(recorded, "games");
+  }
+  return { totals, perGame };
 }
 
-// Regular seasons and playoffs are stored from 1996-97 on until older years are added. A
-// "career" total missing its early years would be wrong, so say which seasons it covers.
+// Stats that some of these seasons have and others do not.
+export const partlyRecorded = (lines: SeasonLine[]): Counting[] =>
+  COUNTING.filter((stat) => lines.some((line) => line.totals[stat] === null) && lines.some((line) => line.totals[stat] !== null));
+
+// Older seasons are being added over time. A "career" total missing its early years would be
+// wrong, so say which seasons it covers. The same goes for the playoffs, where a late first
+// appearance is normal and says nothing by itself.
 export function missingEarlySeasons(lines: SeasonLine[], info: Pick<PlayerInfo, "from_year"> | null, otherSeasons: string[] = []): boolean {
   if (!lines.length) return false;
   const first = lines[lines.length - 1].season;
   const debut = info?.from_year;
-  // A table that begins in the very first stored season may be cut off there. Only a
+  // Box scores begin in this season, so a table that does too may be cut off there. Only a
   // known debut can rule that out.
   if (first === FIRST_SEASON && !debut) return true;
   return [debut ?? Infinity, ...otherSeasons.map(seasonStartYear)].some((year) => year < seasonStartYear(first));
-}
-
-// Missing the playoffs early in a career is normal, so a late first appearance alone says
-// nothing. It is only suspect for a player who was already in the league before the
-// stored seasons begin.
-export function missingEarlyPlayoffs(lines: SeasonLine[], info: Pick<PlayerInfo, "from_year"> | null, regularIsPartial: boolean): boolean {
-  if (!lines.length) return false;
-  const beginsInStoredYears = lines[lines.length - 1].season >= FIRST_SEASON;
-  const debutedBefore = info?.from_year ? info.from_year < seasonStartYear(FIRST_SEASON) : regularIsPartial;
-  return beginsInStoredYears && debutedBefore;
 }
 
 // "1996-97 to 2002-03"

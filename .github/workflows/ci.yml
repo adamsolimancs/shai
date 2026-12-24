@@ -107,12 +107,14 @@ jobs:
       - name: Desktop and mobile fixture journeys
         run: npm run test:e2e
 
+      - name: Production build with a sleeping backend
+        run: npm run test:e2e:production
+
       - name: Frontend build
         env:
           BACKEND_API_BASE_URL: http://localhost:8080
           BACKEND_API_KEY: test-key
           BACKEND_API_TIMEOUT_MS: 10000
-          NBA_DEFAULT_SEASON: 2026-27
           AUTH_SECRET: test-auth-secret
         run: npm run build
 

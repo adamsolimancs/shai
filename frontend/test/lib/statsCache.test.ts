@@ -64,7 +64,8 @@ beforeEach(() => {
   vi.stubEnv("NODE_ENV", "production");
   vi.stubEnv("VERCEL", "1");
   vi.stubEnv("BACKEND_API_KEY", KEY);
-  vi.stubEnv("NBA_DEFAULT_SEASON", "2026-27");
+  vi.stubEnv("NBA_DEFAULT_SEASON", "2025-26"); // Set on Vercel in 2025. It must not matter.
+  vi.setSystemTime(new Date("2026-12-24T12:00:00Z"));
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 afterEach(() => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { addDays, daysBetween, easternDate, formatDate, isIsoDate, relativeDay, weekOf } from "@/lib/dates";
-import { clockMinutes, gamesBack, initials, madeAttempted, ordinal, percent, signed, winPct } from "@/lib/format";
+import { clockMinutes, decimal, gamesBack, initials, madeAttempted, ordinal, percent, signed, winPct } from "@/lib/format";
 import { isSeason, pickSeason, pickSeasonType, seasonForGameDate, seasonsThrough } from "@/lib/seasons";
 import { TEAMS, isCurrentIdentity, teamFromSlug, teamNameFor } from "@/lib/teams";
 
@@ -58,6 +58,15 @@ describe("formatting", () => {
     expect(madeAttempted(9, null)).toBe("–");
     expect([1, 2, 3, 4, 11, 12, 21].map(ordinal)).toEqual(["1st", "2nd", "3rd", "4th", "11th", "12th", "21st"]);
     expect(initials("Shai Gilgeous-Alexander")).toBe("SG");
+  });
+  it("rounds halves up, as the league does", () => {
+    // 2,052 rebounds in 80 games.
+    expect([25.65, 1.005, 0.25, 30, 0].map((value) => decimal(value))).toEqual(["25.7", "1.0", "0.3", "30.0", "0.0"]);
+    expect(decimal(-1.25)).toBe("-1.3");
+    expect(decimal(1e-9)).toBe("0.0");
+    expect(percent(0.4565)).toBe("45.7");
+    expect(percent(0.4785)).toBe("47.9");
+    expect(decimal(null)).toBe("–");
   });
   it.each([["37:11", "37:11"], ["37.000000:11", "37:11"], ["PT37M11.00S", "37:11"], ["34.0", "34"], ["", "–"], [null, "–"]])(
     "reads minutes from %s", (value, expected) => expect(clockMinutes(value)).toBe(expected));

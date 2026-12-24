@@ -19,6 +19,23 @@ afterEach(() => {
 const identity = (ip: string) => createHmac("sha256", "test-service-secret").update(`visitor:v1:${ip}`).digest("hex");
 
 describe("trusted visitor forwarding", () => {
+  it("gives one budget to an IPv6 network, whose owner can pick any address in it", async () => {
+    vi.stubEnv("VERCEL", "1");
+    const { visitorReader } = await import("@/lib/backendHeaders");
+    const visitor = async (ip: string) => {
+      incoming.headers.mockResolvedValue(new Headers({ "x-vercel-forwarded-for": ip }));
+      return (await visitorReader()).visitor;
+    };
+    const first = await visitor("2001:db8:1:2::1");
+    expect(first).toMatch(/^[0-9a-f]{64}$/);
+    expect(await visitor("2001:0DB8:1:2:ffff:abcd:0:9")).toBe(first);
+    expect(await visitor("2001:db8:1:3::1")).not.toBe(first);
+    expect(await visitor("2001:db8::1")).not.toBe(first);
+    // An IPv4 address written as IPv6 is that IPv4 visitor, not one shared network.
+    expect(await visitor("::ffff:192.0.2.1")).toBe(identity("192.0.2.1"));
+    expect(await visitor("::ffff:192.0.2.2")).toBe(identity("192.0.2.2"));
+  });
+
   it("overwrites service auth and removes caller-supplied identities without trusted ingress", async () => {
     const { backendHeaders } = await import("@/lib/backendHeaders");
     const result = await backendHeaders({ "x-api-key": "fake", "x-shai-visitor-id": "a".repeat(64) });

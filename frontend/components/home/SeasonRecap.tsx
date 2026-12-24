@@ -1,7 +1,6 @@
-import Link from "next/link";
-
 import { GameGrid } from "@/components/games/GameTile";
 import LeaderBoards from "@/components/players/LeaderBoards";
+import Link from "@/components/ui/Link";
 import Section, { Note } from "@/components/ui/Section";
 import TeamLogo from "@/components/ui/TeamLogo";
 import WakingUp from "@/components/ui/WakingUp";
@@ -49,10 +48,11 @@ export default async function SeasonRecap() {
                   ) : (
                     series.leader.name
                   )}{" "}
-                  {series.decided ? "beat" : "lead"} the {series.other.name} {series.leader.wins}-{series.other.wins}
+                  {series.decided ? "beat" : series.leader.wins === series.other.wins ? "are tied with" : "lead"} the {series.other.name} {series.leader.wins}-{series.other.wins}
                 </span>
               </p>
-              <GameGrid games={series.games} />
+              {/* The heading already says NBA Finals. */}
+              <GameGrid games={series.games.map((game) => ({ ...game, note: game.note.replace("NBA Finals, g", "G") }))} />
             </div>
           ) : (
             <Note>The Finals results aren’t available yet.</Note>

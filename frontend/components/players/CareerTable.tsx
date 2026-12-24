@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 
+import Link from "@/components/ui/Link";
 import Segmented from "@/components/ui/Segmented";
 import type { SeasonLine, StatLine } from "@/lib/career";
 import { decimal, percent, thousands, whole } from "@/lib/format";
@@ -61,6 +61,9 @@ export default function CareerTable({ regular, playoffs }: { regular: CareerPart
   const [kind, setKind] = useState<Kind>(regular.lines.length || !playoffs.lines.length ? "regular" : "playoffs");
   const [mode, setMode] = useState<Mode>("perGame");
   const part = kind === "regular" ? regular : playoffs;
+  // Nobody counted Wilt's blocks. A column with nothing in it is left out.
+  const stats = STATS.filter(({ key }) => part.lines.some((line) => line.totals[key] !== null));
+  const percentages = PERCENTAGES.filter(({ key }) => part.lines.some((line) => line[key] !== null));
   const show = (line: Totals, key: keyof StatLine) => (mode === "perGame" ? decimal(line.perGame[key]) : thousands(line.totals[key]));
 
   return (
@@ -87,7 +90,7 @@ export default function CareerTable({ regular, playoffs }: { regular: CareerPart
                 <th scope="col">Season</th>
                 <th scope="col" className="left">Team</th>
                 <th scope="col"><abbr title="Games played" className="no-underline">GP</abbr></th>
-                {[...STATS, ...PERCENTAGES].map(({ key, head, title }) => (
+                {[...stats, ...percentages].map(({ key, head, title }) => (
                   <th key={key} scope="col"><abbr title={title} className="no-underline">{head}</abbr></th>
                 ))}
               </tr>
@@ -98,10 +101,10 @@ export default function CareerTable({ regular, playoffs }: { regular: CareerPart
                   <th scope="row" className="font-semibold!">{line.season}</th>
                   <td className="left"><Teams line={line} /></td>
                   <td>{whole(line.perGame.games)}</td>
-                  {STATS.map(({ key }) => (
+                  {stats.map(({ key }) => (
                     <td key={key} className={key === "points" ? "strong" : undefined}>{show(line, key)}</td>
                   ))}
-                  {PERCENTAGES.map(({ key }) => <td key={key}>{percent(line[key])}</td>)}
+                  {percentages.map(({ key }) => <td key={key}>{percent(line[key])}</td>)}
                 </tr>
               ))}
             </tbody>
@@ -111,8 +114,8 @@ export default function CareerTable({ regular, playoffs }: { regular: CareerPart
                   <th scope="row">Career</th>
                   <td />
                   <td>{thousands(part.career.totals.games)}</td>
-                  {STATS.map(({ key }) => <td key={key}>{show(part.career as Totals, key)}</td>)}
-                  <td colSpan={PERCENTAGES.length} />
+                  {stats.map(({ key }) => <td key={key}>{show(part.career as Totals, key)}</td>)}
+                  {percentages.length ? <td colSpan={percentages.length} /> : null}
                 </tr>
               </tfoot>
             ) : null}

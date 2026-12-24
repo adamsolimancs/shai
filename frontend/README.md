@@ -44,8 +44,7 @@ Build/background calls without request context use the same safe fallback. Searc
 preserves backend HTTP 429 and `Retry-After` and can recover on a subsequent query.
 See [Vercel request-header documentation](https://vercel.com/docs/headers/request-headers).
 
-The frontend derives the current NBA season automatically. Set `NBA_DEFAULT_SEASON`
-only when you intentionally want to pin every season-aware view to an override.
+The frontend works out the current NBA season from today's date in New York.
 
 Optional (for Google OAuth):
 ```
@@ -71,18 +70,23 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The suite runs the real Next development server at `http://127.0.0.1:3100` and a
-fixture-only backend at `http://127.0.0.1:18080`. It uses an isolated `.next-e2e`
-build directory, a dummy backend key, and no real basketball/auth services. Tests
-serialize scenario resets, use hard-refresh cache headers to isolate fixtures,
-and reject unconfigured backend routes. External images are stubbed.
+The suite runs the Next development server at `http://127.0.0.1:3100` against a
+fixture backend at `http://127.0.0.1:18080` (`e2e/backend.mjs`, data in
+`e2e/fixtures.mjs`, dated relative to today). It uses its own `.next-e2e` build
+directory and a dummy key, and calls no real basketball or sign-in service.
 
-Desktop (1440×1000) and mobile (390×844) journeys cover search → player/team and
-scores → box score, with fresh, empty, partial, stale, unknown-time, and failed
-responses plus search recovery. They assert rendered identity, navigation, empty
-versus unavailable states, observation times, missing optional content, overflow,
-and runtime health. Screenshots/traces are written under `/tmp`, outside source.
-CI installs Chromium and runs these journeys as well as component tests/build.
+Every journey runs at 1440×1000 and 390×844. They cover each page with full, empty and
+missing data, a failing or rate-limited backend, search, and sign-in. Each page is also
+checked for sideways scrolling, console errors, and text contrast in both themes.
+
+```bash
+npm run test:e2e:production
+```
+
+This one makes a production build with the backend unreachable, then checks what only
+production does: caching, a sleeping backend, `POST /api/revalidate`, and that nothing
+private ends up in a shared page. It builds into `.next-e2e-production` and uses ports
+3102 and 18082. Traces from both suites go to `/tmp`.
 
 ## Stats, caching and the daily refresh
 
@@ -90,7 +94,7 @@ Stats change once a day and the backend may be asleep, so pages never depend on 
 being awake. The rules live in `lib/statsCache.ts`:
 
 - Pages read through `lib/queries.ts`. Every result is one of `ok`, `missing` (the
-  backend answered 404) or `down` (anything else). Only `missing` may be shown as
+  backend answered 404 or 422) or `down` (anything else). Only `missing` may be shown as
   "not found".
 - Good answers are kept in Next's persistent data cache. After an hour they are still
   served straight away while a fresh copy loads in the background, and they stay if
@@ -100,7 +104,8 @@ being awake. The rules live in `lib/statsCache.ts`:
 - Names, ids, dates and seasons from the URL are checked in `lib/validate.ts` before any
   request is made.
 - A page with nothing to show renders `WakingUp`, which retries by itself.
-- `next dev` skips this cache, so new data shows on the next reload.
+- `next dev` keeps answers in memory for a minute instead. `STATS_DEV_CACHE_SECONDS`
+  changes that; 0 turns it off.
 
 ### `POST /api/revalidate`
 

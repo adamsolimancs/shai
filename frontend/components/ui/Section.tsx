@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { useId, type ReactNode } from "react";
 
+import Link from "@/components/ui/Link";
 import { cn } from "@/lib/utils";
 
 type SectionProps = {

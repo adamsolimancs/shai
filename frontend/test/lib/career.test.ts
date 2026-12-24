@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { awardSeasons, compactYears, summarizeAwards } from "@/lib/awards";
-import { careerLine, coverage, missingEarlyPlayoffs, missingEarlySeasons, perGame, seasonLines } from "@/lib/career";
+import { careerLine, coverage, missingEarlySeasons, partlyRecorded, perGame, seasonLines } from "@/lib/career";
 import { careerRating, careerTitle } from "@/lib/careerRating";
 import type { CareerRow } from "@/lib/types";
 
@@ -74,11 +74,22 @@ describe("career lines", () => {
     expect(missingEarlySeasons(lines, { from_year: 1996 })).toBe(false);
   });
 
-  it("only doubts playoff totals for players who were in the league before the stored seasons", () => {
-    const lines = seasonLines([row("1997-98")]);
-    expect(missingEarlyPlayoffs(lines, { from_year: 1984 }, true)).toBe(true);
-    expect(missingEarlyPlayoffs(lines, { from_year: 1996 }, false)).toBe(false);
-    expect(missingEarlyPlayoffs(lines, null, true)).toBe(true);
+  it("averages a stat over the seasons that recorded it", () => {
+    const lines = seasonLines([
+      row("1974-75", { games_played: 20, points: 400, steals: 30, blocks: 40 }),
+      row("1973-74", { games_played: 30, points: 600, steals: 30, blocks: 60 }),
+      row("1972-73", { games_played: 50, points: 500, steals: null, blocks: null }),
+    ]);
+    const career = careerLine(lines);
+    expect(career?.totals).toMatchObject({ games: 100, points: 1500, steals: 60, blocks: 100 });
+    expect(career?.perGame).toMatchObject({ points: 15, steals: 1.2, blocks: 2 });
+    expect(partlyRecorded(lines)).toEqual(["steals", "blocks"]);
+  });
+
+  it("leaves a stat empty when no season recorded it", () => {
+    const lines = seasonLines([row("1946-47", { minutes: null, rebounds: null, steals: null, blocks: null })]);
+    expect(careerLine(lines)?.perGame).toMatchObject({ points: 10, minutes: null, rebounds: null, steals: null, blocks: null });
+    expect(partlyRecorded(lines)).toEqual([]);
   });
 
   it("names the seasons a table covers", () => {
@@ -143,5 +154,7 @@ describe("career rating", () => {
     expect(careerRating(seasonLines([row("2023-24", { points: 10, minutes: 50, rebounds: 5, assists: 2, steals: 0, blocks: 0 })]), { allStars: 0, titles: 0 })).toBe(63);
     expect(careerTitle(63)).toBeNull();
     expect(careerRating([], { allStars: 0, titles: 0 })).toBeNull();
+    // Unrecorded blocks are not zero blocks.
+    expect(careerRating(seasonLines([row("1961-62", { points: 500, steals: null, blocks: null })]), { allStars: 13, titles: 2 })).toBeNull();
   });
 });

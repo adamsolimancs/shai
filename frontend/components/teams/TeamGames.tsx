@@ -1,6 +1,5 @@
-import Link from "next/link";
-
 import GameTime from "@/components/ui/GameTime";
+import Link from "@/components/ui/Link";
 import TeamLogo from "@/components/ui/TeamLogo";
 import { formatDate } from "@/lib/dates";
 import type { GameView } from "@/lib/games";

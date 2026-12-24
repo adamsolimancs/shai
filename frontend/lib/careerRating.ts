@@ -8,12 +8,9 @@ export function careerRating(lines: SeasonLine[], honors: { allStars: number; ti
   const current = lines[0]?.perGame;
   if (!current) return null;
   const { points, rebounds, assists, steals, blocks, minutes } = current;
-  const impact =
-    (points ?? 0) * 1.25 +
-    (assists ?? 0) * 1.4 +
-    (rebounds ?? 0) * 0.95 +
-    ((steals ?? 0) + (blocks ?? 0)) * 2.4 +
-    Math.max(0, (minutes ?? 0) - 26) * 0.7;
+  // Stats the league did not record yet would count as zeros and rate Wilt as a role player.
+  if (points === null || rebounds === null || assists === null || steals === null || blocks === null || minutes === null) return null;
+  const impact = points * 1.25 + assists * 1.4 + rebounds * 0.95 + (steals + blocks) * 2.4 + Math.max(0, minutes - 26) * 0.7;
 
   const primeSeasons = lines.filter(({ perGame }) => {
     if (perGame.games < PRIME_GAMES) return false;
@@ -29,7 +26,7 @@ export function careerRating(lines: SeasonLine[], honors: { allStars: number; ti
     (honors.titles ? Math.min(12, 6 + (honors.titles - 1) * 2.5) : -3) +
     Math.min(14, lines.length * 0.4 + primeSeasons) +
     Math.min(7, Math.max(0, peakScoring - 23) * 0.35) +
-    Math.max(0, (minutes ?? 0) - 34) * 0.2;
+    Math.max(0, minutes - 34) * 0.2;
   return Math.max(63, Math.round(Math.min(honors.titles ? 98 : 95, score)));
 }
 

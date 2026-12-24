@@ -1,6 +1,5 @@
-import Link from "next/link";
-
 import Headshot from "@/components/ui/Headshot";
+import Link from "@/components/ui/Link";
 import { decimal, percent, whole } from "@/lib/format";
 import type { PlayerStats } from "@/lib/types";
 

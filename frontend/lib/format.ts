@@ -3,12 +3,20 @@ const isNumber = (value: unknown): value is number => typeof value === "number" 
 // Missing numbers print as an en dash in tables, where an empty cell would look broken.
 export const MISSING = "–";
 
+// toFixed() rounds the stored binary value, so 25.65 rebounds a game becomes 25.6. Rounding
+// the written number gives 25.7, which is what the league prints.
+function fixed(value: number, digits: number): string {
+  const shifted = Math.round(Number(`${Math.abs(value)}e${digits}`));
+  if (!Number.isFinite(shifted)) return value.toFixed(digits); // Too small to be written without an exponent.
+  return `${value < 0 && shifted ? "-" : ""}${Number(`${shifted}e-${digits}`).toFixed(digits)}`;
+}
+
 export function whole(value: number | null | undefined): string {
   return isNumber(value) ? String(Math.round(value)) : MISSING;
 }
 
 export function decimal(value: number | null | undefined, digits = 1): string {
-  return isNumber(value) ? value.toFixed(digits) : MISSING;
+  return isNumber(value) ? fixed(value, digits) : MISSING;
 }
 
 export function thousands(value: number | null | undefined): string {
@@ -17,7 +25,7 @@ export function thousands(value: number | null | undefined): string {
 
 // Shooting percentages arrive as fractions (0.479) and read as 47.9.
 export function percent(value: number | null | undefined, digits = 1): string {
-  return isNumber(value) ? (value * 100).toFixed(digits) : MISSING;
+  return isNumber(value) ? fixed(Number((value * 100).toPrecision(12)), digits) : MISSING;
 }
 
 // Win percentage in the sports-page style: .783, 1.000.
@@ -28,7 +36,7 @@ export function winPct(value: number | null | undefined): string {
 
 export function signed(value: number | null | undefined, digits = 0): string {
   if (!isNumber(value)) return MISSING;
-  const text = Math.abs(value).toFixed(digits);
+  const text = fixed(Math.abs(value), digits);
   if (Number(text) === 0) return text;
   return value > 0 ? `+${text}` : `−${text}`;
 }

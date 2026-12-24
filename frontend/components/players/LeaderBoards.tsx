@@ -1,6 +1,5 @@
-import Link from "next/link";
-
 import Headshot from "@/components/ui/Headshot";
+import Link from "@/components/ui/Link";
 import { decimal } from "@/lib/format";
 import { LEADER_LABELS } from "@/lib/leaders";
 import type { LeaderStat } from "@/lib/queries";
@@ -27,7 +26,7 @@ export default function LeaderBoards({ boards, size, hrefFor }: LeaderBoardsProp
             <h3 className="mb-2.5 flex items-baseline justify-between text-sm font-bold">
               {title}
               {hrefFor ? (
-                <Link href={hrefFor(stat)} className="link text-xs" aria-label={`All ${title.toLowerCase()} leaders`}>
+                <Link href={hrefFor(stat)} className="link text-xs" aria-label={`Top 50 in ${title.toLowerCase()}`}>
                   Top 50
                 </Link>
               ) : null}

@@ -1,6 +1,5 @@
-import Link from "next/link";
-
 import DatePicker from "@/components/games/DatePicker";
+import Link from "@/components/ui/Link";
 import { addDays, formatDate, weekOf } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +30,7 @@ export default function DateNav({ date, selected, today, counts, complete }: Dat
   const arrow = "button size-11 shrink-0 px-0";
   return (
     <nav aria-label="Choose a day" className="mb-8 flex flex-wrap items-center gap-2">
-      <Link href={hrefFor(addDays(step, -1))} className={arrow} aria-label="Previous day" prefetch={false}>
+      <Link href={hrefFor(addDays(step, -1))} className={arrow} aria-label="Previous day">
         <Arrow direction="left" />
       </Link>
       <ol className="order-last grid w-full grid-cols-7 overflow-hidden rounded-lg border border-line bg-surface sm:order-none sm:w-auto sm:flex-1">
@@ -42,7 +41,7 @@ export default function DateNav({ date, selected, today, counts, complete }: Dat
             <li key={day} className="border-l border-line first:border-l-0">
               <Link
                 href={hrefFor(day)}
-                prefetch={false}
+               
                 aria-current={day === selected ? "date" : undefined}
                 aria-label={`${formatDate(day)}${day === today ? ", today" : ""}${label ? `, ${count ? label : "no games"}` : ""}`}
                 className="flex h-16 flex-col items-center justify-center text-sm leading-tight hover:bg-highlight focus-visible:-outline-offset-2 aria-[current]:bg-primary aria-[current]:text-on-primary"
@@ -60,7 +59,7 @@ export default function DateNav({ date, selected, today, counts, complete }: Dat
           );
         })}
       </ol>
-      <Link href={hrefFor(addDays(step, 1))} className={arrow} aria-label="Next day" prefetch={false}>
+      <Link href={hrefFor(addDays(step, 1))} className={arrow} aria-label="Next day">
         <Arrow direction="right" />
       </Link>
       <DatePicker value={step} />

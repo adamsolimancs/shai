@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import DateNav from "@/components/games/DateNav";
 import FreshnessLine from "@/components/games/FreshnessLine";
 import { GameGrid, GameGridSkeleton } from "@/components/games/GameTile";
+import Link from "@/components/ui/Link";
 import { Note } from "@/components/ui/Section";
 import WakingUp from "@/components/ui/WakingUp";
 import { easternDate, formatDate, relativeDay, weekOf } from "@/lib/dates";

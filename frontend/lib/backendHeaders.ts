@@ -30,6 +30,20 @@ export function readerHeaders(reader: Reader, extra?: HeadersInit): Headers {
   return result;
 }
 
+// The part of an address that stands for one visitor. An IPv6 customer is given at least a
+// /64 network and can use any address in it, so limiting single addresses would not limit them.
+function visitorNetwork(ip: string): string {
+  if (isIP(ip) === 4) return ip;
+  // URL gives the shortest spelling, "2001:db8::1". Write out the groups "::" stands for.
+  const [left, right] = new URL(`http://[${ip}]`).hostname.slice(1, -1).split("::")
+    .map((part) => part.split(":").filter(Boolean));
+  const groups = right ? [...left, ...Array<string>(8 - left.length - right.length).fill("0"), ...right] : left;
+  if (groups.slice(0, 6).join(":") === "0:0:0:0:0:ffff") { // IPv4 written as IPv6
+    return groups.slice(6).flatMap((group) => [parseInt(group, 16) >> 8, parseInt(group, 16) & 255]).join(".");
+  }
+  return groups.slice(0, 4).join(":");
+}
+
 // Trust only a header overwritten by the configured ingress, never an ordinary
 // browser's x-forwarded-for or x-shai-visitor-id. Reads the request, so call it before
 // entering a cache scope.
@@ -50,8 +64,7 @@ export async function visitorReader(): Promise<{ visitor: string | null }> {
   }
   const ip = incoming.get(trustedHeader)?.trim();
   if (!ip || ip.includes("%") || !isIP(ip)) return { visitor: null };
-  const normalized = isIP(ip) === 6 ? new URL(`http://[${ip}]`).hostname : ip;
-  return { visitor: createHmac("sha256", key).update(`visitor:v1:${normalized}`).digest("hex") };
+  return { visitor: createHmac("sha256", key).update(`visitor:v1:${visitorNetwork(ip)}`).digest("hex") };
 }
 
 export async function backendHeaders(extra?: HeadersInit): Promise<Headers> {
