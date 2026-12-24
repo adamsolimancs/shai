@@ -30,18 +30,46 @@ _SEASON_TYPES = {
     "play-in": "PlayIn",
 }
 
-# (team_id, last season start year, abbreviation, city, name), oldest identity first.
-# NBA Stats keeps one team ID through a relocation, so `teams` holds current names only.
+# (last season start year, abbreviation, city, name) by team ID, oldest identity first, from
+# the NBA's team history and career pages. The NBA keeps one team ID through a relocation, so
+# `teams` holds current names only.
 _FORMER_IDENTITIES: dict[int, tuple[tuple[int, str, str, str], ...]] = {
+    1610612737: (
+        (1950, "TCB", "Tri-Cities", "Blackhawks"),
+        (1954, "MIH", "Milwaukee", "Hawks"),
+        (1967, "STL", "St. Louis", "Hawks"),
+    ),
     1610612740: (
         (2004, "NOH", "New Orleans", "Hornets"),
         (2006, "NOK", "New Orleans/Oklahoma City", "Hornets"),
         (2012, "NOH", "New Orleans", "Hornets"),
     ),
-    1610612751: ((2011, "NJN", "New Jersey", "Nets"),),
+    1610612744: (
+        (1961, "PHW", "Philadelphia", "Warriors"),
+        (1970, "SFW", "San Francisco", "Warriors"),
+    ),
+    1610612745: ((1970, "SDR", "San Diego", "Rockets"),),
+    1610612746: ((1977, "BUF", "Buffalo", "Braves"), (1983, "SDC", "San Diego", "Clippers")),
+    1610612747: ((1959, "MNL", "Minneapolis", "Lakers"),),
+    1610612751: ((1976, "NYN", "New York", "Nets"), (2011, "NJN", "New Jersey", "Nets")),
+    1610612755: ((1962, "SYR", "Syracuse", "Nationals"),),
+    1610612758: (
+        (1956, "ROC", "Rochester", "Royals"),
+        (1971, "CIN", "Cincinnati", "Royals"),
+        (1974, "KCK", "Kansas City-Omaha", "Kings"),
+        (1984, "KCK", "Kansas City", "Kings"),
+    ),
     1610612760: ((2007, "SEA", "Seattle", "SuperSonics"),),
+    1610612762: ((1978, "NOJ", "New Orleans", "Jazz"),),
     1610612763: ((2000, "VAN", "Vancouver", "Grizzlies"),),
-    1610612764: ((1996, "WAS", "Washington", "Bullets"),),
+    1610612764: (
+        (1961, "CHP", "Chicago", "Packers"),
+        (1962, "CHZ", "Chicago", "Zephyrs"),
+        (1972, "BAL", "Baltimore", "Bullets"),
+        (1973, "CAP", "Capital", "Bullets"),
+        (1996, "WAS", "Washington", "Bullets"),
+    ),
+    1610612765: ((1956, "FTW", "Ft. Wayne Zollner", "Pistons"),),
     1610612766: ((2001, "CHH", "Charlotte", "Hornets"), (2013, "CHA", "Charlotte", "Bobcats")),
 }
 
