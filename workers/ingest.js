@@ -106,6 +106,7 @@ async function main() {
     return;
   }
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required");
+  if (!URL.canParse(process.env.DATABASE_URL)) throw new Error("DATABASE_URL is not a valid URL");
   const target = new URL(process.env.DATABASE_URL);
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname);
   if (!cache && !local) throw new Error("Redis credentials are required to write to a shared database");

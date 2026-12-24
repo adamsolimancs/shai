@@ -1,5 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { chmodSync, mkdtempSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
 
 process.env.CACHE_KEY_PREFIX = "nba:serve:";
 process.env.STATS_TRANSPORT = "fetch";
@@ -46,6 +49,32 @@ test("formatErrorForLog preserves nested fetch causes", () => {
     error_address: "23.201.187.245",
     error_port: 443,
   });
+});
+
+test("a team is named for itself and not for its arena's city", async t => {
+  // Stands in for nba_api's bundled team list.
+  const bridge = join(mkdtempSync(join(tmpdir(), "bridge-")), "python");
+  writeFileSync(bridge, `#!${process.execPath}
+    const teams = [
+      { id: 1610612744, abbreviation: "GSW", nickname: "Warriors", city: "San Francisco", full_name: "Golden State Warriors" },
+      { id: 1610612757, abbreviation: "POR", nickname: "Trail Blazers", city: "Portland", full_name: "Portland Trail Blazers" },
+    ];
+    console.log(JSON.stringify({ ready: true }));
+    require("node:readline").createInterface({ input: process.stdin }).on("line", line => {
+      const { id, op } = JSON.parse(line);
+      console.log(JSON.stringify({ id, ok: op === "static_teams", data: teams }));
+    });`);
+  chmodSync(bridge, 0o755);
+  const before = process.env.PYTHON_BIN;
+  process.env.PYTHON_BIN = bridge;
+  t.after(async () => {
+    if (before === undefined) delete process.env.PYTHON_BIN;
+    else process.env.PYTHON_BIN = before;
+    await worker.closeWorkerResources();
+  });
+  const teams = await worker.fetchStaticTeams();
+  assert.deepEqual(teams.map(team => [team.team_id, team.city, team.name, team.abbreviation]), [
+    [1610612744, "Golden State", "Warriors", "GSW"], [1610612757, "Portland", "Trail Blazers", "POR"]]);
 });
 
 test("compactObject removes nullish values", () => {
