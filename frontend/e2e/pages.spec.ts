@@ -13,7 +13,10 @@ test.beforeEach(async ({ backend }) => backend.set({}));
 test.describe('addresses', () => {
   for (const [from, to] of [
     ['/players/lebron-james', '/players/2544'],
+    ['/players/LeBron%20James', '/players/2544'],
+    [`/players/${encodeURIComponent('Luka Dončić')}`, '/players/1629029'],
     ['/players/luka-doncic', '/players/1629029'],
+    [`/players/${encodeURIComponent('nikola-đurišić')}`, '/players/1642365'],
     ['/teams/lal', '/teams/los-angeles-lakers'],
     ['/teams/Lakers', '/teams/los-angeles-lakers'],
     ['/teams/1610612747', '/teams/los-angeles-lakers'],
