@@ -1,6 +1,4 @@
-import { encode } from 'next-auth/jwt';
-
-import { expect, open, test, WAKING } from './app';
+import { expect, open, signIn, test, WAKING } from './app';
 import { lastNightsGame } from './fixtures.mjs';
 
 // One story, in order, against one production server: the backend sleeps, wakes, sleeps
@@ -71,10 +69,8 @@ test('only the daily job can revalidate', async ({ request }) => {
 });
 
 test('a signed-in visitor never shows up in anyone else’s page', async ({ browser, baseURL }) => {
-  const name = 'authjs.session-token';
-  const value = await encode({ secret: 'fixture-only-auth-secret', salt: name, token: { sub: 'google:1', name: 'Private Name', email: 'private@example.com' } });
   const signedIn = await browser.newContext({ baseURL });
-  await signedIn.addCookies([{ name, value, url: baseURL!, httpOnly: true, sameSite: 'Lax' }]);
+  await signIn(signedIn, baseURL!, { sub: 'google:1', name: 'Private Name', email: 'private@example.com' });
   const stranger = await browser.newContext({ baseURL });
   for (const path of ['/', '/scores', '/teams', '/players/2544']) {
     const own = await signedIn.request.get(path);
