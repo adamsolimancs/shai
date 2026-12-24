@@ -46,6 +46,7 @@ player_id,season,description,subtype1,team_number
 26,1995-96,NBA Champion,Champion,
 26,1996-97,NBA Champion,Champion,
 26,1997-98,NBA Champion,Champion,
+30,1992-93,All-Rookie Team,Kia Motors,2
 36,1988,Olympic Gold Medal,Olympic,
 36,1992,Olympic Bronze Medal,Olympic,
 36,1996,Olympic Bronze Medal,Olympic,
@@ -97,6 +98,8 @@ player_id,season,description,subtype1,team_number
 57,2001-02,All-Defensive Team,Kia Motors,2
 57,2002-03,All-Defensive Team,Kia Motors,1
 57,2003-04,All-Defensive Team,Kia Motors,2
+61,1993-94,NBA Champion,Champion,
+61,1994-95,NBA Champion,Champion,
 64,1984,Olympic Gold Medal,Olympic,
 64,1984-85,All-Rookie Team,Kia Motors,1
 70,1995-96,NBA Champion,Champion,
@@ -444,6 +447,7 @@ player_id,season,description,subtype1,team_number
 275,2000-01,NBA All-Star,All-Star,
 278,1988,Olympic Bronze Medal,Olympic,
 278,1991-92,All-Rookie Team,Kia Motors,1
+280,1990-91,All-Rookie Team,Kia Motors,2
 281,1990-91,NBA Champion,Champion,
 281,1991-92,NBA Champion,Champion,
 281,1992-93,NBA Champion,Champion,
@@ -553,6 +557,10 @@ player_id,season,description,subtype1,team_number
 349,1987-88,All-Rookie Team,Kia Motors,1
 349,1987-88,NBA Rookie of the Year,Kia Motors,
 349,1988-89,NBA All-Star,All-Star,
+351,1989-90,All-Rookie Team,Kia Motors,2
+351,1990-91,NBA Champion,Champion,
+351,1991-92,NBA Champion,Champion,
+351,1992-93,NBA Champion,Champion,
 353,1998-99,NBA Most Improved Player,Kia Motors,
 353,1998-99,NBA Sixth Man of the Year,Kia Motors,
 356,1988-89,All-Rookie Team,Kia Motors,2
@@ -578,6 +586,7 @@ player_id,season,description,subtype1,team_number
 365,1994-95,All-Defensive Team,Kia Motors,2
 365,1995-96,All-Defensive Team,Kia Motors,2
 375,1993-94,All-Rookie Team,Kia Motors,1
+376,1994-95,All-Rookie Team,Kia Motors,2
 383,1990-91,All-Rookie Team,Kia Motors,1
 389,1988,Olympic Silver Medal,Olympic,
 389,1992,Olympic Silver Medal,Olympic,
@@ -598,6 +607,7 @@ player_id,season,description,subtype1,team_number
 397,1997-98,NBA All-Star,All-Star,
 397,1999-00,NBA All-Star,All-Star,
 397,2012,Hall of Fame Inductee,Hall of Fame,
+402,1984,Olympic Gold Medal,Olympic,
 404,1987-88,NBA Most Improved Player,Kia Motors,
 404,1988-89,NBA All-Star,All-Star,
 404,1990-91,NBA All-Star,All-Star,
@@ -648,7 +658,9 @@ player_id,season,description,subtype1,team_number
 406,2008-09,NBA All-Star,All-Star,
 406,2008-09,NBA All-Star Most Valuable Player,Kia Motors,
 406,2016,Hall of Fame Inductee,Hall of Fame,
+412,1994-95,All-Rookie Team,Kia Motors,2
 416,1990-91,All-Rookie Team,Kia Motors,2
+418,1993-94,NBA Champion,Champion,
 420,1997-98,NBA All-Star,All-Star,
 422,1997-98,NBA Sportsmanship,Kia Motors,
 422,1998-99,NBA Champion,Champion,
@@ -663,6 +675,7 @@ player_id,season,description,subtype1,team_number
 431,1995-96,NBA All-Star,All-Star,
 431,1996-97,NBA All-Star,All-Star,
 431,1997-98,NBA All-Star,All-Star,
+432,1994-95,NBA Champion,Champion,
 433,1981-82,All-Rookie Team,Kia Motors,1
 433,1981-82,NBA All-Star,All-Star,
 433,1981-82,NBA Rookie of the Year,Kia Motors,
@@ -678,6 +691,8 @@ player_id,season,description,subtype1,team_number
 436,1995-96,NBA All-Star,All-Star,
 436,2011-12,NBA Champion,Champion,
 436,2012-13,NBA Champion,Champion,
+440,1992,Olympic Silver Medal,Olympic,
+440,1994-95,NBA Champion,Champion,
 442,1991-92,NBA Most Improved Player,Kia Motors,
 445,1994-95,All-Rookie Team,Kia Motors,2
 452,1993-94,All-Rookie Team,Kia Motors,1
@@ -797,6 +812,7 @@ player_id,season,description,subtype1,team_number
 717,1995-96,All-Rookie Team,Kia Motors,1
 717,1996,Olympic Bronze Medal,Olympic,
 717,2011,Hall of Fame Inductee,Hall of Fame,
+721,1995-96,All-Rookie Team,Kia Motors,2
 722,2001-02,NBA Sixth Man of the Year,Sporting News,
 722,2003-04,NBA Champion,Champion,
 727,1999-00,NBA Sportsmanship,Kia Motors,
@@ -1284,8 +1300,13 @@ player_id,season,description,subtype1,team_number
 1000,2005-06,NBA Champion,Champion,
 1005,1992-93,All-Rookie Team,Kia Motors,2
 1032,2003-04,NBA Champion,Champion,
+1037,1988,Olympic Silver Medal,Olympic,
+1037,1992,Olympic Silver Medal,Olympic,
 1074,1996-97,All-Rookie Team,Kia Motors,2
 1088,1999-00,All-Rookie Team,Kia Motors,2
+1091,1986-87,NBA Champion,Champion,
+1091,1987-88,NBA Champion,Champion,
+1097,1988,Olympic Silver Medal,Olympic,
 1112,2001-02,All-Defensive Team,Kia Motors,1
 1112,2001-02,All-NBA,Kia Motors,3
 1112,2001-02,NBA Defensive Player of the Year,Kia Motors,
@@ -1325,7 +1346,11 @@ player_id,season,description,subtype1,team_number
 1122,1993-94,All-NBA,Kia Motors,3
 1122,1993-94,NBA All-Star,All-Star,
 1122,2006,Hall of Fame Inductee,Hall of Fame,
+1123,1983-84,NBA Champion,Champion,
+1123,1985-86,NBA Champion,Champion,
+1125,1991-92,All-Rookie Team,Kia Motors,2
 1134,1996-97,NBA Most Improved Player,Kia Motors,
+1137,1993-94,NBA Champion,Champion,
 1365,1985-86,All-Rookie Team,Kia Motors,1
 1365,1987-88,NBA All-Star,All-Star,
 1381,1988-89,NBA Champion,Champion,
@@ -1540,6 +1565,8 @@ player_id,season,description,subtype1,team_number
 1622,1986-87,All-Defensive Team,Kia Motors,2
 1622,1987-88,All-Defensive Team,Kia Motors,1
 1622,1992-93,NBA Champion,Champion,
+1631,1986-87,NBA Champion,Champion,
+1682,1960,Hall of Fame Inductee,Hall of Fame,
 1709,1998-99,All-Rookie Team,Kia Motors,2
 1710,1998-99,All-Rookie Team,Kia Motors,1
 1712,1998-99,All-Rookie Team,Kia Motors,2
@@ -1622,6 +1649,7 @@ player_id,season,description,subtype1,team_number
 1802,2002-03,NBA All-Star,All-Star,
 1802,2003-04,NBA All-Star,All-Star,
 1847,1983-84,All-Rookie Team,Kia Motors,1
+1855,1991-92,All-Rookie Team,Kia Motors,2
 1882,1999-00,All-Rookie Team,Kia Motors,1
 1882,1999-00,NBA Rookie of the Year,Kia Motors,
 1882,2001-02,NBA All-Star,All-Star,
@@ -1726,6 +1754,8 @@ player_id,season,description,subtype1,team_number
 2072,2008,Olympic Gold Medal,Olympic,
 2073,2010-11,NBA Champion,Champion,
 2098,2001-02,NBA Champion,Champion,
+2106,2004,Olympic Gold Medal,Olympic,
+2143,2004,Olympic Gold Medal,Olympic,
 2199,2010-11,All-Defensive Team,Kia Motors,2
 2199,2010-11,NBA Champion,Champion,
 2199,2011-12,All-Defensive Team,Kia Motors,2
@@ -1777,6 +1807,7 @@ player_id,season,description,subtype1,team_number
 2216,2010-11,All-NBA,Kia Motors,3
 2216,2012-13,NBA All-Star,All-Star,
 2217,2010-11,NBA Champion,Champion,
+2221,2008,Olympic Silver Medal,Olympic,
 2222,2009-10,All-Defensive Team,Kia Motors,1
 2222,2009-10,NBA All-Star,All-Star,
 2224,2001-02,All-Rookie Team,Kia Motors,2
@@ -1862,6 +1893,7 @@ player_id,season,description,subtype1,team_number
 2434,2012,Olympic Silver Medal,Olympic,
 2434,2016,Olympic Bronze Medal,Olympic,
 2440,2016-17,NBA Champion,Champion,
+2443,2000,Olympic Bronze Medal,Olympic,
 2449,2007-08,All-Rookie Team,Kia Motors,1
 2449,2008,Olympic Bronze Medal,Olympic,
 2452,2002-03,All-Rookie Team,Kia Motors,2
@@ -2099,6 +2131,8 @@ player_id,season,description,subtype1,team_number
 2738,2016-17,NBA Champion,Champion,
 2738,2017-18,NBA Champion,Champion,
 2738,2021-22,NBA Champion,Champion,
+2739,1964,Olympic Gold Medal,Olympic,
+2739,1966-67,NBA Champion,Champion,
 2744,2004-05,All-Rookie Team,Kia Motors,2
 2744,2013-14,All-NBA,Kia Motors,3
 2746,2004-05,All-Rookie Team,Kia Motors,2
@@ -2108,6 +2142,7 @@ player_id,season,description,subtype1,team_number
 2747,2019-20,NBA Champion,Champion,
 2749,2004-05,All-Rookie Team,Kia Motors,2
 2749,2008-09,NBA All-Star,All-Star,
+2751,2012,Olympic Bronze Medal,Olympic,
 2754,2007-08,NBA Champion,Champion,
 2754,2010-11,All-Defensive Team,Kia Motors,2
 2754,2011-12,All-Defensive Team,Kia Motors,1
@@ -2198,7 +2233,9 @@ player_id,season,description,subtype1,team_number
 76017,1983-84,NBA Champion,Champion,
 76017,1985-86,NBA Champion,Champion,
 76017,1987-88,NBA All-Star,All-Star,
+76024,1984,Olympic Gold Medal,Olympic,
 76027,1970-71,NBA Champion,Champion,
+76040,1975-76,NBA Champion,Champion,
 76054,1971-72,All-NBA,Kia Motors,2
 76054,1972-73,All-NBA,Kia Motors,1
 76054,1972-73,NBA All-Star,All-Star,
@@ -2213,6 +2250,7 @@ player_id,season,description,subtype1,team_number
 76054,1980-81,NBA Champion,Champion,
 76054,1981-82,NBA All-Star,All-Star,
 76054,1991,Hall of Fame Inductee,Hall of Fame,
+76055,1975-76,NBA Champion,Champion,
 76056,1950-51,NBA All-Star,All-Star,
 76056,1951-52,All-NBA,Kia Motors,1
 76056,1951-52,NBA All-Star,All-Star,
@@ -2230,12 +2268,22 @@ player_id,season,description,subtype1,team_number
 76056,1960-61,NBA All-Star,All-Star,
 76056,1961-62,NBA All-Star,All-Star,
 76056,1978,Hall of Fame Inductee,Hall of Fame,
+76059,1976,Olympic Gold Medal,Olympic,
+76063,1960,Olympic Gold Medal,Olympic,
+76078,1978-79,NBA Champion,Champion,
 76091,1977-78,NBA Champion,Champion,
 76095,1972,Olympic Silver Medal,Olympic,
 76095,1973-74,All-Rookie Team,Kia Motors,1
+76102,1952-53,NBA All-Star,All-Star,
+76105,1964,Olympic Gold Medal,Olympic,
+76105,1964-65,All-Rookie Team,Kia Motors,1
+76105,1968-69,NBA Champion,Champion,
 76107,1967-68,NBA All-Star,All-Star,
 76107,1969-70,NBA Champion,Champion,
 76107,1972-73,NBA Champion,Champion,
+76110,1951-52,NBA All-Star,All-Star,
+76110,1952-53,NBA All-Star,All-Star,
+76126,1946-47,All-NBA,Kia Motors,2
 76127,1958-59,All-NBA,Kia Motors,1
 76127,1958-59,NBA All-Star,All-Star,
 76127,1958-59,NBA All-Star Most Valuable Player,Kia Motors,
@@ -2262,10 +2310,15 @@ player_id,season,description,subtype1,team_number
 76127,1977,Hall of Fame Inductee,Hall of Fame,
 76130,1971-72,NBA All-Star,All-Star,
 76130,1974-75,NBA Champion,Champion,
+76131,1949-50,All-NBA,Kia Motors,2
+76131,1950-51,All-NBA,Kia Motors,1
+76131,1950-51,NBA All-Star,All-Star,
 76133,1962-63,All-Rookie Team,Kia Motors,1
 76133,1965-66,NBA All-Star,All-Star,
 76133,1967-68,NBA All-Star,All-Star,
 76133,2016,Hall of Fame Inductee,Hall of Fame,
+76136,1955-56,NBA Champion,Champion,
+76138,1989-90,NBA Champion,Champion,
 76140,1973-74,All-Rookie Team,Kia Motors,1
 76144,1960,Olympic Gold Medal,Olympic,
 76144,1961-62,NBA All-Star,All-Star,
@@ -2299,16 +2352,24 @@ player_id,season,description,subtype1,team_number
 76176,1986-87,NBA All-Star,All-Star,
 76176,1989-90,NBA All-Star,All-Star,
 76187,1972-73,NBA All-Star,All-Star,
+76195,1985-86,All-Defensive Team,Kia Motors,2
+76201,1964-65,NBA Champion,Champion,
+76201,1965-66,NBA Champion,Champion,
 76206,1960,Olympic Gold Medal,Olympic,
 76206,1967-68,NBA All-Star,All-Star,
 76206,1970-71,NBA Champion,Champion,
+76210,1950-51,NBA All-Star,All-Star,
 76213,1975-76,NBA Champion,Champion,
 76217,1984-85,All-Rookie Team,Kia Motors,1
+76219,1969-70,NBA Champion,Champion,
+76222,1972-73,All-Rookie Team,Kia Motors,1
+76226,1974-75,NBA Champion,Champion,
 76233,1964,Olympic Gold Medal,Olympic,
 76233,1969-70,NBA Champion,Champion,
 76233,1972-73,NBA All-Star,All-Star,
 76233,1972-73,NBA Champion,Champion,
 76233,1983,Hall of Fame Inductee,Hall of Fame,
+76237,1986-87,NBA Champion,Champion,
 76243,1947-48,All-NBA,Kia Motors,2
 76243,1952-53,NBA All-Star,All-Star,
 76243,1953-54,All-NBA,Kia Motors,2
@@ -2317,6 +2378,10 @@ player_id,season,description,subtype1,team_number
 76243,1955-56,NBA All-Star,All-Star,
 76243,1956-57,NBA All-Star,All-Star,
 76243,1961-62,NBA Champion,Champion,
+76248,1972,Olympic Silver Medal,Olympic,
+76248,1975-76,All-Defensive Team,Kia Motors,2
+76248,1976-77,All-Defensive Team,Kia Motors,2
+76248,1981-82,NBA Champion,Champion,
 76249,1978-79,All-Rookie Team,Kia Motors,1
 76250,1949-50,All-NBA,Kia Motors,2
 76250,1950-51,All-NBA,Kia Motors,2
@@ -2330,6 +2395,8 @@ player_id,season,description,subtype1,team_number
 76253,1974-75,NBA Champion,Champion,
 76272,1975-76,NBA All-Star,All-Star,
 76272,1978-79,NBA Champion,Champion,
+76276,1973-74,All-Rookie Team,Kia Motors,1
+76289,1968-69,NBA Champion,Champion,
 76296,1976,Olympic Gold Medal,Olympic,
 76296,1977-78,All-Defensive Team,Kia Motors,2
 76296,1979-80,All-Defensive Team,Kia Motors,2
@@ -2338,12 +2405,24 @@ player_id,season,description,subtype1,team_number
 76296,1983-84,NBA Champion,Champion,
 76305,1972,Olympic Silver Medal,Olympic,
 76305,1974-75,All-Rookie Team,Kia Motors,1
+76317,1976-77,All-Defensive Team,Kia Motors,1
+76317,1976-77,NBA All-Star,All-Star,
+76317,1977-78,All-Defensive Team,Kia Motors,1
+76317,1978-79,All-Defensive Team,Kia Motors,1
+76317,1979-80,All-Defensive Team,Kia Motors,1
+76321,1979-80,NBA Champion,Champion,
 76329,1964,Olympic Gold Medal,Olympic,
 76329,1964-65,All-Rookie Team,Kia Motors,1
 76329,1968-69,NBA All-Star,All-Star,
 76329,1969-70,All-Defensive Team,Kia Motors,2
 76329,1969-70,NBA All-Star,All-Star,
+76330,1976-77,NBA Champion,Champion,
+76331,1950-51,NBA Champion,Champion,
+76335,1946-47,All-NBA,Kia Motors,2
 76338,1987-88,NBA Champion,Champion,
+76342,1985-86,NBA Champion,Champion,
+76344,1948-49,NBA Champion,Champion,
+76344,1949-50,NBA Champion,Champion,
 76348,1971-72,All-Rookie Team,Kia Motors,1
 76348,1973-74,NBA All-Star,All-Star,
 76350,1976,Olympic Gold Medal,Olympic,
@@ -2357,6 +2436,8 @@ player_id,season,description,subtype1,team_number
 76362,1990-91,NBA Champion,Champion,
 76362,1991-92,NBA Champion,Champion,
 76362,1992-93,NBA Champion,Champion,
+76373,1949-50,All-NBA,Kia Motors,2
+76373,1985,Hall of Fame Inductee,Hall of Fame,
 76375,1959-60,All-NBA,Kia Motors,1
 76375,1959-60,NBA All-Star,All-Star,
 76375,1959-60,NBA All-Star Most Valuable Player,Kia Motors,
@@ -2420,9 +2501,12 @@ player_id,season,description,subtype1,team_number
 76397,1967-68,NBA All-Star,All-Star,
 76397,1971-72,All-NBA,Kia Motors,2
 76397,1971-72,NBA All-Star,All-Star,
+76398,1983-84,NBA Champion,Champion,
 76402,1971-72,NBA Champion,Champion,
 76402,1975-76,All-Defensive Team,Kia Motors,2
 76404,1956-57,NBA All-Star,All-Star,
+76413,1976-77,All-Defensive Team,Kia Motors,1
+76413,1977-78,All-Defensive Team,Kia Motors,2
 76414,1950-51,NBA Champion,Champion,
 76414,1954-55,NBA All-Star,All-Star,
 76414,1957-58,NBA Champion,Champion,
@@ -2480,6 +2564,7 @@ player_id,season,description,subtype1,team_number
 76462,1979-80,All-Defensive Team,Kia Motors,2
 76462,1979-80,NBA All-Star,All-Star,
 76462,1991,Hall of Fame Inductee,Hall of Fame,
+76485,1970-71,NBA Champion,Champion,
 76487,1965-66,All-Rookie Team,Kia Motors,1
 76487,1966-67,NBA Champion,Champion,
 76487,1968-69,All-NBA,Kia Motors,1
@@ -2492,6 +2577,9 @@ player_id,season,description,subtype1,team_number
 76487,1971-72,NBA All-Star,All-Star,
 76487,1986,Hall of Fame Inductee,Hall of Fame,
 76497,1982-83,All-Rookie Team,Kia Motors,1
+76498,1946-47,NBA Champion,Champion,
+76498,1947-48,All-NBA,Kia Motors,1
+76499,2015,Hall of Fame Inductee,Hall of Fame,
 76500,1969-70,All-Rookie Team,Kia Motors,1
 76500,1970-71,NBA Champion,Champion,
 76500,1972-73,NBA All-Star,All-Star,
@@ -2501,6 +2589,7 @@ player_id,season,description,subtype1,team_number
 76500,1978-79,All-Defensive Team,Kia Motors,1
 76500,1978-79,All-NBA,Kia Motors,2
 76500,1978-79,NBA All-Star,All-Star,
+76502,2012,Hall of Fame Inductee,Hall of Fame,
 76504,1976,Olympic Gold Medal,Olympic,
 76504,1976-77,All-Rookie Team,Kia Motors,1
 76504,1976-77,NBA Rookie of the Year,Kia Motors,
@@ -2525,7 +2614,11 @@ player_id,season,description,subtype1,team_number
 76514,1952-53,NBA All-Star,All-Star,
 76514,1953-54,NBA All-Star,All-Star,
 76514,1970,Hall of Fame Inductee,Hall of Fame,
+76521,1972-73,All-Rookie Team,Kia Motors,1
 76526,1976-77,NBA Champion,Champion,
+76531,1969-70,All-Rookie Team,Kia Motors,1
+76536,1955-56,NBA Champion,Champion,
+76536,1957-58,NBA Champion,Champion,
 76545,1962-63,All-Rookie Team,Kia Motors,1
 76545,1965-66,NBA All-Star,All-Star,
 76545,1966-67,NBA All-Star,All-Star,
@@ -2545,6 +2638,12 @@ player_id,season,description,subtype1,team_number
 76545,1973-74,All-Defensive Team,Kia Motors,1
 76545,1973-74,NBA All-Star,All-Star,
 76545,1983,Hall of Fame Inductee,Hall of Fame,
+76548,1969,Hall of Fame Inductee,Hall of Fame,
+76552,1988-89,NBA Champion,Champion,
+76555,1955-56,NBA Champion,Champion,
+76564,1974-75,NBA Champion,Champion,
+76568,1973-74,All-Rookie Team,Kia Motors,1
+76568,1973-74,NBA Rookie of the Year,Kia Motors,
 76577,1960,Olympic Gold Medal,Olympic,
 76577,1962-63,All-Rookie Team,Kia Motors,1
 76577,1962-63,NBA All-Star,All-Star,
@@ -2552,14 +2651,18 @@ player_id,season,description,subtype1,team_number
 76577,1963-64,NBA All-Star,All-Star,
 76577,1964-65,NBA All-Star,All-Star,
 76583,1987-88,NBA All-Star,All-Star,
+76594,1973-74,NBA Champion,Champion,
 76598,1974-75,All-Rookie Team,Kia Motors,1
 76598,1975-76,NBA All-Star,All-Star,
 76598,1979-80,NBA All-Star,All-Star,
+76607,1974-75,NBA Champion,Champion,
+76608,1980-81,NBA Champion,Champion,
 76611,1959-60,NBA All-Star,All-Star,
 76611,1960-61,NBA All-Star,All-Star,
 76618,1982-83,All-Defensive Team,Kia Motors,2
 76618,1983-84,All-Defensive Team,Kia Motors,2
 76618,1984-85,All-Defensive Team,Kia Motors,2
+76624,1948-49,NBA Champion,Champion,
 76631,1984-85,All-Defensive Team,Kia Motors,1
 76631,1984-85,NBA Defensive Player of the Year,Kia Motors,
 76631,1985-86,All-Defensive Team,Kia Motors,1
@@ -2568,6 +2671,9 @@ player_id,season,description,subtype1,team_number
 76631,1988-89,All-Defensive Team,Kia Motors,1
 76631,1988-89,NBA All-Star,All-Star,
 76631,1988-89,NBA Defensive Player of the Year,Kia Motors,
+76636,1950-51,NBA All-Star,All-Star,
+76636,1951-52,NBA All-Star,All-Star,
+76641,1982-83,NBA Champion,Champion,
 76663,1971-72,NBA Champion,Champion,
 76668,1960-61,NBA All-Star,All-Star,
 76668,1961-62,NBA All-Star,All-Star,
@@ -2611,14 +2717,24 @@ player_id,season,description,subtype1,team_number
 76681,1985-86,NBA All-Star,All-Star,
 76681,1986-87,NBA All-Star,All-Star,
 76681,1993,Hall of Fame Inductee,Hall of Fame,
+76693,1954-55,NBA Champion,Champion,
+76698,1946-47,All-NBA,Kia Motors,1
+76698,1947-48,All-NBA,Kia Motors,1
+76698,1948-49,All-NBA,Kia Motors,2
 76704,1953-54,NBA All-Star,All-Star,
 76704,1953-54,NBA Rookie of the Year,Kia Motors,
+76707,1980-81,NBA Champion,Champion,
+76711,1948-49,NBA Champion,Champion,
+76711,1949-50,NBA Champion,Champion,
+76716,1973-74,NBA Champion,Champion,
+76721,1946-47,NBA Champion,Champion,
 76726,1986-87,NBA All-Star,All-Star,
 76733,1980-81,NBA Champion,Champion,
 76736,1976,Olympic Gold Medal,Olympic,
 76736,1978-79,All-NBA,Kia Motors,2
 76736,1978-79,All-Rookie Team,Kia Motors,1
 76736,1978-79,NBA Rookie of the Year,Kia Motors,
+76738,1948-49,NBA Champion,Champion,
 76744,1950-51,NBA All-Star,All-Star,
 76744,1951-52,All-NBA,Kia Motors,2
 76744,1951-52,NBA All-Star,All-Star,
@@ -2656,6 +2772,7 @@ player_id,season,description,subtype1,team_number
 76750,1987,Hall of Fame Inductee,Hall of Fame,
 76753,1978-79,All-NBA,Kia Motors,2
 76753,1979-80,NBA All-Star,All-Star,
+76763,1947-48,NBA Champion,Champion,
 76764,1946-47,All-NBA,Kia Motors,1
 76764,1946-47,NBA Champion,Champion,
 76764,1947-48,All-NBA,Kia Motors,1
@@ -2664,6 +2781,7 @@ player_id,season,description,subtype1,team_number
 76764,1950-51,NBA All-Star,All-Star,
 76764,1951-52,NBA All-Star,All-Star,
 76764,1978,Hall of Fame Inductee,Hall of Fame,
+76768,1952-53,NBA All-Star,All-Star,
 76773,1950-51,NBA All-Star,All-Star,
 76773,1951-52,NBA All-Star,All-Star,
 76773,1952-53,NBA All-Star,All-Star,
@@ -2675,11 +2793,13 @@ player_id,season,description,subtype1,team_number
 76773,1956-57,NBA All-Star,All-Star,
 76773,1991,Hall of Fame Inductee,Hall of Fame,
 76774,1966-67,NBA Champion,Champion,
+76778,1948-49,NBA Champion,Champion,
 76783,1956-57,All-NBA,Kia Motors,2
 76783,1956-57,NBA All-Star,All-Star,
 76783,1957-58,NBA All-Star,All-Star,
 76783,1958-59,NBA All-Star,All-Star,
 76783,1959-60,NBA All-Star,All-Star,
+76788,1969-70,All-Rookie Team,Kia Motors,1
 76800,1955-56,All-NBA,Kia Motors,2
 76800,1955-56,NBA All-Star,All-Star,
 76800,1955-56,NBA Champion,Champion,
@@ -2702,6 +2822,7 @@ player_id,season,description,subtype1,team_number
 76804,1983-84,NBA All-Star,All-Star,
 76804,1984-85,NBA All-Star,All-Star,
 76804,1996,Hall of Fame Inductee,Hall of Fame,
+76806,1972-73,NBA Champion,Champion,
 76815,1976-77,NBA Champion,Champion,
 76828,1955-56,NBA Champion,Champion,
 76828,1957-58,All-NBA,Kia Motors,2
@@ -2720,6 +2841,10 @@ player_id,season,description,subtype1,team_number
 76832,1974-75,NBA All-Star,All-Star,
 76832,1996,Hall of Fame Inductee,Hall of Fame,
 76838,1955-56,NBA Champion,Champion,
+76843,1967-68,NBA Champion,Champion,
+76843,1968-69,NBA Champion,Champion,
+76850,1949-50,NBA Champion,Champion,
+76865,1970-71,NBA Champion,Champion,
 76867,1961-62,NBA All-Star,All-Star,
 76867,1962-63,NBA All-Star,All-Star,
 76867,1964-65,NBA All-Star,All-Star,
@@ -2747,12 +2872,19 @@ player_id,season,description,subtype1,team_number
 76882,1968-69,NBA All-Star,All-Star,
 76882,1969-70,NBA All-Star,All-Star,
 76882,1982,Hall of Fame Inductee,Hall of Fame,
+76883,1968-69,All-Rookie Team,Kia Motors,1
 76887,1977-78,NBA Champion,Champion,
 76890,1980-81,All-Rookie Team,Kia Motors,1
 76890,1980-81,NBA Rookie of the Year,Kia Motors,
 76895,1976-77,NBA Champion,Champion,
 76895,1977-78,All-Defensive Team,Kia Motors,2
+76897,1949-50,All-NBA,Kia Motors,1
+76897,1950-51,All-NBA,Kia Motors,1
+76897,1950-51,NBA All-Star,All-Star,
 76899,1976,Olympic Gold Medal,Olympic,
+76900,1959-60,NBA Champion,Champion,
+76900,1961-62,NBA Champion,Champion,
+76900,1962-63,NBA Champion,Champion,
 76902,1957-58,NBA All-Star,All-Star,
 76902,1958-59,All-NBA,Kia Motors,2
 76902,1958-59,NBA All-Star,All-Star,
@@ -2763,6 +2895,8 @@ player_id,season,description,subtype1,team_number
 76902,1961-62,NBA All-Star,All-Star,
 76902,1962-63,NBA All-Star,All-Star,
 76902,2013,Hall of Fame Inductee,Hall of Fame,
+76908,1966-67,NBA Champion,Champion,
+76909,1946-47,NBA Champion,Champion,
 76912,1957-58,All-NBA,Kia Motors,2
 76912,1957-58,NBA All-Star,All-Star,
 76912,1957-58,NBA Champion,Champion,
@@ -2773,7 +2907,18 @@ player_id,season,description,subtype1,team_number
 76912,1961-62,NBA All-Star,All-Star,
 76912,1978,Hall of Fame Inductee,Hall of Fame,
 76916,1971-72,NBA Champion,Champion,
+76918,1946-47,All-NBA,Kia Motors,2
+76936,1973-74,NBA Champion,Champion,
+76942,1991-92,NBA Champion,Champion,
 76944,1985-86,All-Defensive Team,Kia Motors,2
+76956,1968-69,All-Rookie Team,Kia Motors,1
+76962,1949-50,NBA Champion,Champion,
+76962,1951-52,NBA Champion,Champion,
+76962,1952-53,NBA Champion,Champion,
+76962,1955-56,NBA All-Star,All-Star,
+76966,1978-79,NBA Champion,Champion,
+76967,1949-50,NBA Champion,Champion,
+76968,1989-90,NBA Champion,Champion,
 76970,1962-63,All-Rookie Team,Kia Motors,1
 76970,1962-63,NBA Champion,Champion,
 76970,1963-64,All-NBA,Kia Motors,2
@@ -2879,21 +3024,35 @@ player_id,season,description,subtype1,team_number
 76988,1964-65,NBA All-Star,All-Star,
 76988,1964-65,NBA Champion,Champion,
 76988,1986,Hall of Fame Inductee,Hall of Fame,
+76989,1956-57,NBA Champion,Champion,
 76993,1980-81,NBA Champion,Champion,
 76993,1983-84,NBA Champion,Champion,
 76993,1989-90,NBA Champion,Champion,
 76996,1972,Olympic Silver Medal,Olympic,
 76996,1977-78,NBA Champion,Champion,
+76998,1955-56,NBA Champion,Champion,
 77007,1947-48,NBA Champion,Champion,
 77012,1965-66,All-Rookie Team,Kia Motors,1
+77013,1968-69,All-Rookie Team,Kia Motors,1
+77015,1963-64,All-Rookie Team,Kia Motors,1
+77027,1946-47,NBA Champion,Champion,
+77032,1951-52,NBA Champion,Champion,
+77032,1952-53,NBA Champion,Champion,
 77034,1990-91,NBA Champion,Champion,
 77034,1991-92,NBA Champion,Champion,
 77036,1947-48,NBA Champion,Champion,
+77040,1979-80,NBA Champion,Champion,
 77043,1975-76,All-Rookie Team,Kia Motors,1
 77043,1976-77,NBA Champion,Champion,
 77043,1977-78,All-Defensive Team,Kia Motors,1
 77043,1977-78,NBA All-Star,All-Star,
 77043,1978-79,All-Defensive Team,Kia Motors,2
+77045,1952-53,NBA Champion,Champion,
+77045,1953-54,NBA Champion,Champion,
+77050,1950-51,NBA Champion,Champion,
+77054,1990-91,NBA Champion,Champion,
+77061,1969-70,NBA Champion,Champion,
+77062,1987,Hall of Fame Inductee,Hall of Fame,
 77070,1960-61,NBA All-Star,All-Star,
 77070,1961-62,NBA All-Star,All-Star,
 77070,1962-63,All-NBA,Kia Motors,2
@@ -2913,10 +3072,14 @@ player_id,season,description,subtype1,team_number
 77074,1971-72,NBA All-Star,All-Star,
 77074,1972-73,NBA All-Star,All-Star,
 77074,1973-74,NBA All-Star,All-Star,
+77082,1959-60,NBA All-Star,All-Star,
+77082,1960-61,NBA All-Star,All-Star,
 77089,1952-53,NBA All-Star,All-Star,
 77089,1953-54,NBA All-Star,All-Star,
 77089,1955-56,NBA All-Star,All-Star,
 77089,1956-57,NBA All-Star,All-Star,
+77090,1951-52,NBA Champion,Champion,
+77092,1982-83,NBA Champion,Champion,
 77093,1966-67,NBA All-Star,All-Star,
 77097,1976-77,NBA All-Star,All-Star,
 77097,1993,Hall of Fame Inductee,Hall of Fame,
@@ -2924,6 +3087,16 @@ player_id,season,description,subtype1,team_number
 77103,1964-65,NBA All-Star,All-Star,
 77106,1967-68,All-Rookie Team,Kia Motors,1
 77106,1972-73,NBA Champion,Champion,
+77123,1948-49,NBA Champion,Champion,
+77123,1949-50,NBA Champion,Champion,
+77125,1947-48,All-NBA,Kia Motors,2
+77125,1947-48,NBA Champion,Champion,
+77125,1994,Hall of Fame Inductee,Hall of Fame,
+77132,1950-51,NBA Champion,Champion,
+77133,1974-75,NBA Champion,Champion,
+77133,1977-78,NBA Champion,Champion,
+77135,1981-82,NBA Champion,Champion,
+77136,1982-83,NBA Champion,Champion,
 77141,1978-79,All-Defensive Team,Kia Motors,1
 77141,1978-79,NBA All-Star,All-Star,
 77141,1978-79,NBA Champion,Champion,
@@ -3016,6 +3189,8 @@ player_id,season,description,subtype1,team_number
 77160,1982-83,NBA All-Star,All-Star,
 77160,1985-86,NBA All-Star,All-Star,
 77160,1985-86,NBA Comeback Player of the Year,Kia Motors,
+77163,1982-83,NBA Champion,Champion,
+77164,1968-69,NBA Champion,Champion,
 77167,1988-89,NBA Champion,Champion,
 77167,1989-90,NBA Champion,Champion,
 77169,1952-53,All-NBA,Kia Motors,1
@@ -3030,9 +3205,12 @@ player_id,season,description,subtype1,team_number
 77169,1956-57,All-NBA,Kia Motors,2
 77169,1956-57,NBA All-Star,All-Star,
 77169,1957-58,NBA All-Star,All-Star,
+77170,1990,Hall of Fame Inductee,Hall of Fame,
 77175,1980-81,All-Defensive Team,Kia Motors,1
 77175,1981-82,All-Defensive Team,Kia Motors,1
+77178,1994-95,NBA Champion,Champion,
 77182,1972,Olympic Silver Medal,Olympic,
+77187,1967-68,NBA Champion,Champion,
 77188,1956,Olympic Gold Medal,Olympic,
 77188,1958-59,NBA Champion,Champion,
 77188,1959-60,NBA Champion,Champion,
@@ -3058,6 +3236,7 @@ player_id,season,description,subtype1,team_number
 77193,1982-83,NBA Sixth Man of the Year,Kia Motors,
 77193,1983-84,All-Defensive Team,Kia Motors,1
 77193,1984-85,All-Defensive Team,Kia Motors,2
+77194,1976-77,NBA Champion,Champion,
 77196,1958-59,NBA Champion,Champion,
 77196,1959-60,NBA Champion,Champion,
 77196,1960-61,NBA Champion,Champion,
@@ -3078,12 +3257,18 @@ player_id,season,description,subtype1,team_number
 77196,1968-69,NBA Champion,Champion,
 77196,1984,Hall of Fame Inductee,Hall of Fame,
 77198,1966-67,NBA Champion,Champion,
+77199,1964-65,All-Rookie Team,Kia Motors,1
+77205,1981-82,NBA Champion,Champion,
+77211,1948-49,NBA Champion,Champion,
+77217,1948-49,NBA Champion,Champion,
+77221,1946-47,NBA Champion,Champion,
 77227,1970-71,NBA All-Star,All-Star,
 77227,1971-72,NBA All-Star,All-Star,
 77227,1972-73,NBA All-Star,All-Star,
 77236,1982-83,All-Rookie Team,Kia Motors,1
 77246,1977-78,NBA All-Star,All-Star,
 77246,1978-79,NBA All-Star,All-Star,
+77247,1954-55,NBA Champion,Champion,
 77248,1954-55,NBA Champion,Champion,
 77248,1955-56,NBA All-Star,All-Star,
 77248,1958-59,NBA All-Star,All-Star,
@@ -3102,29 +3287,48 @@ player_id,season,description,subtype1,team_number
 77268,1954-55,NBA Champion,Champion,
 77270,1967-68,NBA All-Star,All-Star,
 77270,1968,Olympic Gold Medal,Olympic,
+77284,1947-48,NBA Champion,Champion,
 77290,1976-77,NBA All-Star,All-Star,
 77295,1967-68,NBA All-Star,All-Star,
 77295,1968-69,NBA All-Star,All-Star,
 77297,1964-65,All-Rookie Team,Kia Motors,1
+77316,1973-74,NBA Champion,Champion,
+77316,1975-76,NBA Champion,Champion,
 77324,1976,Olympic Gold Medal,Olympic,
 77324,1976-77,All-Rookie Team,Kia Motors,1
 77324,1977-78,NBA Champion,Champion,
 77324,1984-85,NBA Champion,Champion,
 77326,1974-75,NBA All-Star,All-Star,
+77328,1976,Olympic Gold Medal,Olympic,
+77334,1979-80,NBA Champion,Champion,
+77334,1981-82,NBA Champion,Champion,
 77340,1962-63,NBA All-Star,All-Star,
 77340,1965-66,NBA All-Star,All-Star,
 77340,1967-68,NBA All-Star,All-Star,
 77340,1968-69,All-Defensive Team,Kia Motors,2
 77340,1968-69,NBA All-Star,All-Star,
+77356,1979-80,NBA Champion,Champion,
 77357,1967-68,NBA All-Star,All-Star,
+77364,1976-77,All-Rookie Team,Kia Motors,1
+77373,1984-85,NBA Champion,Champion,
 77376,1986-87,All-NBA,Kia Motors,2
 77376,1987-88,All-Defensive Team,Kia Motors,2
 77376,1987-88,NBA All-Star,All-Star,
 77376,1989-90,NBA All-Star,All-Star,
 77377,1990-91,NBA Champion,Champion,
 77377,1991-92,NBA Champion,Champion,
+77381,1947-48,NBA Champion,Champion,
 77384,1991-92,NBA All-Star,All-Star,
 77394,1954-55,NBA Champion,Champion,
+77403,1946-47,All-NBA,Kia Motors,2
+77403,1947-48,All-NBA,Kia Motors,2
+77403,1948-49,All-NBA,Kia Motors,2
+77409,1956-57,NBA Champion,Champion,
+77409,1958-59,NBA Champion,Champion,
+77409,1960-61,NBA Champion,Champion,
+77409,1961-62,NBA Champion,Champion,
+77409,1962-63,NBA Champion,Champion,
+77409,1963-64,NBA Champion,Champion,
 77412,1970-71,All-NBA,Kia Motors,2
 77412,1970-71,NBA All-Star,All-Star,
 77412,1971-72,All-Defensive Team,Kia Motors,2
@@ -3248,8 +3452,10 @@ player_id,season,description,subtype1,team_number
 77487,1980-81,NBA Champion,Champion,
 77487,1980-81,NBA Finals Most Valuable Player,Kia Motors,
 77487,1983-84,NBA Champion,Champion,
+77489,1969-70,NBA Champion,Champion,
 77490,1976,Olympic Gold Medal,Olympic,
 77490,1976-77,All-Rookie Team,Kia Motors,1
+77496,1990-91,All-Rookie Team,Kia Motors,2
 77498,1972-73,All-Rookie Team,Kia Motors,1
 77498,1972-73,NBA Rookie of the Year,Kia Motors,
 77498,1973-74,All-NBA,Kia Motors,2
@@ -3263,6 +3469,8 @@ player_id,season,description,subtype1,team_number
 77498,1981-82,NBA Champion,Champion,
 77498,1984-85,NBA Champion,Champion,
 77498,2000,Hall of Fame Inductee,Hall of Fame,
+77506,1963-64,NBA Champion,Champion,
+77525,1975-76,NBA Champion,Champion,
 77530,1981-82,NBA Champion,Champion,
 77530,1984-85,NBA Champion,Champion,
 77532,1975-76,All-NBA,Kia Motors,1
@@ -3282,9 +3490,18 @@ player_id,season,description,subtype1,team_number
 77537,1957-58,NBA All-Star,All-Star,
 77537,1958-59,NBA All-Star,All-Star,
 77537,1993,Hall of Fame Inductee,Hall of Fame,
+77546,1946-47,All-NBA,Kia Motors,1
+77546,1948-49,All-NBA,Kia Motors,2
 77548,1970-71,NBA Champion,Champion,
+77551,1957-58,NBA Champion,Champion,
 77553,1972,Olympic Silver Medal,Olympic,
 77554,1971-72,NBA Champion,Champion,
+77558,1982-83,NBA Champion,Champion,
+77559,1950-51,NBA Champion,Champion,
+77573,1952-53,NBA Rookie of the Year,Kia Motors,
+77574,1947-48,NBA Champion,Champion,
+77576,1966-67,NBA Champion,Champion,
+77578,1972-73,NBA Champion,Champion,
 77582,1975-76,All-Rookie Team,Kia Motors,1
 77584,1962-63,NBA All-Star,All-Star,
 77587,1946-47,All-NBA,Kia Motors,1
@@ -3307,6 +3524,7 @@ player_id,season,description,subtype1,team_number
 77596,1965-66,NBA All-Star,All-Star,
 77615,1980-81,NBA All-Star,All-Star,
 77618,1974-75,NBA All-Star,All-Star,
+77624,1953-54,NBA All-Star,All-Star,
 77626,1981-82,All-Defensive Team,Kia Motors,2
 77626,1981-82,All-NBA,Kia Motors,2
 77626,1981-82,NBA All-Star,All-Star,
@@ -3324,6 +3542,8 @@ player_id,season,description,subtype1,team_number
 77626,1985-86,All-Defensive Team,Kia Motors,1
 77626,1985-86,All-NBA,Kia Motors,2
 77626,1985-86,NBA All-Star,All-Star,
+77634,1955-56,NBA Champion,Champion,
+77658,1966-67,All-Rookie Team,Kia Motors,1
 77662,1964,Olympic Gold Medal,Olympic,
 77662,1968-69,NBA All-Star,All-Star,
 77662,1969-70,NBA All-Star,All-Star,
@@ -3332,6 +3552,7 @@ player_id,season,description,subtype1,team_number
 77669,1970-71,All-Rookie Team,Kia Motors,1
 77669,1978-79,NBA All-Star,All-Star,
 77669,1993,Hall of Fame Inductee,Hall of Fame,
+77677,1946-47,NBA Champion,Champion,
 77685,1984-85,NBA All-Star,All-Star,
 77685,1988-89,All-Defensive Team,Kia Motors,1
 77685,1988-89,NBA All-Star,All-Star,
@@ -3354,17 +3575,23 @@ player_id,season,description,subtype1,team_number
 77700,1968-69,NBA Champion,Champion,
 77700,1973-74,NBA Champion,Champion,
 77700,1975-76,NBA Champion,Champion,
+77707,1984-85,NBA Champion,Champion,
 77713,1956-57,NBA Champion,Champion,
 77721,1977-78,All-Rookie Team,Kia Motors,1
 77721,1979-80,NBA Champion,Champion,
 77721,1981-82,NBA All-Star,All-Star,
 77721,1981-82,NBA Champion,Champion,
 77721,1984-85,NBA All-Star,All-Star,
+77722,1959-60,NBA All-Star,All-Star,
+77723,1950-51,NBA Champion,Champion,
 77751,1962-63,NBA All-Star,All-Star,
 77751,1963-64,NBA All-Star,All-Star,
 77751,1964-65,NBA All-Star,All-Star,
 77751,1965-66,NBA All-Star,All-Star,
 77751,1966-67,NBA All-Star,All-Star,
+77775,1954-55,NBA Champion,Champion,
+77788,1977-78,NBA Champion,Champion,
+77799,1957-58,NBA Champion,Champion,
 77819,1982-83,NBA All-Star,All-Star,
 77819,1983-84,All-NBA,Kia Motors,2
 77819,1983-84,NBA All-Star,All-Star,
@@ -3375,6 +3602,11 @@ player_id,season,description,subtype1,team_number
 77844,1970-71,NBA All-Star,All-Star,
 77844,1970-71,NBA Rookie of the Year,Kia Motors,
 77844,1973-74,NBA All-Star,All-Star,
+77845,1984,Olympic Bronze Medal,Olympic,
+77845,1988,Olympic Silver Medal,Olympic,
+77845,1992,Olympic Silver Medal,Olympic,
+77845,1992-93,All-NBA,Kia Motors,3
+77845,2002,Hall of Fame Inductee,Hall of Fame,
 77847,1954-55,All-NBA,Kia Motors,1
 77847,1954-55,NBA All-Star,All-Star,
 77847,1954-55,NBA Rookie of the Year,Kia Motors,
@@ -3415,6 +3647,7 @@ player_id,season,description,subtype1,team_number
 77853,1954-55,NBA All-Star,All-Star,
 77853,1956-57,NBA Champion,Champion,
 77853,1961,Hall of Fame Inductee,Hall of Fame,
+77855,1961-62,NBA Champion,Champion,
 77867,1948-49,All-NBA,Kia Motors,1
 77867,1948-49,NBA Champion,Champion,
 77867,1949-50,All-NBA,Kia Motors,1
@@ -3448,6 +3681,7 @@ player_id,season,description,subtype1,team_number
 77907,1963-64,NBA Champion,Champion,
 77907,1982,Hall of Fame Inductee,Hall of Fame,
 77911,1980-81,All-Rookie Team,Kia Motors,1
+77914,1972,Olympic Silver Medal,Olympic,
 77917,1971-72,All-Rookie Team,Kia Motors,1
 77917,1974-75,NBA Champion,Champion,
 77929,1964-65,All-Rookie Team,Kia Motors,1
@@ -3472,6 +3706,9 @@ player_id,season,description,subtype1,team_number
 77929,1972-73,NBA Champion,Champion,
 77929,1972-73,NBA Finals Most Valuable Player,Kia Motors,
 77929,1982,Hall of Fame Inductee,Hall of Fame,
+77932,1956-57,NBA All-Star,All-Star,
+77938,1947-48,NBA Champion,Champion,
+77950,1982-83,NBA Champion,Champion,
 77952,1979-80,All-Defensive Team,Kia Motors,1
 77952,1979-80,NBA All-Star,All-Star,
 77952,1980-81,All-Defensive Team,Kia Motors,1
@@ -3479,6 +3716,7 @@ player_id,season,description,subtype1,team_number
 77952,1981-82,NBA All-Star,All-Star,
 77952,1984-85,NBA All-Star,All-Star,
 77952,1984-85,NBA Comeback Player of the Year,Kia Motors,
+77954,1959-60,NBA Champion,Champion,
 77962,1971-72,NBA Champion,Champion,
 77966,1969-70,NBA Champion,Champion,
 77966,1972-73,All-Defensive Team,Kia Motors,2
@@ -3489,6 +3727,7 @@ player_id,season,description,subtype1,team_number
 77967,1953-54,NBA All-Star,All-Star,
 77967,1956-57,NBA Champion,Champion,
 77967,1998,Hall of Fame Inductee,Hall of Fame,
+77984,1980-81,NBA Champion,Champion,
 77988,1969-70,NBA All-Star,All-Star,
 77988,1971-72,NBA Champion,Champion,
 77993,1977-78,All-NBA,Kia Motors,1
@@ -3504,6 +3743,7 @@ player_id,season,description,subtype1,team_number
 78003,2014,Hall of Fame Inductee,Hall of Fame,
 78014,1982-83,All-Defensive Team,Kia Motors,2
 78014,1983-84,All-Defensive Team,Kia Motors,1
+78017,1946-47,NBA Champion,Champion,
 78025,1979-80,All-Defensive Team,Kia Motors,1
 78025,1979-80,All-NBA,Kia Motors,2
 78025,1979-80,NBA All-Star,All-Star,
@@ -3518,6 +3758,7 @@ player_id,season,description,subtype1,team_number
 78041,1983-84,NBA All-Star,All-Star,
 78042,1967-68,All-Rookie Team,Kia Motors,1
 78042,1969-70,NBA All-Star,All-Star,
+78043,1946-47,NBA Champion,Champion,
 78045,1966-67,All-Rookie Team,Kia Motors,1
 78045,1969-70,NBA Champion,Champion,
 78045,1971-72,NBA All-Star,All-Star,
@@ -3565,6 +3806,8 @@ player_id,season,description,subtype1,team_number
 78049,1968-69,NBA All-Star,All-Star,
 78049,1968-69,NBA Champion,Champion,
 78049,1975,Hall of Fame Inductee,Hall of Fame,
+78050,1947-48,All-NBA,Kia Motors,1
+78051,1948-49,All-NBA,Kia Motors,2
 78055,1983-84,All-Rookie Team,Kia Motors,1
 78055,1983-84,NBA All-Star,All-Star,
 78055,1983-84,NBA Rookie of the Year,Kia Motors,
@@ -3583,8 +3826,16 @@ player_id,season,description,subtype1,team_number
 78060,1967-68,NBA Champion,Champion,
 78060,1968-69,All-Defensive Team,Kia Motors,2
 78060,1968-69,NBA Champion,Champion,
+78063,1950-51,NBA Champion,Champion,
+78063,1951-52,NBA Champion,Champion,
+78063,1952-53,NBA Champion,Champion,
+78063,1953-54,NBA Champion,Champion,
 78064,1957-58,NBA Rookie of the Year,Kia Motors,
 78064,1958-59,NBA All-Star,All-Star,
+78071,1948-49,NBA Champion,Champion,
+78071,1949-50,NBA Champion,Champion,
+78075,1949-50,All-NBA,Kia Motors,2
+78075,1950-51,NBA All-Star,All-Star,
 78076,1949-50,All-NBA,Kia Motors,2
 78076,1950-51,All-NBA,Kia Motors,2
 78076,1950-51,NBA All-Star,All-Star,
@@ -3613,6 +3864,8 @@ player_id,season,description,subtype1,team_number
 78076,1973,Hall of Fame Inductee,Hall of Fame,
 78086,1952-53,NBA Champion,Champion,
 78086,1953-54,NBA Champion,Champion,
+78091,1951-52,NBA Champion,Champion,
+78092,1947-48,NBA Champion,Champion,
 78094,1946-47,All-NBA,Kia Motors,2
 78094,1947-48,All-NBA,Kia Motors,2
 78094,1951-52,NBA All-Star,All-Star,
@@ -3627,12 +3880,14 @@ player_id,season,description,subtype1,team_number
 78106,1958-59,NBA All-Star,All-Star,
 78113,1954-55,NBA All-Star,All-Star,
 78113,1961-62,NBA All-Star,All-Star,
+78115,1946-47,NBA Champion,Champion,
 78117,1952-53,NBA All-Star,All-Star,
 78117,1953-54,All-NBA,Kia Motors,2
 78117,1953-54,NBA All-Star,All-Star,
 78117,1954-55,All-NBA,Kia Motors,2
 78117,1954-55,NBA All-Star,All-Star,
 78117,1954-55,NBA Champion,Champion,
+78121,1962-63,NBA All-Star,All-Star,
 78125,1957-58,NBA Champion,Champion,
 78126,1952-53,All-NBA,Kia Motors,2
 78126,1952-53,NBA All-Star,All-Star,
@@ -3658,6 +3913,7 @@ player_id,season,description,subtype1,team_number
 78133,1978-79,NBA Champion,Champion,
 78133,1981-82,All-Defensive Team,Kia Motors,2
 78133,1981-82,NBA All-Star,All-Star,
+78135,1976,Olympic Gold Medal,Olympic,
 78142,1957-58,NBA All-Star,All-Star,
 78142,1958-59,NBA All-Star,All-Star,
 78142,1959-60,All-NBA,Kia Motors,1
@@ -3692,7 +3948,10 @@ player_id,season,description,subtype1,team_number
 78151,1975-76,All-Defensive Team,Kia Motors,1
 78151,1975-76,NBA Champion,Champion,
 78151,1978-79,NBA Champion,Champion,
+78152,1968,Olympic Gold Medal,Olympic,
 78153,1947-48,NBA Champion,Champion,
+78169,1952-53,NBA Champion,Champion,
+78169,1953-54,NBA Champion,Champion,
 78173,1966-67,NBA All-Star,All-Star,
 78173,1968-69,All-Defensive Team,Kia Motors,1
 78173,1968-69,NBA All-Star,All-Star,
@@ -3704,7 +3963,9 @@ player_id,season,description,subtype1,team_number
 78178,1960,Olympic Gold Medal,Olympic,
 78178,1965-66,NBA All-Star,All-Star,
 78178,1965-66,NBA All-Star Most Valuable Player,Kia Motors,
+78179,1988,Olympic Bronze Medal,Olympic,
 78188,1971-72,All-Rookie Team,Kia Motors,1
+78190,1970-71,NBA Champion,Champion,
 78195,1980-81,All-Rookie Team,Kia Motors,1
 78199,1974-75,NBA Champion,Champion,
 78199,1975-76,All-Defensive Team,Kia Motors,2
@@ -3716,15 +3977,22 @@ player_id,season,description,subtype1,team_number
 78200,1977-78,NBA All-Star,All-Star,
 78200,1977-78,NBA All-Star Most Valuable Player,Kia Motors,
 78213,1978-79,NBA Champion,Champion,
+78233,1984-85,NBA Champion,Champion,
+78237,1975-76,NBA Champion,Champion,
 78238,1969-70,NBA Champion,Champion,
 78245,1976-77,NBA Champion,Champion,
 78257,1983-84,All-Rookie Team,Kia Motors,1
+78278,1953-54,NBA All-Star,All-Star,
+78283,1958-59,NBA Champion,Champion,
+78285,1962-63,NBA Champion,Champion,
 78293,1986-87,All-Rookie Team,Kia Motors,1
 78293,1987-88,NBA Sixth Man of the Year,Sporting News,
 78296,1976-77,All-Defensive Team,Kia Motors,2
+78309,1967-68,NBA Champion,Champion,
 78310,1978-79,All-Rookie Team,Kia Motors,1
 78310,1980-81,NBA All-Star,All-Star,
 78310,1982-83,NBA All-Star,All-Star,
+78314,1985-86,NBA Champion,Champion,
 78318,1981-82,All-Rookie Team,Kia Motors,1
 78318,1981-82,NBA All-Star,All-Star,
 78318,1982-83,All-NBA,Kia Motors,2
@@ -3757,6 +4025,9 @@ player_id,season,description,subtype1,team_number
 78326,1978-79,NBA All-Star Most Valuable Player,Kia Motors,
 78326,1982-83,NBA All-Star,All-Star,
 78326,1996,Hall of Fame Inductee,Hall of Fame,
+78328,1962,Hall of Fame Inductee,Hall of Fame,
+78328,1964-65,NBA Champion,Champion,
+78328,1965-66,NBA Champion,Champion,
 78331,1978-79,All-Rookie Team,Kia Motors,1
 78331,1986-87,NBA Champion,Champion,
 78331,1987-88,NBA Champion,Champion,
@@ -3769,11 +4040,15 @@ player_id,season,description,subtype1,team_number
 78351,1982-83,NBA All-Star,All-Star,
 78351,1982-83,NBA Champion,Champion,
 78351,1983-84,NBA All-Star,All-Star,
+78367,1971-72,NBA Champion,Champion,
 78369,1981-82,All-Rookie Team,Kia Motors,1
 78369,1981-82,NBA All-Star,All-Star,
 78369,1983-84,NBA All-Star,All-Star,
+78372,1967-68,All-Rookie Team,Kia Motors,1
+78374,1954-55,NBA Champion,Champion,
 78375,1992-93,NBA Champion,Champion,
 78381,1984,Olympic Gold Medal,Olympic,
+78387,1976-77,NBA Champion,Champion,
 78388,1956-57,NBA All-Star,All-Star,
 78388,1957-58,NBA All-Star,All-Star,
 78388,1958-59,NBA All-Star,All-Star,
@@ -3819,7 +4094,10 @@ player_id,season,description,subtype1,team_number
 78406,1976-77,All-Defensive Team,Kia Motors,1
 78406,1976-77,NBA All-Star,All-Star,
 78406,1977-78,All-Defensive Team,Kia Motors,2
+78417,1985-86,NBA Champion,Champion,
 78418,1981-82,All-Rookie Team,Kia Motors,1
+78423,1984-85,All-Defensive Team,Kia Motors,2
+78429,1987-88,NBA Champion,Champion,
 78435,1962-63,All-Rookie Team,Kia Motors,1
 78435,1963-64,NBA All-Star,All-Star,
 78435,1965-66,NBA All-Star,All-Star,
@@ -3834,6 +4112,11 @@ player_id,season,description,subtype1,team_number
 78437,1992-93,NBA Champion,Champion,
 78439,1969-70,NBA All-Star,All-Star,
 78439,1971-72,NBA All-Star,All-Star,
+78441,1977-78,NBA Champion,Champion,
+78442,1976-77,NBA Champion,Champion,
+78442,1978-79,NBA Champion,Champion,
+78446,1956,Olympic Gold Medal,Olympic,
+78447,1951-52,NBA All-Star,All-Star,
 78450,1976-77,All-Defensive Team,Kia Motors,1
 78450,1976-77,All-NBA,Kia Motors,2
 78450,1976-77,NBA All-Star,All-Star,
@@ -3856,9 +4139,13 @@ player_id,season,description,subtype1,team_number
 78453,1954-55,NBA All-Star,All-Star,
 78453,1955-56,NBA All-Star,All-Star,
 78453,1987,Hall of Fame Inductee,Hall of Fame,
+78461,1969-70,NBA Champion,Champion,
 78467,1979-80,All-Defensive Team,Kia Motors,2
 78467,1979-80,NBA All-Star,All-Star,
 78467,1980-81,All-Defensive Team,Kia Motors,2
+78473,1975-76,All-Defensive Team,Kia Motors,1
+78475,1973-74,All-Rookie Team,Kia Motors,1
+78477,1970-71,NBA Champion,Champion,
 78482,1974-75,All-Rookie Team,Kia Motors,1
 78482,1975-76,NBA All-Star,All-Star,
 78482,1979-80,All-Defensive Team,Kia Motors,2
@@ -3866,6 +4153,7 @@ player_id,season,description,subtype1,team_number
 78482,1983-84,NBA Champion,Champion,
 78482,1985-86,NBA Champion,Champion,
 78485,1966-67,NBA Champion,Champion,
+78486,1967-68,NBA Champion,Champion,
 78497,1960,Olympic Gold Medal,Olympic,
 78497,1960-61,NBA All-Star,All-Star,
 78497,1961-62,All-NBA,Kia Motors,1
@@ -3934,6 +4222,7 @@ player_id,season,description,subtype1,team_number
 78520,1972-73,NBA All-Star,All-Star,
 78520,1973-74,NBA All-Star,All-Star,
 78520,1974-75,NBA All-Star,All-Star,
+78529,1957-58,NBA Champion,Champion,
 78530,1962-63,NBA All-Star,All-Star,
 78530,1963-64,NBA All-Star,All-Star,
 78530,1964-65,NBA All-Star,All-Star,
@@ -3956,6 +4245,7 @@ player_id,season,description,subtype1,team_number
 78532,1981-82,NBA Champion,Champion,
 78532,1982-83,NBA All-Star,All-Star,
 78532,2012,Hall of Fame Inductee,Hall of Fame,
+78539,1973-74,NBA Champion,Champion,
 78549,1975-76,All-Rookie Team,Kia Motors,1
 78549,1978-79,NBA Champion,Champion,
 78549,1979-80,All-NBA,Kia Motors,2
@@ -3964,9 +4254,13 @@ player_id,season,description,subtype1,team_number
 78549,1981-82,NBA Comeback Player of the Year,Kia Motors,
 78549,1982-83,NBA All-Star,All-Star,
 78554,1986-87,All-Rookie Team,Kia Motors,1
+78596,1972-73,NBA Champion,Champion,
+78597,1970-71,NBA Champion,Champion,
 78600,1974-75,All-Rookie Team,Kia Motors,1
 78600,1975-76,NBA All-Star,All-Star,
 78600,1977-78,NBA All-Star,All-Star,
+78611,1984,Olympic Gold Medal,Olympic,
+78623,1977-78,NBA Champion,Champion,
 78628,1954-55,NBA All-Star,All-Star,
 78628,1955-56,NBA All-Star,All-Star,
 78628,1956-57,All-NBA,Kia Motors,2
@@ -4122,8 +4416,11 @@ player_id,season,description,subtype1,team_number
 200769,2009-10,NBA Champion,Champion,
 200770,2008-09,NBA Champion,Champion,
 200770,2009-10,NBA Champion,Champion,
+200771,2012,Olympic Silver Medal,Olympic,
+200771,2016,Olympic Bronze Medal,Olympic,
 200782,2020-21,NBA Champion,Champion,
 200783,2006-07,All-Rookie Team,Kia Motors,2
+200784,1972,Olympic Silver Medal,Olympic,
 200794,2006-06,All-Rookie Team,Kia Motors,2
 200794,2006-07,All-Rookie Team,Kia Motors,2
 200794,2013-14,NBA All-Star,All-Star,
@@ -4214,6 +4511,7 @@ player_id,season,description,subtype1,team_number
 201166,2009-10,NBA Most Improved Player,Kia Motors,
 201168,2013-14,NBA Champion,Champion,
 201171,2007-08,All-Rookie Team,Kia Motors,2
+201173,2006-07,All-Rookie Team,Kia Motors,2
 201175,2007-08,NBA Champion,Champion,
 201188,2008,Olympic Silver Medal,Olympic,
 201188,2008-09,All-Rookie Team,Kia Motors,2
@@ -4417,6 +4715,8 @@ player_id,season,description,subtype1,team_number
 201954,2009-10,All-Rookie Team,Kia Motors,1
 201958,2010-11,NBA Champion,Champion,
 201959,2009-10,All-Rookie Team,Kia Motors,1
+201964,2012,Olympic Silver Medal,Olympic,
+201964,2016,Olympic Bronze Medal,Olympic,
 201965,2013-14,NBA Champion,Champion,
 201971,2009-10,All-Rookie Team,Kia Motors,2
 201973,2009-10,All-Rookie Team,Kia Motors,2
@@ -4690,9 +4990,11 @@ player_id,season,description,subtype1,team_number
 203114,2020,Olympic Gold Medal,Olympic,
 203114,2020-21,NBA Champion,Champion,
 203114,2021-22,NBA All-Star,All-Star,
+203143,2008,Olympic Bronze Medal,Olympic,
 203200,2014-15,NBA Champion,Champion,
 203382,2013-14,NBA Champion,Champion,
 203457,2014-15,All-Rookie Team,Kia Motors,1
+203460,2016-17,All-Defensive Team,Kia Motors,2
 203468,2015-16,NBA Most Improved Player,Kia Motors,
 203469,2013-14,All-Rookie Team,Kia Motors,2
 203476,2013-14,All-Rookie Team,Kia Motors,2
@@ -4770,7 +5072,10 @@ player_id,season,description,subtype1,team_number
 203507,2024-25,NBA Cup Most Valuable Player,Emirates,
 203507,2025-26,NBA All-Star,All-Star,
 203507,2026-27,NBA Cup All-Tournament Team,Emirates,1
+203517,2016,Olympic Silver Medal,Olympic,
+203518,2016,Olympic Bronze Medal,Olympic,
 203521,2015-16,NBA Champion,Champion,
+203545,2016,Olympic Silver Medal,Olympic,
 203546,2016-17,NBA Champion,Champion,
 203648,2020-21,NBA Champion,Champion,
 203895,2015-16,NBA Champion,Champion,
@@ -4824,6 +5129,7 @@ player_id,season,description,subtype1,team_number
 203992,2017-18,All-Rookie Team,Kia Motors,2
 203992,2024,Olympic Bronze Medal,Olympic,
 203994,2014-15,All-Rookie Team,Kia Motors,2
+203995,2024,Olympic Bronze Medal,Olympic,
 203999,2015-16,All-Rookie Team,Kia Motors,1
 203999,2016,Olympic Silver Medal,Olympic,
 203999,2018-19,All-NBA,Kia Motors,1
@@ -4998,6 +5304,14 @@ player_id,season,description,subtype1,team_number
 600015,1970-71,NBA Champion,Champion,
 600015,1971-72,NBA All-Star,All-Star,
 600015,1980,Hall of Fame Inductee,Hall of Fame,
+600016,1955-56,All-NBA,Kia Motors,2
+600016,1955-56,NBA All-Star,All-Star,
+600016,1955-56,NBA Rookie of the Year,Kia Motors,
+600016,1956-57,All-NBA,Kia Motors,2
+600016,1956-57,NBA All-Star,All-Star,
+600016,1957-58,All-NBA,Kia Motors,2
+600016,1957-58,NBA All-Star,All-Star,
+600016,2004,Hall of Fame Inductee,Hall of Fame,
 1626143,2015-16,All-Rookie Team,Kia Motors,1
 1626144,2015-16,All-Rookie Team,Kia Motors,2
 1626149,2019-20,NBA Sixth Man of the Year,Kia Motors,
@@ -5261,6 +5575,7 @@ player_id,season,description,subtype1,team_number
 1629057,2021-22,All-Defensive Team,Kia Motors,2
 1629060,2019-20,All-Rookie Team,Kia Motors,2
 1629091,2020-21,NBA Champion,Champion,
+1629134,2019-20,All-Rookie Team,Kia Motors,1
 1629308,2021-22,NBA Champion,Champion,
 1629603,2020-21,NBA Champion,Champion,
 1629627,2019-20,All-Rookie Team,Kia Motors,1
