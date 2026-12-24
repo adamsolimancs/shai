@@ -66,6 +66,8 @@ export async function checkPage(page: Page) {
   await expect(footer).toContainText('Data: SportsDataverse (sportsdataverse.org), CC BY 4.0, adapted by ShAI');
   await expect(footer.getByRole('link', { name: 'SportsDataverse' })).toHaveAttribute('href', 'https://github.com/sportsdataverse/sportsdataverse-data');
   await expect(footer.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
+  // The NBA's terms ask for this one.
+  await expect(footer).toContainText('Player details, awards and seasons before 1996–97: NBA.com');
 }
 
 export const WAKING = /The stats service sleeps when nobody is using it/;
