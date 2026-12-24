@@ -77,3 +77,7 @@ migration owner (`service_role` is granted when present). Readiness exercises th
 function and table SELECT privileges without requiring populated data. The local
 suite tests reads during uncommitted and concurrent publication, empty/missing
 snapshots, and a missing required function.
+
+Apply `202612240001_historical_seasons.sql` before running the archive importer. It adds
+`games.season_type`, season totals on `player_season_stats` and the indexes that player and
+season lookups need. It only adds to the schema, so the running API is unaffected.

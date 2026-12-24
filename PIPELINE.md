@@ -1,5 +1,8 @@
 # Live bootstrap and source investigations
 
+These notes cover the paused live worker. The database is now filled and refreshed by
+the archive importer in [workers/README.md](workers/README.md).
+
 The staged, resumable bootstrap is implemented in `workers/bootstrap.js` with
 source adapters in `workers/bootstrap-source.js`. The user requested 2026–27 live
 data only, superseding the earlier proposal to load the previous season.
