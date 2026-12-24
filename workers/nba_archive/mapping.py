@@ -30,7 +30,7 @@ ESPN_TEAMS = {
 
 
 class ArchiveError(ValueError):
-    """A file is unusable, so nothing from the season should be published."""
+    """A file is missing, incomplete or inconsistent."""
 
 
 @dataclass
@@ -50,6 +50,7 @@ class Season:
     year: int
     tables: dict = field(default_factory=dict)
     warnings: list = field(default_factory=list)
+    errors: list = field(default_factory=list)  # Tables held back because their file is bad.
     pending: list = field(default_factory=list)  # Played games without a verified box score.
 
 
@@ -134,7 +135,11 @@ def query(connection, sql, parameters=None):
 
 
 def map_season(year, files, *, starts=None, live=(), today=None, now=None):
-    """Map one season. Raises ArchiveError when the core files are missing or inconsistent."""
+    """Map one season.
+
+    Raises ArchiveError without a usable schedule. Any other bad file only costs its own
+    tables, which are named in `errors`.
+    """
     now = now or datetime.now(timezone.utc)
     today = today or now.astimezone(EASTERN).date()
     if year < FIRST_SEASON:
@@ -154,7 +159,7 @@ def map_season(year, files, *, starts=None, live=(), today=None, now=None):
 
     map_games(connection, season, files, today, now)
     if {"team_boxes", "player_boxes"} <= files.keys():
-        map_boxes(connection, season, files, today)
+        attempt(season, map_boxes, connection, season, files, today)
     # Still missing: results without a verified box score, and past games nobody has a result for.
     connection.execute("CREATE TABLE IF NOT EXISTS verified (game_id TEXT)")
     season.pending = connection.execute("""
@@ -164,14 +169,22 @@ def map_season(year, files, *, starts=None, live=(), today=None, now=None):
               ('STATUS_POSTPONED', 'STATUS_CANCELED'))
         ORDER BY s.game_id""", [today]).fetchall()
     if "standings" in files:
-        map_standings(connection, season)
+        attempt(season, map_standings, connection, season)
     if "player_stats" in files:
-        map_player_stats(connection, season, starts or [], "player_boxes" in files)
-        map_leaders(connection, season)
-    if "team_stats" in files:
-        map_team_stats(connection, season)
+        attempt(season, map_player_stats, connection, season, starts or [], files)
+    if "player_season_stats" in season.tables:
+        attempt(season, map_leaders, connection, season)
+    if "team_stats" in files and "league_standings" in season.tables:
+        attempt(season, map_team_stats, connection, season)
     connection.close()
     return season
+
+
+def attempt(season, mapper, *arguments):
+    try:
+        mapper(*arguments)
+    except (ArchiveError, duckdb.Error) as error:
+        season.errors.append(f"{mapper.__name__}: {str(error).splitlines()[0]}")
 
 
 def map_games(connection, season, files, today, now):
@@ -372,11 +385,11 @@ def map_standings(connection, season):
     season.tables["league_standings"] = rows
 
 
-def map_player_stats(connection, season, starts, has_boxes):
+def map_player_stats(connection, season, starts, files):
     kinds = " ".join(f"WHEN '{raw}' THEN '{name}'" for raw, name in STAT_TYPES.items())
     connection.execute("""CREATE TABLE starts
         (player_id BIGINT, season_type TEXT, games_started INTEGER)""")
-    if season.year >= BOX_STARTERS_FROM and has_boxes:
+    if season.year >= BOX_STARTERS_FROM and "player_boxes" in files:
         connection.execute("""INSERT INTO starts
             SELECT person_id, s.season_type, count(*) FROM player_boxes p JOIN slate s
               USING (game_id)
@@ -486,8 +499,6 @@ def map_leaders(connection, season):
 
 def map_team_stats(connection, season):
     label = season_label(season.year)
-    if "league_standings" not in season.tables:
-        return
     # The Finals are the only playoff series between conferences.
     connection.execute("""
         CREATE TABLE playoff_records AS

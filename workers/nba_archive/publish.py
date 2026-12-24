@@ -96,20 +96,27 @@ def lock(cursor):
 
 
 def guard(cursor, season):
-    """Refuse a truncated file, and keep stored totals that are ahead of the archive."""
+    """Hold back truncated files, and keep stored totals that are ahead of the archive."""
     label = season_label(season.year)
     start = season.year - 1
-    for table, statement, value in (
-        ("boxscores", """SELECT count(*) FROM boxscores JOIN games USING (game_id)
-                         WHERE season = %s""", start),
-        ("league_standings", "SELECT count(*) FROM league_standings WHERE season = %s", label),
-        ("player_season_stats", "SELECT count(*) FROM player_season_stats WHERE season = %s",
-         label),
+    for table, together, statement, value in (
+        ("games", (), "SELECT count(*) FROM games WHERE season = %s", start),
+        ("boxscores", ("boxscore_players",), """SELECT count(*) FROM boxscores
+            JOIN games USING (game_id) WHERE season = %s""", start),
+        ("player_season_stats", ("league_leader_rows",),
+         "SELECT count(*) FROM player_season_stats WHERE season = %s", label),
     ):
+        if table not in season.tables:
+            continue
         stored = cursor.execute(statement, [value]).fetchone()[0]
-        incoming = len(season.tables.get(table, ()))
+        incoming = len(season.tables[table])
         if stored - incoming > max(30, stored // 10):
-            raise ArchiveError(f"{label} {table} has {incoming} rows but {stored} are stored")
+            message = f"{label} {table} has {incoming} rows but {stored} are stored"
+            if table == "games":
+                raise ArchiveError(message)
+            season.errors.append(message)
+            for name in (table, *together):
+                season.tables.pop(name, None)
     for table, played, statement in (
         ("league_standings", ("wins", "losses"),
          "SELECT coalesce(sum(wins + losses), 0) FROM league_standings WHERE season = %s"),
@@ -138,7 +145,7 @@ def insert_players(cursor, rows):
 def publish_season(connection, season, files):
     """Write one season in one transaction and return what changed."""
     label = season_label(season.year)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc).isoformat()
     changed = {}
     with connection.transaction(), connection.cursor() as cursor:
         lock(cursor)
@@ -166,12 +173,17 @@ def publish_season(connection, season, files):
         cursor.execute("""INSERT INTO ingestion_state
               (id, source, entity, status, last_success_at, last_attempt_at, last_cursor,
                last_error)
-            VALUES (%(id)s, %(source)s, %(entity)s, 'ok', %(now)s, %(now)s, %(cursor)s, NULL)
-            ON CONFLICT (source, entity) DO UPDATE SET status = 'ok',
-              last_success_at = EXCLUDED.last_success_at, last_error = NULL,
-              last_attempt_at = EXCLUDED.last_attempt_at, last_cursor = EXCLUDED.last_cursor""", {
-            "id": f"{SOURCE}:{label}", "source": SOURCE, "entity": label, "now": now.isoformat(),
-            "cursor": json.dumps(version_of(files))})
+            VALUES (%(id)s, %(source)s, %(entity)s, %(status)s, %(success)s, %(now)s,
+                    %(cursor)s, %(error)s)
+            ON CONFLICT (source, entity) DO UPDATE SET status = EXCLUDED.status,
+              last_success_at = coalesce(EXCLUDED.last_success_at, ingestion_state.last_success_at),
+              last_attempt_at = EXCLUDED.last_attempt_at, last_cursor = EXCLUDED.last_cursor,
+              last_error = EXCLUDED.last_error""", {
+            "id": f"{SOURCE}:{label}", "source": SOURCE, "entity": label,
+            "status": "partial" if season.errors else "ok", "now": now,
+            "success": None if season.errors else now,
+            "cursor": json.dumps(version_of(files)),
+            "error": "; ".join(season.errors) or None})
     return changed
 
 

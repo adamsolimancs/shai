@@ -77,10 +77,10 @@ def import_directory(connection, files_by_year, now):
 def daily(cache, now):
     today = sources.eastern_today(now)
     year = sources.season_end_year(today)
-    files = sources.load_season(year, cache)
+    files = sources.load_season(year, cache, tolerant=True)
     if "schedule" not in files:  # The new season's schedule is not out yet.
         year -= 1
-        files = sources.load_season(year, cache)
+        files = sources.load_season(year, cache, tolerant=True)
     problems = []
     try:
         live = sources.live_scoreboard(today)
@@ -101,11 +101,11 @@ def daily(cache, now):
              for row in season.tables.get("boxscores", mapping.Rows([], [])).dicts()]
     return {
         "event": "archive_import", "mode": "daily", "season": sources.season_label(year),
-        "ok": not overdue, "latest_result": max(finals, default=None),
+        "ok": not overdue and not season.errors, "latest_result": max(finals, default=None),
         "latest_box_score": max(boxed, default=None),
         "waiting_for_box_scores": [game_id for game_id, day in season.pending
                                    if (today - day).days <= LOOKBACK_DAYS],
-        "overdue": overdue, "warnings": problems + season.warnings,
+        "overdue": overdue, "errors": season.errors, "warnings": problems + season.warnings,
         "archive_published": files["schedule"].observed_at.isoformat(),
         "changed": {**changed, **people},
     }
@@ -124,6 +124,8 @@ def backfill(cache, first, last, force, now):
                 say(f"{sources.season_label(year)}: already imported")
                 continue
             season, changed = import_season(connection, year, files, starts, now=now)
+        if season.errors:
+            raise SystemExit(f"{sources.season_label(year)}: {'; '.join(season.errors)}")
         warnings.extend(season.warnings)
         for name, count in changed.items():
             totals[name] = totals.get(name, 0) + count
@@ -166,7 +168,10 @@ def main():
             receipt = backfill(cache, args.first, args.last, args.force, now)
     print(json.dumps(receipt))
     if not receipt["ok"]:
-        say(f"No verified box score after 36 hours: {', '.join(receipt['overdue'])}")
+        if receipt["overdue"]:
+            say(f"No verified box score after 36 hours: {', '.join(receipt['overdue'])}")
+        for error in receipt["errors"]:
+            say(f"Held back: {error}")
         return 1
     return 0
 

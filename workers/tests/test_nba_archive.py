@@ -133,12 +133,19 @@ class MappingTest(unittest.TestCase):
         self.assertIn("league_standings", mapped.tables)
         self.assertIn("Standings differ from game results for 2 teams", mapped.warnings)
 
-    def test_impossible_standings_are_refused(self):
+    def test_bad_file_costs_only_its_own_tables(self):
         season = SeasonFiles(self.directory)
         season.game("0022600001", "2026-12-23", CELTICS, LAKERS, (100, 90))
         season.rows["standings"][0]["wins"] += 1
-        with self.assertRaises(ArchiveError):
-            self.map(season)
+        season.player_season(471, "Player LAL 1", LAKERS, 20, 400)
+        for row in season.rows["player_stats"]:
+            del row["gp"]
+        mapped = self.map(season)
+        self.assertEqual(len(mapped.tables["boxscores"]), 1)
+        self.assertNotIn("league_standings", mapped.tables)
+        self.assertNotIn("player_season_stats", mapped.tables)
+        self.assertIn("2 wins and 1 losses", mapped.errors[0])
+        self.assertIn("gp", mapped.errors[1])
 
     def test_player_totals_averages_and_unknown_starts(self):
         season = SeasonFiles(self.directory, year=2004)
@@ -228,6 +235,20 @@ class SourceTest(unittest.TestCase):
             file = sources.download("schedule", 2027, Path(directory))
             self.assertEqual(file.observed_at, OBSERVED)
             self.assertEqual(file.path.read_bytes(), b"PAR1")
+
+    def test_daily_goes_on_without_a_file_that_will_not_download(self):
+        def download(name, *_):
+            if name in broken:
+                raise ConnectionError(name)
+            return name
+        broken = {"coaches"}
+        with mock.patch.object(sources, "download", side_effect=download):
+            self.assertNotIn("coaches", sources.load_season(2027, Path(), tolerant=True))
+            with self.assertRaises(ConnectionError):
+                sources.load_season(2027, Path())
+            broken = {"schedule"}
+            with self.assertRaises(ConnectionError):
+                sources.load_season(2027, Path(), tolerant=True)
 
     def test_file_that_does_not_exist_yet_is_none(self):
         missing = HTTPError("u", 404, "Not Found", Message(), None)

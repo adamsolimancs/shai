@@ -94,12 +94,20 @@ def download(name, year, directory):
     return SourceFile(path, datetime.fromtimestamp(path.stat().st_mtime, timezone.utc))
 
 
-def load_season(year, directory, offline=False):
-    """Every available file for a season, keyed by source name."""
+def load_season(year, directory, offline=False, tolerant=False):
+    """Every available file for a season, keyed by source name.
+
+    A tolerant load goes on without a file that cannot be downloaded right now.
+    """
 
     def fetch(name):
         if not offline:
-            return download(name, year, directory)
+            try:
+                return download(name, year, directory)
+            except ConnectionError:
+                if tolerant and name != "schedule":
+                    return None
+                raise
         path = directory / f"{FILES[name]}_{year}.parquet"
         if not path.is_file():
             return None

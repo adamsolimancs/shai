@@ -121,17 +121,24 @@ class PublishTest(unittest.TestCase):
         self.assertIn("Kept stored league_standings", " ".join(mapped.warnings))
         self.assertEqual(self.scalar("SELECT min(wins) FROM league_standings"), 20)
 
-    def test_truncated_file_changes_nothing(self):
+    def test_truncated_file_is_held_back(self):
         self.publish(self.season())
         self.connection.execute("""INSERT INTO players (player_id)
             SELECT 'x' || n FROM generate_series(1, 200) n;
             INSERT INTO player_season_stats (season, player_id, season_type)
             SELECT '2026-27', 'x' || n, 'Regular Season' FROM generate_series(1, 200) n""")
-        season = self.season()
-        season.game("0022600009", "2026-12-26", LAKERS, CELTICS)
+        changed, _, mapped = self.publish(self.season())
+        self.assertNotIn("player_season_stats", changed)
+        self.assertIn("1 rows but 201 are stored", mapped.errors[0])
+        self.assertEqual(self.scalar("SELECT status FROM ingestion_state"), "partial")
+
+    def test_truncated_schedule_changes_nothing(self):
+        self.publish(self.season())
+        self.connection.execute("""INSERT INTO games (game_id, season)
+            SELECT '00226' || n, 2026 FROM generate_series(10000, 10100) n""")
         with self.assertRaises(ArchiveError):
-            self.publish(season)
-        self.assertEqual(self.scalar("SELECT count(*) FROM games"), 2)
+            self.publish(self.season())
+        self.assertEqual(self.scalar("SELECT count(*) FROM games"), 103)
 
     def test_released_player_leaves_his_team(self):
         def roster(*player_ids):
