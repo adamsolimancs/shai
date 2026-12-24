@@ -1,22 +1,162 @@
-// Intentionally small source-shaped payloads; optional fields stay absent.
-export const observedAt = '2026-01-15T18:30:00Z';
-export const team = { id: 1610612747, name: 'Lakers', city: 'Los Angeles', abbreviation: 'LAL', conference: 'West' };
-export const game = {
-  game_id: '0022500001', date: '2026-01-15', start_time: '2026-01-16T00:30:00Z',
-  home_team_name: 'Lakers', home_team_score: 110, away_team_name: 'Celtics', away_team_score: 102, status: 'Final',
+// A very small league, dated around today so the pages behave as they do in season.
+const eastern = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+export const today = () => eastern.format(new Date());
+export const addDays = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+const label = start => `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
+const startYear = date => Number(date.slice(0, 4)) - (date.slice(5, 7) < '10' ? 1 : 0);
+export const seasonOf = date => label(startYear(date));
+
+const T = {
+  GSW: [1610612744, 'Golden State', 'Warriors', 'West'],
+  LAL: [1610612747, 'Los Angeles', 'Lakers', 'West'], BOS: [1610612738, 'Boston', 'Celtics', 'East'],
+  NYK: [1610612752, 'New York', 'Knicks', 'East'], MIA: [1610612748, 'Miami', 'Heat', 'East'],
+  OKC: [1610612760, 'Oklahoma City', 'Thunder', 'West'], DEN: [1610612743, 'Denver', 'Nuggets', 'West'],
+  CHI: [1610612741, 'Chicago', 'Bulls', 'East'], UTA: [1610612762, 'Utah', 'Jazz', 'West'],
+  SEA: [1610612760, 'Seattle', 'SuperSonics', 'West'], NJN: [1610612751, 'New Jersey', 'Nets', 'East'],
 };
-export const boxscore = {
-  game_id: game.game_id, status: 'Final', game_date: game.date, start_time: game.start_time,
-  home_team: { team_id: team.id, team_name: 'Lakers', team_abbreviation: 'LAL', score: 110, is_home: true, leaders: [] },
-  away_team: { team_id: 1610612738, team_name: 'Celtics', team_abbreviation: 'BOS', score: 102, is_home: false, leaders: [] },
-  officials: [], line_score: [], team_totals: [], starter_bench: [], traditional_players: [], advanced_players: [],
+const side = (key, code, score) => {
+  const [id, , name] = T[code];
+  return { [`${key}_team_id`]: id, [`${key}_team_name`]: name, [`${key}_team_abbreviation`]: code, [`${key}_team_score`]: score };
 };
-export const career = [{
-  player_id: 2544, season_id: '2025-26', league_id: '00', team_id: team.id, team_abbreviation: 'LAL',
-  games_played: 10, games_started: 10, minutes: 350, points: 250, rebounds: 80, assists: 70,
-  steals: 10, blocks: 5, turnovers: 20, player_age: 41,
-}];
+const game = (id, date, away, home, extra = {}) => ({
+  game_id: id, date, season: seasonOf(date), season_type: 'Regular Season', status: 'Final', location: null,
+  start_time: `${addDays(date, 1)}T00:30:00Z`, ...side('away', ...away), ...side('home', ...home), ...extra,
+});
+
+export function schedule() {
+  const day = today();
+  const id = number => `002${String(startYear(day)).slice(2)}${String(number).padStart(5, '0')}`;
+  const soon = { status: 'Scheduled' };
+  return [
+    game('0049600087', '1997-06-11', ['CHI', 90], ['UTA', 88], { season_type: 'Playoffs' }),
+    game('0049600088', '1997-06-13', ['UTA', 86], ['CHI', 90], { season_type: 'Playoffs' }),
+    game('0020500100', '2005-11-15', ['NJN', 99], ['SEA', 104]),
+    game(id(1), addDays(day, -2), ['DEN', 101], ['OKC', 120]),
+    game(id(2), addDays(day, -1), ['BOS', 102], ['LAL', 110]),
+    game(id(3), addDays(day, -1), ['NYK', 121], ['MIA', 118], { status: 'Final/OT' }),
+    game(id(4), day, ['LAL', null], ['DEN', null], soon),
+    game(id(5), addDays(day, 1), ['OKC', null], ['BOS', null], soon),
+  ];
+}
+export const lastNightsGame = () => schedule().find(entry => entry.home_team_score === 110);
+
+const line = (points, rebounds, assists, minutes, extra = {}) => ({
+  minutes, points, rebounds, assists, steals: 1, blocks: 0, turnovers: 2, fouls: 3, plus_minus: 8,
+  field_goals_made: 8, field_goals_attempted: 17, three_point_made: 2, three_point_attempted: 5,
+  free_throws_made: 4, free_throws_attempted: 4, offensive_rebounds: 1, defensive_rebounds: rebounds - 1, ...extra,
+});
+export function boxscore(id) {
+  const entry = schedule().find(candidate => candidate.game_id === id && candidate.status !== 'Scheduled');
+  if (!entry) return null;
+  // Games this old carry no starters, periods or advanced numbers.
+  const old = id.startsWith('00205') || id.startsWith('00496');
+  const team = key => ({
+    team_id: entry[`${key}_team_id`], team_name: entry[`${key}_team_name`], team_abbreviation: entry[`${key}_team_abbreviation`],
+    team_city: null, score: entry[`${key}_team_score`], record: null, is_home: key === 'home', leaders: [],
+  });
+  const teams = [team('away'), team('home')];
+  const roster = teams.flatMap((own, index) => [0, 1, 2].map(spot => ({
+    player_id: own.is_home && spot === 0 ? 2544 : 1000 + index * 10 + spot,
+    player_name: own.is_home && spot === 0 ? 'LeBron James' : `${own.team_name} Player${'ABC'[spot]}`,
+    team_id: own.team_id, team_abbreviation: own.team_abbreviation, start_position: old || spot === 2 ? null : 'F',
+    ...line(25 - spot * 6, 8, 7, `${35 - spot * 8}:00`),
+  })));
+  return {
+    game_id: id, status: entry.status, game_date: `${entry.date}T00:00:00`, start_time: entry.start_time,
+    arena: old ? null : 'Fixture Arena', attendance: 18997, officials: [], home_team: teams[1], away_team: teams[0],
+    line_score: old ? [] : [['Q1', 30, 25], ['Q2', 25, 27], ['Q3', 28, 24], ['Q4', 27, 26]].map(([name, home, away]) => ({ label: name, home, away })),
+    team_totals: teams.map(own => ({ team_id: own.team_id, team_name: own.team_name, ...line(own.score, 44, 25, '240:00') })),
+    starter_bench: old ? [] : teams.flatMap(own => [{ team_id: own.team_id, label: 'Starters', points: own.score - 30 }, { team_id: own.team_id, label: 'Bench', points: 30 }]),
+    traditional_players: roster,
+    advanced_players: old ? [] : roster.map(({ player_id, player_name, team_id, minutes }) => ({ player_id, player_name, team_id, minutes, offensive_rating: 118.4, defensive_rating: 104.2, net_rating: 14.2, true_shooting_pct: 0.612, usage_pct: 0.31 })),
+  };
+}
+
+const RECORDS = [['OKC', 24, 6], ['DEN', 20, 10], ['LAL', 18, 12], ['UTA', 8, 22], ['BOS', 23, 7], ['NYK', 21, 9], ['MIA', 14, 16], ['CHI', 11, 19]];
+export function standings(season) {
+  const past = season !== seasonOf(today());
+  const rows = past && season <= '2007-08' ? [['SEA', 35, 47], ['DEN', 44, 38], ['NJN', 49, 33], ['MIA', 52, 30]] : RECORDS;
+  const place = { East: 0, West: 0 };
+  return rows.map(([code, wins, losses]) => {
+    const [team_id, team_city, team_name, conference] = T[code];
+    place[conference] += 1;
+    return {
+      team_id, team_city, team_name, team_abbreviation: code, conference, conference_rank: place[conference], division: null, division_rank: null,
+      wins, losses, win_pct: wins / (wins + losses), games_back: place[conference] - 1, home_record: '10-5', road_record: '9-6',
+      last_ten: past ? null : '6-4', streak: past ? null : 'W2',
+    };
+  });
+}
+export const teamStats = season => standings(season).map((row, index) => ({
+  team_id: row.team_id, team_name: `${row.team_city} ${row.team_name}`, team_abbreviation: row.team_abbreviation, games_played: 30, points: 118.2 - index, points_allowed: 109.5 + index,
+  rebounds: 44.1, assists: 26.3, steals: 8, blocks: 5, turnovers: 13.4, field_goal_pct: 0.478, three_point_pct: 0.366, free_throw_pct: 0.79,
+  offensive_rating: 117.1, defensive_rating: 109.8, net_rating: 7.3, plus_minus: 8.7 - index,
+}));
+
+const NAMES = ['LeBron James', 'Luka Dončić', 'Shai Gilgeous-Alexander', 'Nikola Jokić', 'Jayson Tatum'];
+const IDS = [2544, 1629029, 1628983, 203999, 1628369];
+export const leaders = stat => NAMES.map((player_name, index) => ({
+  player_id: IDS[index], player_name, rank: index + 1, team_id: T.LAL[0], team_abbreviation: 'LAL', games_played: 28, minutes: 35.2,
+  points: 30.4 - index, rebounds: 8, assists: 7, steals: 1.2, blocks: 0.6, turnovers: 3, stat_value: { PTS: 30.4, REB: 13.1, AST: 10.2, STL: 2.4, BLK: 3.3 }[stat] - index / 10, stat_category: stat,
+}));
+
+const careerRow = (season, team, games, per) => ({
+  season_id: season, team_id: T[team][0], team_abbreviation: team, player_age: 30, games_played: games, games_started: games, minutes: games * 35,
+  points: games * per, rebounds: games * 8, assists: games * 7, steals: games, blocks: games, field_goal_pct: 0.5, three_point_pct: 0.35, free_throw_pct: 0.75,
+  minutes_per_game: 35, points_per_game: per, rebounds_per_game: 8, assists_per_game: 7, steals_per_game: 1, blocks_per_game: 1,
+});
+const unrecorded = { games_started: null, steals: null, blocks: null, steals_per_game: null, blocks_per_game: null, three_point_pct: null };
+export function player(id) {
+  const now = seasonOf(today()), last = label(startYear(today()) - 1);
+  if (id === 2544) {
+    return {
+      info: { player_id: id, display_name: 'LeBron James', position: 'Forward', jersey: '23', age: 41, birthdate: '1984-12-30', school: 'St. Vincent-St. Mary', country: 'USA', from_year: startYear(today()) - 1, team_id: T.LAL[0], team_name: 'Lakers', team_abbreviation: 'LAL' },
+      bio: { height: '6-9', weight: 250, draft_year: 2003, draft_pick: 'Round 1, Pick 1', country: 'USA' },
+      career: [careerRow(now, 'LAL', 10, 30), careerRow(last, 'LAL', 30, 20)], playoffs: [careerRow(last, 'LAL', 5, 28)],
+      awards: [{ season: last, description: 'NBA All-Star' }, { season: last, description: 'NBA Most Valuable Player' }],
+    };
+  }
+  // The first stored season is 1996-97, so this career is missing its beginning.
+  if (id === 893) {
+    return {
+      info: { player_id: id, display_name: 'Michael Jordan', position: 'Guard', jersey: '23', birthdate: '1963-02-17', from_year: 1984, to_year: 2002, roster_status: 'Inactive' },
+      bio: null, career: [careerRow('1997-98', 'CHI', 82, 28), careerRow('1996-97', 'CHI', 82, 29)], playoffs: [], awards: [],
+    };
+  }
+  // Before 1973-74 nobody counted steals or blocks, and there are no box scores to log.
+  if (id === 76375) {
+    const season = (year, games, minutes, points, rebounds, assists) => ({ ...careerRow(year, 'GSW', games, 0), ...unrecorded, team_abbreviation: 'PHW', minutes, points, rebounds, assists, minutes_per_game: minutes / games, points_per_game: points / games, rebounds_per_game: rebounds / games, assists_per_game: assists / games });
+    return {
+      info: { player_id: id, display_name: 'Wilt Chamberlain', position: 'Center', jersey: '13', birthdate: '1936-08-21', from_year: 1960, to_year: 1961, roster_status: 'Inactive' },
+      bio: null, career: [season('1961-62', 80, 3882, 4029, 2052, 192), season('1960-61', 79, 3773, 3033, 2149, 148)], playoffs: [],
+      awards: [{ season: '1961-62', description: 'NBA All-Star' }],
+    };
+  }
+  // The first season of all kept neither minutes nor rebounds.
+  if (id === 76764) {
+    return {
+      info: { player_id: id, display_name: 'Joe Fulks', position: 'Forward', from_year: 1946, to_year: 1946, roster_status: 'Inactive' }, bio: null, playoffs: [], awards: [],
+      career: [{ ...careerRow('1946-47', 'GSW', 60, 23.15), ...unrecorded, team_abbreviation: 'PHW', points: 1389, assists: 25, assists_per_game: 0.4, minutes: null, rebounds: null, minutes_per_game: null, rebounds_per_game: null, field_goal_pct: 0.305, free_throw_pct: 0.73 }],
+    };
+  }
+  return null;
+}
+export const gameLog = season => [1, 2].map(number => ({
+  game_id: `002${season.slice(2, 4)}0010${number}`, game_date: addDays(`${Number(season.slice(0, 4)) + 1}-02-10`, -number), matchup: 'LAL vs. BOS', team_abbreviation: 'LAL', opponent_abbreviation: 'BOS',
+  is_home: true, result: 'W', team_score: 110, opponent_score: 102, ...line(25 + number, 8, 7, 35),
+}));
+
+export const roster = teamId => [{ player_id: 2544, player_name: 'LeBron James', team_id: teamId, points: 25, rebounds: 8, assists: 7, minutes: 35, games_played: 28, steals: 1.1, blocks: 0.6, field_goal_pct: 0.51, three_point_pct: 0.38, free_throw_pct: 0.75 }];
+export const history = teamId => [0, 1, 2].map(back => ({
+  team_id: teamId, team_city: 'Los Angeles', team_name: 'Lakers', season: label(startYear(today()) - back), games_played: 82, wins: 50 - back, losses: 32 + back, win_pct: 0.6,
+  conference_rank: 2 + back, playoff_wins: back ? 16 : 0, playoff_losses: back ? 5 : 0, finals_result: back === 1 ? 'LEAGUE CHAMPION' : null,
+}));
+export const details = { arena: 'Fixture Arena', head_coach: 'Fixture Coach', year_founded: 1947, championships: ['1980 vs Philadelphia 76ers'], retired_numbers: ['Magic Johnson #32', 'Fixture Announcer #'] };
+export const news = () => [
+  { id: 'nba', title: 'Fixture story about the Lakers', url: 'https://www.espn.com/nba/story/_/id/1/fixture', source: 'ESPN', published_at: `${today()}T12:00:00Z` },
+  { id: 'nhl', title: 'Hockey story', url: 'https://www.espn.com/nhl/story/_/id/2/fixture', source: 'ESPN', published_at: `${today()}T13:00:00Z` },
+];
 export const suggestions = [
   { type: 'player', id: 2544, name: 'LeBron James', subtitle: 'LAL', url: '/players/2544' },
-  { type: 'team', id: team.id, name: 'Los Angeles Lakers', subtitle: 'LAL', url: '/teams/lal' },
+  { type: 'team', id: T.LAL[0], name: 'Los Angeles Lakers', subtitle: 'LAL', url: '/teams/lal' },
 ];
