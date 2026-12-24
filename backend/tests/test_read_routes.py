@@ -6,84 +6,15 @@ The NBA client raises on use, so a route that still needs a live call fails here
 from __future__ import annotations
 
 from datetime import timedelta
-from types import SimpleNamespace
 
-import httpx
 import pytest
-import pytest_asyncio
 
-from app.auth import require_api_key
-from app.cache import InMemoryCacheBackend
-from app.config import Settings
-from app.database import DatabaseClient
-from app.dependencies import (
-    get_cache_backend,
-    get_database_client,
-    get_nba_client,
-    get_rate_limiter,
-    get_resolver,
-    get_service_rate_limiter,
-    get_settings_dependency,
-    get_shared_rate_limiter,
-)
 from app.franchises import nba_today, season_for_date
-from app.main import app
-from app.rate_limit import RateLimiter
-from app.resolvers import NameResolver
 from app.services.store import store_api_snapshot
 
-KEY = "k" * 32
 TODAY = nba_today()
 SEASON = season_for_date(TODAY)
 LAL, BOS, GSW, OKC = 1610612747, 1610612738, 1610612744, 1610612760
-
-
-class ForbiddenClient:
-    def __getattr__(self, name):
-        raise AssertionError(f"route needed the live NBA client: {name}")
-
-
-def _provide(value):
-    return lambda: value
-
-
-@pytest_asyncio.fixture
-async def api(postgres_url, monkeypatch):
-    settings = Settings(
-        _env_file=None, environment="production", api_key=KEY, database_url=postgres_url
-    )
-    database = DatabaseClient(settings)
-    cache = InMemoryCacheBackend(settings)
-    resolver = NameResolver(cache, database, allow_upstream=False)
-    await resolver.initialize()
-    limiter = RateLimiter(requests_per_minute=10_000)
-    monkeypatch.setattr(app.state, "redis", None, raising=False)
-    for dependency, value in {
-        get_settings_dependency: settings,
-        get_cache_backend: cache,
-        get_database_client: database,
-        get_nba_client: ForbiddenClient(),
-        get_resolver: resolver,
-        get_rate_limiter: limiter,
-        get_shared_rate_limiter: limiter,
-        get_service_rate_limiter: limiter,
-    }.items():
-        monkeypatch.setitem(app.dependency_overrides, dependency, _provide(value))
-    monkeypatch.setitem(app.dependency_overrides, require_api_key, lambda: KEY)
-
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
-    ) as client:
-
-        async def get(path, expect=200, **params):
-            response = await client.get(f"/v1/{path}", params=params or None)
-            assert response.status_code == expect, response.text
-            return response.json()
-
-        yield SimpleNamespace(
-            get=get, cache=cache, database=database, settings=settings, resolver=resolver
-        )
-    await database.close()
 
 
 async def _ids(api, **params):
@@ -577,7 +508,7 @@ async def test_meta_lists_only_seasons_with_data(api):
 
 
 @pytest.mark.asyncio
-async def test_boxscore_serves_starter_and_bench_totals(api):
+async def test_boxscore_is_served_and_an_unknown_game_is_not_found(api):
     data = (await api.get("boxscores/0022600001"))["data"]
     assert data["home_team"]["score"] == 110
     await api.get("boxscores/0029900001", expect=404)
