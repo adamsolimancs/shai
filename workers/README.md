@@ -17,7 +17,8 @@ node --env-file=worker.env ingest.js backfill 1997 2027   # seasons, by the year
 cached API responses the changes made out of date. With `REVALIDATE_URL` (the site's
 `/api/revalidate` address) and `REVALIDATE_SECRET` set, it also refreshes the website.
 To check the stored history without writing anything, run `import_archive.py verify` with
-`DATABASE_URL` set.
+`DATABASE_URL` set. After a migration or a manual fix, `ingest.js clear-cache` drops every
+cached API response and leaves rate limits alone.
 
 Both modes use the same mapping in `nba_archive/`, and a season is written in one
 transaction. Rows are only rewritten when their values change, and an empty value never

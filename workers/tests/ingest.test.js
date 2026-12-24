@@ -3,11 +3,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { execFile, spawnSync } = require("node:child_process");
-const { chmodSync, mkdtempSync, writeFileSync } = require("node:fs");
+const { chmodSync, mkdtempSync, readFileSync, writeFileSync } = require("node:fs");
 const { createServer } = require("node:http");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
-const { stalePatterns, invalidate } = require("../ingest");
+const { EVERYTHING, stalePatterns, invalidate } = require("../ingest");
 
 test("only responses that depend on changed tables go stale", () => {
   assert.deepEqual(stalePatterns({ games: 0, league_standings: 30, api_snapshots: 1 }, "nba:serve"),
@@ -15,6 +15,17 @@ test("only responses that depend on changed tables go stale", () => {
   assert.deepEqual(stalePatterns({ player_awards: 9 }, "p"), ["p:player_awards*"]);
   assert.ok(stalePatterns({ games: 1 }, "p").includes("p:supported_seasons*"));
   assert.deepEqual(stalePatterns({ games: 0 }, "p"), []);
+});
+
+test("clearing everything covers each response the API caches and spares rate limits", () => {
+  const source = readFileSync(join(__dirname, "../../backend/app/serving_cache.py"), "utf8");
+  const names = [...source.matchAll(/cache_key\(\s*settings,\s*"(\w+)"/g)].map(match => match[1]);
+  const patterns = stalePatterns(EVERYTHING, "p").map(pattern => pattern.slice(0, -1));
+  assert.ok(names.length > 10);
+  // Shot charts never come from this import.
+  const missed = names.filter(name => !patterns.some(pattern => `p:${name}`.startsWith(pattern)));
+  assert.deepEqual([...new Set(missed)], ["player_shots"]);
+  assert.ok(!patterns.some(pattern => "p:rl:visitor:x".startsWith(pattern)));
 });
 
 test("every page of matches is removed except locks", async () => {

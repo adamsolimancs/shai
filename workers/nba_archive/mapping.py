@@ -124,6 +124,21 @@ def load_espn(connection, year, games):
                                list(unique.values()))
 
 
+def load_espn_turnovers(connection, season):
+    """A team's turnovers include some no player is charged with, such as shot-clock
+    violations. The NBA archive leaves those out of its box scores and ESPN has both counts.
+    """
+    connection.execute("CREATE TABLE espn_ids (espn_id BIGINT, team_id BIGINT)")
+    connection.executemany("INSERT INTO espn_ids VALUES (?,?)",
+                           [(key, espn_team_id(key, season.year)) for key in ESPN_TEAMS])
+    connection.execute("""
+        INSERT INTO espn_turnovers
+        SELECT CAST(b.game_date AS DATE), i.team_id, max(CAST(b.turnovers AS INTEGER)),
+               max(CAST(b.total_turnovers AS INTEGER))
+        FROM espn_team_boxes b JOIN espn_ids i ON i.espn_id = CAST(b.team_id AS BIGINT)
+        GROUP BY ALL HAVING count(*) = 1""")
+
+
 def view(connection, name, path):
     escaped = str(path).replace("'", "''")
     connection.execute(f"CREATE VIEW {name} AS SELECT * FROM read_parquet('{escaped}')")
@@ -158,6 +173,10 @@ def map_season(year, files, *, starts=None, live=(), today=None, now=None):
         season.warnings.append("ESPN schedule is missing, so tip-off times were not refreshed")
 
     map_games(connection, season, files, today, now)
+    connection.execute("""CREATE TABLE espn_turnovers (game_date DATE, team_id BIGINT,
+        player_turnovers INTEGER, all_turnovers INTEGER)""")
+    if "espn_team_boxes" in files:
+        attempt(season, load_espn_turnovers, connection, season)
     if {"team_boxes", "player_boxes"} <= files.keys():
         attempt(season, map_boxes, connection, season, files, today)
     # Still missing: results without a verified box score, and past games nobody has a result for.
@@ -297,7 +316,7 @@ def map_boxes(connection, season, files, today):
 
     current = season.year >= season_end_year(today)
     totals = """{
-        'team_id': team_id, 'team_name': team_name, 'team_abbreviation': team_tricode,
+        'team_id': b.team_id, 'team_name': team_name, 'team_abbreviation': team_tricode,
         'minutes': (240 + 25 * overtimes) || ':00',
         'field_goals_made': field_goals_made, 'field_goals_attempted': field_goals_attempted,
         'field_goal_pct': round(field_goals_percentage, 3),
@@ -308,13 +327,17 @@ def map_boxes(connection, season, files, today):
         'free_throw_pct': round(free_throws_percentage, 3),
         'offensive_rebounds': rebounds_offensive, 'defensive_rebounds': rebounds_defensive,
         'rebounds': rebounds_total, 'assists': assists, 'steals': steals, 'blocks': blocks,
-        'turnovers': turnovers, 'fouls': fouls_personal, 'points': points}"""
+        'turnovers': CASE WHEN player_turnovers = turnovers AND all_turnovers >= turnovers
+                          THEN all_turnovers ELSE turnovers END,
+        'fouls': fouls_personal, 'points': points}"""
     identity = """{'team_id': %s.team_id, 'team_name': %s.team_name, 'team_city': %s.team_city,
         'team_abbreviation': %s.team_tricode, 'score': %s.points, 'record': NULL,
         'is_home': %s}"""
     season.tables["boxscores"] = query(connection, f"""
         WITH t AS (SELECT b.*, {totals} AS totals
-                   FROM team_boxes b JOIN verified USING (game_id))
+                   FROM team_boxes b JOIN verified v USING (game_id)
+                   LEFT JOIN espn_turnovers e
+                     ON e.game_date = v.game_date AND e.team_id = b.team_id)
         SELECT ?::TIMESTAMPTZ AS observed_at, s.game_id,
                'Final' || CASE v.overtimes WHEN 0 THEN '' WHEN 1 THEN '/OT'
                           ELSE '/OT' || v.overtimes END AS status,

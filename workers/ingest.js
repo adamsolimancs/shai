@@ -5,6 +5,7 @@
 // responses and website pages its changes made out of date.
 //   node ingest.js daily
 //   node ingest.js backfill 1997 2027
+//   node ingest.js clear-cache          every cached API response, after a migration or by hand
 
 const { spawn } = require("node:child_process");
 const { join } = require("node:path");
@@ -27,18 +28,22 @@ const CACHED = {
   active_flags: ["players", "player_bio", "player_info"],
   player_info: ["player_info", "player_bio", "player_stats", "player_career"],
   player_awards: ["player_awards"],
+  teams: ["teams", "team_details", "standings", "scoreboard"], // Only a migration changes this.
+  api_snapshots: ["team_stats"],
 };
+const EVERYTHING = Object.fromEntries(Object.keys(CACHED).map(table => [table, 1]));
 
 function stalePatterns(changed, prefix) {
   const patterns = new Set();
   for (const [table, count] of Object.entries(changed)) {
     if (!count) continue;
     for (const name of CACHED[table] ?? []) patterns.add(`${prefix}:${name}*`);
-    if (table === "api_snapshots") patterns.add("team_stats:*").add(`${prefix}:team_stats*`);
+    if (table === "api_snapshots") patterns.add("team_stats:*");
   }
   return [...patterns].sort();
 }
 
+// Scans by name, so rate limits and other keys in the same store are left alone.
 async function invalidate(redis, changed, prefix) {
   let removed = 0;
   for (const pattern of stalePatterns(changed, prefix)) {
@@ -87,6 +92,12 @@ function runImport(args) {
 
 async function main() {
   const args = process.argv.slice(2);
+  const prefix = (process.env.CACHE_KEY_PREFIX || "nba:serve").replace(/:+$/, "");
+  if (args[0] === "clear-cache") {
+    if (!cache) throw new Error("Redis credentials are required");
+    console.log(JSON.stringify({ cache_keys_removed: await invalidate(cache, EVERYTHING, prefix) }));
+    return;
+  }
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required");
   const target = new URL(process.env.DATABASE_URL);
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname);
@@ -109,10 +120,7 @@ async function main() {
     const run = runImport(args);
     child = run.child;
     const { code, receipt } = await run.finished;
-    if (cache) {
-      const prefix = (process.env.CACHE_KEY_PREFIX || "nba:serve").replace(/:+$/, "");
-      receipt.cache_keys_removed = await invalidate(cache, receipt.changed, prefix);
-    }
+    if (cache) receipt.cache_keys_removed = await invalidate(cache, receipt.changed, prefix);
     const { REVALIDATE_URL, REVALIDATE_SECRET } = process.env;
     if (REVALIDATE_URL && REVALIDATE_SECRET && Object.values(receipt.changed).some(Boolean)) {
       const problem = await refreshWebsite(REVALIDATE_URL, REVALIDATE_SECRET);
@@ -131,4 +139,4 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = { stalePatterns, invalidate, main };
+module.exports = { EVERYTHING, stalePatterns, invalidate, main };

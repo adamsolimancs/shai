@@ -21,6 +21,8 @@ MAX_CONSECUTIVE_ERRORS = 4
 # Box scores only identify starters from 2017-18 on, so older seasons use the
 # league dashboard filtered to starts.
 STARTER_SEASONS = range(1996, 2017)
+# The archive's season totals start in 1996-97. Older seasons come from career pages.
+FIRST_ARCHIVE_SEASON = 1996
 TEAM_IDS = range(1610612737, 1610612767)
 # One row per season is kept for these honors. Weekly and monthly awards repeat
 # within a season and the player page does not show them.
@@ -95,12 +97,12 @@ class Fetcher:
         return payload
 
 
-def award_order(index):
-    """Current rosters first, then the longest and highest-scoring careers."""
+def by_career(index):
+    """Current rosters first, then the longest and most productive careers."""
 
     def value(row):
         years = int(row["TO_YEAR"]) - int(row["FROM_YEAR"]) + 1
-        return years * (row["PTS"] or 0)
+        return years * sum(row[stat] or 0 for stat in ("PTS", "REB", "AST"))
 
     return sorted(index, key=lambda row: (not row["ROSTER_STATUS"], -value(row)))
 
@@ -109,6 +111,7 @@ def fetch(cache, current):
     from nba_api.stats.endpoints import (
         leaguedashplayerstats,
         playerawards,
+        playercareerstats,
         playerindex,
         teamdetails,
     )
@@ -130,12 +133,18 @@ def fetch(cache, current):
                 season=season_label(start), season_type_all_star=kind,
                 starter_bench_nullable="Starters", per_mode_detailed="Totals",
             )
-    players = award_order(rows(index))
-    for count, player in enumerate(players, 1):
-        player_id = player["PERSON_ID"]
-        fetcher.get(f"awards/{player_id}", playerawards.PlayerAwards, player_id=player_id)
-        if count % 250 == 0:
-            print(f"awards: {count}/{len(players)}", file=sys.stderr, flush=True)
+    players = by_career(rows(index))
+    before_archive = [row for row in players if int(row["FROM_YEAR"]) < FIRST_ARCHIVE_SEASON]
+    for kind, people, endpoint, options in (
+        ("careers", before_archive, playercareerstats.PlayerCareerStats,
+         {"per_mode36": "Totals", "league_id_nullable": "00"}),
+        ("awards", players, playerawards.PlayerAwards, {}),
+    ):
+        for count, player in enumerate(people, 1):
+            player_id = player["PERSON_ID"]
+            fetcher.get(f"{kind}/{player_id}", endpoint, player_id=player_id, **options)
+            if count % 250 == 0:
+                print(f"{kind}: {count}/{len(people)}", file=sys.stderr, flush=True)
 
 
 def write_csv(name, header, data):

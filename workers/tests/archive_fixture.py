@@ -39,7 +39,7 @@ class SeasonFiles:
         self.directory, self.year = Path(directory), year
         self.rows = {name: [] for name in ("schedule", "team_boxes", "player_boxes", "standings",
                                            "player_stats", "team_stats", "rosters", "coaches",
-                                           "espn_schedule")}
+                                           "espn_schedule", "espn_team_boxes")}
         for team_id in range(1610612737, 1610612767 if year > 2004 else 1610612766):
             city, name, _, conference = NAMES.get(
                 team_id, (f"City {team_id % 100}", f"Team {team_id % 100}", "", "East"))
@@ -99,6 +99,11 @@ class SeasonFiles:
             "home_id": ESPN_IDS[home], "away_id": ESPN_IDS[away],
             "home_score": score[0], "away_score": score[1],
             "home_linescores": listed[0], "away_linescores": listed[1]})
+
+    def espn_turnovers(self, day, team_id, players, total):
+        self.rows["espn_team_boxes"].append({
+            "game_date": day, "team_id": ESPN_IDS[team_id], "turnovers": str(players),
+            "total_turnovers": str(total)})
 
     def player_season(self, player_id, name, team_id, games, points, **totals):
         base = {"player_id": player_id, "player_name": name, "team_id": team_id,

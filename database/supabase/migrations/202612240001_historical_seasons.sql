@@ -35,5 +35,11 @@ CREATE INDEX IF NOT EXISTS games_date_idx ON public.games (date);
 CREATE INDEX IF NOT EXISTS boxscore_players_player_id_idx ON public.boxscore_players (player_id);
 CREATE INDEX IF NOT EXISTS player_season_stats_player_id_idx ON public.player_season_stats (player_id);
 
+-- Name search ignores accents. The expression must stay identical to FOLDED_NAME in
+-- backend/app/services/store.py, or searches stop using this index.
+CREATE INDEX IF NOT EXISTS players_folded_name_trgm_idx ON public.players USING gin (
+  (translate(lower(regexp_replace(normalize(full_name, NFD), '[\u0300-\u036f]', '', 'g')), 'đøłı', 'doli'))
+  extensions.gin_trgm_ops);
+
 -- nba_api's bundled team list gives the arena's city. The team is called Golden State.
 UPDATE public.teams SET city = 'Golden State' WHERE team_id = 1610612744 AND city = 'San Francisco';

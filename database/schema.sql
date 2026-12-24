@@ -284,3 +284,4 @@
 | CREATE INDEX games_date_idx ON public.games USING btree (date);\n |
 | CREATE INDEX boxscore_players_player_id_idx ON public.boxscore_players USING btree (player_id);\n |
 | CREATE INDEX player_season_stats_player_id_idx ON public.player_season_stats USING btree (player_id);\n |
+| CREATE INDEX players_folded_name_trgm_idx ON public.players USING gin (translate(lower(regexp_replace(NORMALIZE(full_name, NFD), '[\u0300-\u036f]'::text, ''::text, 'g'::text)), 'đøłı'::text, 'doli'::text) extensions.gin_trgm_ops);\n |

@@ -9,7 +9,7 @@ from .mapping import ArchiveError
 from .sources import season_label
 
 SOURCE = "nba_archive"
-MAPPING_VERSION = 1  # Raise this to make `backfill` rewrite seasons it already imported.
+MAPPING_VERSION = 2  # Raise this to make `backfill` rewrite seasons it already imported.
 KEYS = {
     "players": ["player_id"],
     "player_info": ["player_id"],

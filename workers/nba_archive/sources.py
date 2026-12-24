@@ -27,6 +27,7 @@ FILES = {
     "coaches": "nba_stats_coaches/coaches",
     "draft": "nba_stats_draft/draft",
     "espn_schedule": "espn_nba_schedules/nba_schedule",
+    "espn_team_boxes": "espn_nba_team_boxscores/team_box",
 }
 MAX_BYTES = 64 * 1024 * 1024
 ATTEMPTS = 4

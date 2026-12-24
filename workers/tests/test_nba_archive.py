@@ -100,6 +100,14 @@ class MappingTest(unittest.TestCase):
         self.assertEqual(players["440"]["minutes"], "39:00")
         self.assertEqual(players["440"]["start_position"], "G")
 
+    def test_team_turnovers_count_only_when_both_sources_agree_on_the_players(self):
+        season = SeasonFiles(self.directory)
+        season.game("0022600001", "2026-12-20", WARRIORS, LAKERS, (110, 104))
+        season.espn_turnovers("2026-12-20", WARRIORS, 2, 5)  # The fixture has 2 a team.
+        season.espn_turnovers("2026-12-20", LAKERS, 3, 6)
+        [box] = self.map(season).tables["boxscores"].dicts()
+        self.assertEqual([row["turnovers"] for row in json.loads(box["team_totals"])], [5, 2])
+
     def test_quarters_that_do_not_add_up_are_left_out(self):
         self.assertIsNone(line_score([25, 25, 25, 25], [20, 20, 20, 20], 101, 80))
         self.assertIsNone(line_score([], [], 100, 80))
