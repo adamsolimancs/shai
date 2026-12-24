@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Suspense } from "react";
 
@@ -7,23 +6,27 @@ import CareerTable, { type CareerPart } from "@/components/players/CareerTable";
 import GameLogTable from "@/components/players/GameLogTable";
 import Honors from "@/components/players/Honors";
 import Headshot from "@/components/ui/Headshot";
+import Link from "@/components/ui/Link";
 import QuerySelect from "@/components/ui/QuerySelect";
 import Section, { Note } from "@/components/ui/Section";
 import ShowMore from "@/components/ui/ShowMore";
 import TeamLogo from "@/components/ui/TeamLogo";
 import WakingUp, { RetryQuietly } from "@/components/ui/WakingUp";
 import { awardSeasons, honorCount, summarizeAwards } from "@/lib/awards";
-import { careerLine, coverage, missingEarlyPlayoffs, missingEarlySeasons, seasonLines, type SeasonLine } from "@/lib/career";
+import { careerLine, coverage, missingEarlySeasons, partlyRecorded, seasonLines, type SeasonLine } from "@/lib/career";
 import { careerRating, careerTitle } from "@/lib/careerRating";
 import { easternDate } from "@/lib/dates";
-import { decimal, percent, whole } from "@/lib/format";
+import { decimal, MISSING, percent, plural } from "@/lib/format";
 import { newestFirst } from "@/lib/gameLog";
 import { playerFacts } from "@/lib/profile";
 import { currentSeason, findPlayerId, getGameLog, getPlayerCore, type PlayerCore } from "@/lib/queries";
 import { FIRST_SEASON, pickSeasonType, type SeasonType } from "@/lib/seasons";
-import { dataOr } from "@/lib/statsCache";
+import { dataOr, type Down, type Loaded } from "@/lib/statsCache";
 import { teamByAbbreviation, teamById, teamFullName, teamHref } from "@/lib/teams";
+import { cn } from "@/lib/utils";
 import { parsePlayerId } from "@/lib/validate";
+
+const QUICK_LOOKUP_MS = 2500;
 
 type Search = { season?: string | string[]; type?: string | string[] };
 type PlayerProps = { params: Promise<{ slug: string }>; searchParams: Promise<Search> };
@@ -35,7 +38,7 @@ export async function generateMetadata({ params }: PlayerProps): Promise<Metadat
   const { name } = result.data;
   return {
     title: `${name} stats`,
-    description: `${name}: season and career stats, playoffs, game log and awards.`,
+    description: `${name}: season and career stats, playoffs and awards.`,
     alternates: { canonical: `/players/${id}` },
     openGraph: { url: `/players/${id}` },
   };
@@ -46,6 +49,12 @@ export default async function PlayerPage({ params, searchParams }: PlayerProps) 
   const id = parsePlayerId(slug);
   // All digits but out of range, so there is no name to look up either.
   if (!id && /^\d+$/.test(slug)) notFound();
+  if (!id) {
+    // Settled before anything is sent, a lookup becomes a real redirect or 404. A backend
+    // that is waking up takes longer than this, and then the page streams as usual.
+    const found = await Promise.race([findPlayerId(slug), new Promise<null>((resolve) => setTimeout(resolve, QUICK_LOOKUP_MS, null))]);
+    if (found) followName(found);
+  }
   return (
     <Suspense fallback={<PlayerSkeleton />}>
       {id ? <Player id={id} search={search} /> : <PlayerByName slug={slug} />}
@@ -53,11 +62,15 @@ export default async function PlayerPage({ params, searchParams }: PlayerProps) 
   );
 }
 
-async function PlayerByName({ slug }: { slug: string }) {
-  const found = await findPlayerId(slug);
+function followName(found: Loaded<number>): Down {
   if (found.state === "missing") notFound();
   if (found.state === "ok") permanentRedirect(`/players/${found.data}`);
-  return <PlayerDown retryAfter={found.retryAfter} />;
+  return found;
+}
+
+async function PlayerByName({ slug }: { slug: string }) {
+  const { retryAfter } = followName(await findPlayerId(slug));
+  return <PlayerDown retryAfter={retryAfter} />;
 }
 
 function PlayerDown({ retryAfter }: { retryAfter?: number }) {
@@ -92,7 +105,7 @@ async function Player({ id, search }: { id: number; search: Search }) {
       <Section title="By season">
         <CareerTable
           regular={careerPart(regular, partial, player.unavailable.includes("career"), "regular season")}
-          playoffs={careerPart(playoffs, missingEarlyPlayoffs(playoffs, player.info, partial), player.unavailable.includes("playoffs"), "playoff")}
+          playoffs={careerPart(playoffs, partial, player.unavailable.includes("playoffs"), "playoff")}
         />
       </Section>
       <GameLogSection player={player} regular={regular} playoffs={playoffs} search={search} />
@@ -107,11 +120,18 @@ async function Player({ id, search }: { id: number; search: Search }) {
   );
 }
 
+function unrecordedNote(stats: string[]): string {
+  if (!stats.length) return "";
+  const names = new Intl.ListFormat("en-US").format(stats);
+  return `The league didn’t record ${names} in some of these seasons. Career figures count only the seasons that have them.`;
+}
+
 function careerPart(lines: SeasonLine[], partial: boolean, down: boolean, kind: string): CareerPart {
   let note = "";
   if (down) note = `The ${kind} stats are still loading.`;
   else if (!lines.length) note = `No ${kind} games on record.`;
   else if (partial) note = `Covers ${coverage(lines)} only. Earlier seasons haven’t been added yet, so there’s no career line.`;
+  else note = unrecordedNote(partlyRecorded(lines));
   return { lines, career: partial ? null : careerLine(lines), note };
 }
 
@@ -163,17 +183,20 @@ function SeasonStrip({ line }: { line: SeasonLine }) {
     ["Threes", `${percent(line.threePointPct)}%`],
     ["Free throws", `${percent(line.freeThrowPct)}%`],
   ];
+  // Stats the league did not record that season are left out.
+  const known = stats.filter(([, value]) => !value.startsWith(MISSING));
   return (
-    <Section title={`${line.season} season`} aside={`${whole(perGame.games)} games, ${decimal(perGame.minutes)} minutes per game`}>
-      <dl className="panel grid grid-cols-4 gap-y-4 px-2 py-4 lg:grid-cols-8">
-        {stats
-          .filter(([, value]) => !value.startsWith("–"))
-          .map(([label, value]) => (
-            <div key={label} className="flex flex-col-reverse items-center gap-1 text-center">
-              <dt className="text-xs text-muted">{label}</dt>
-              <dd className="num text-xl font-bold leading-none sm:text-2xl">{value}</dd>
-            </div>
-          ))}
+    <Section
+      title={`${line.season} season`}
+      aside={[plural(perGame.games, "game"), perGame.minutes === null ? "" : `${decimal(perGame.minutes)} minutes per game`].filter(Boolean).join(", ")}
+    >
+      <dl className={cn("panel grid gap-y-4 px-2 py-4 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none", known.length > 4 && known.length < 7 ? "grid-cols-3" : "grid-cols-4")}>
+        {known.map(([label, value]) => (
+          <div key={label} className="flex flex-col-reverse items-center gap-1 text-center">
+            <dt className="text-xs text-muted">{label}</dt>
+            <dd className="num text-xl font-bold leading-none sm:text-2xl">{value}</dd>
+          </div>
+        ))}
       </dl>
     </Section>
   );
