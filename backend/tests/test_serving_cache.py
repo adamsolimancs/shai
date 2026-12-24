@@ -173,15 +173,20 @@ def test_worker_invalidation_patterns_match_the_keys_they_target():
         # workers/worker-live.js CachePatterns
         f"nba:serve:players:{season}:*": "players",
         f"nba:serve:player_bio:*:{season}": "player_bio",
-        # workers/worker-live.js and workers/morning.js
         f"nba:serve:player_stats:{season}:*": "player_stats",
-        # workers/morning.js invalidate()
-        f"nba:serve:standings:{season}:*": "standings",
-        f"nba:serve:player_gamelog:*:{season}:*": "player_gamelog",
     }
     for pattern, target in patterns.items():
         assert [name for name, key in keys(season).items() if fnmatchcase(key, pattern)] == [target]
         assert not any(fnmatchcase(key, pattern) for key in keys(other).values())
+    # workers/ingest.js clears a response by name, for every season.
+    for name in keys(season):
+        for year in (season, other):
+            matched = [
+                target
+                for target, key in keys(year).items()
+                if fnmatchcase(key, f"nba:serve:{name}*")
+            ]
+            assert matched == [name]
     # workers/bootstrap.js clears every key of the season.
     current = [
         *keys(season).values(),
