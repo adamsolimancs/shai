@@ -637,12 +637,15 @@ async def fetch_player_career(
     player_id: int,
     season_type: str,
 ) -> list[dict[str, Any]]:
+    # Read the type from the player's own rows: a filter on games makes PostgreSQL walk every
+    # game of the league instead of starting from the player index.
+    player_games = "p.player_id = $1 AND substr(p.game_id, 3, 1) = $3"
     rows = await supabase.fetch(
         f"""
         SELECT s.season AS season_id, s.team_id, t.abbreviation, i.birthdate,
           {_SEASON_STAT_COLUMNS}, {_TOTAL_COLUMNS}
         FROM {{schema}}.player_season_stats s
-        LEFT JOIN ({_box_totals("g.season", f"p.player_id = $1 AND {GAME_TYPE} = $3")}) box
+        LEFT JOIN ({_box_totals("g.season", player_games)}) box
           ON box.season = left(s.season, 4)::int AND box.games = s.games_played
         LEFT JOIN {{schema}}.teams t USING (team_id)
         LEFT JOIN {{schema}}.player_info i ON i.player_id = s.player_id
