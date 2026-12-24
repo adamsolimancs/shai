@@ -4,14 +4,21 @@ import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 import { headers } from "next/headers";
 
-// Trust only a header overwritten by the configured ingress, never an ordinary
-// browser's x-forwarded-for or x-shai-visitor-id.
-export async function backendHeaders(extra?: HeadersInit): Promise<Headers> {
+// Service credentials only, with no visitor identity. Safe inside cache scopes.
+export function serviceHeaders(extra?: HeadersInit): Headers {
   const result = new Headers(extra);
   const key = process.env.BACKEND_API_KEY;
   if (!key) throw new Error("BACKEND_API_KEY must be set to call the backend.");
   result.set("x-api-key", key);
   result.delete("x-shai-visitor-id");
+  return result;
+}
+
+// Trust only a header overwritten by the configured ingress, never an ordinary
+// browser's x-forwarded-for or x-shai-visitor-id.
+export async function backendHeaders(extra?: HeadersInit): Promise<Headers> {
+  const result = serviceHeaders(extra);
+  const key = result.get("x-api-key") as string;
 
   const trustedHeader = process.env.VERCEL === "1"
     ? "x-vercel-forwarded-for"

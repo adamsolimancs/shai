@@ -1,4 +1,5 @@
-import { backendHeaders } from "@/lib/backendHeaders";
+import { backendHeaders, serviceHeaders } from "@/lib/backendHeaders";
+import { seasonForDate } from "@/lib/seasons";
 
 const API_BASE_URL = process.env.BACKEND_API_BASE_URL || "http://localhost:8080";
 const API_KEY = process.env.BACKEND_API_KEY;
@@ -25,6 +26,7 @@ type ErrorEnvelope = {
   };
 };
 
+// The backend answered with an error status.
 export class NbaApiError extends Error {
   constructor(message: string, public readonly status: number, public readonly retryAfter?: string | null) {
     super(message);
@@ -32,21 +34,28 @@ export class NbaApiError extends Error {
   }
 }
 
+// Only a real 404 means "this does not exist". A timeout, a refused connection or a
+// 5xx says nothing about the resource, so callers must treat it as unavailable.
+export function isNotFoundError(error: unknown): boolean {
+  return error instanceof NbaApiError && error.status === 404;
+}
+
 const DEFAULT_REVALIDATE_SECONDS = 300;
 const DEFAULT_CACHE: RequestCache = "no-store";
 const DEFAULT_TIMEOUT_MS =
   Number.isFinite(ENV_TIMEOUT_MS) && ENV_TIMEOUT_MS > 0 ? ENV_TIMEOUT_MS : 10_000;
 
-export function seasonForDate(value: Date = new Date()): string {
-  const year = value.getUTCFullYear();
-  const month = value.getUTCMonth();
-  const startYear = month >= 9 ? year : year - 1;
-  return `${startYear}-${String((startYear + 1) % 100).padStart(2, "0")}`;
-}
+export { seasonForDate };
 
 export const DEFAULT_SEASON = process.env.NBA_DEFAULT_SEASON?.trim() || seasonForDate();
 
-type NbaFetchInit = RequestInit & { next?: { revalidate?: number }; timeoutMs?: number };
+type NbaFetchInit = RequestInit & {
+  next?: { revalidate?: number };
+  timeoutMs?: number;
+  // Shared (cached) reads must not carry one visitor's identity, and must not read
+  // request headers: that is not allowed inside a cache scope.
+  anonymous?: boolean;
+};
 
 export async function nbaFetchEnvelope<T>(
   path: string,
@@ -56,13 +65,11 @@ export async function nbaFetchEnvelope<T>(
     throw new Error("BACKEND_API_KEY must be set to call the backend.");
   }
 
-  const { timeoutMs, ...initRest } = init ?? {};
-  const requestHeaders = await backendHeaders(initRest.headers);
+  const { timeoutMs, anonymous, ...initRest } = init ?? {};
+  const requestHeaders = anonymous
+    ? serviceHeaders(initRest.headers)
+    : await backendHeaders(initRest.headers);
   const url = path.startsWith("http") ? path : `${API_BASE_URL}${path}`;
-  if (process.env.NODE_ENV !== "production") {
-    console.log("NBA Fetch:", url);
-  }
-
   const hasRevalidate = typeof initRest?.next?.revalidate === "number";
   const cache = initRest?.cache ?? (hasRevalidate ? "force-cache" : DEFAULT_CACHE);
   const timeoutValue =
@@ -144,7 +151,6 @@ async function safeJson(response: Response): Promise<Record<string, unknown> | n
 export async function nbaFetch<T>(path: string, init?: NbaFetchInit): Promise<T> {
   return (await nbaFetchEnvelope<T>(path, init)).data;
 }
-
 export function combineFreshness(metas: Envelope<unknown>["meta"][]): Envelope<unknown>["meta"] {
   const times = metas.map((meta) => meta.as_of ? Date.parse(meta.as_of) : NaN);
   return {
