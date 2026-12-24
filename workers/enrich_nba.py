@@ -1,4 +1,4 @@
-"""One-time NBA Stats enrichment for facts the SportsDataverse archive lacks.
+"""NBA Stats enrichment for facts the SportsDataverse archive lacks.
 
 stats.nba.com blocks cloud runners, so this is run by hand from a home network.
 It makes one request at a time, caches every raw response, resumes where it
@@ -72,6 +72,7 @@ class Fetcher:
     def __init__(self, cache):
         self.cache = cache
         self.errors = 0
+        self.missed = []
         self.last = 0.0
 
     def get(self, name, endpoint, **params):
@@ -86,6 +87,7 @@ class Fetcher:
                 raise ValueError("response has no result sets")
         except Exception as error:
             self.errors += 1
+            self.missed.append(name)
             print(f"{name}: {type(error).__name__}", file=sys.stderr)
             if self.errors >= MAX_CONSECUTIVE_ERRORS:
                 raise SystemExit("Stopping after repeated errors; rerun to resume") from error
@@ -147,10 +149,19 @@ def fetch(cache, current):
             fetcher.get(f"{kind}/{player_id}", endpoint, player_id=player_id, **options)
             if count % 250 == 0:
                 print(f"{kind}: {count}/{len(people)}", file=sys.stderr, flush=True)
+    if fetcher.missed:
+        raise SystemExit(f"Rerun to retry what failed: {', '.join(fetcher.missed)}")
 
 
 def write_csv(name, header, data):
+    """Replace a seed. History only grows, so a shorter list means the crawl is unfinished."""
     SEEDS.mkdir(parents=True, exist_ok=True)
+    if (SEEDS / name).is_file():
+        with (SEEDS / name).open(newline="", encoding="utf-8") as file:
+            stored = sum(1 for _ in csv.reader(file)) - 1
+        if len(data) < stored:
+            raise SystemExit(f"{name}: only {len(data)} rows, but {stored} are stored. "
+                             "Finish `fetch` first.")
     with (SEEDS / name).open("w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file, lineterminator="\n")
         writer.writerow(header)
