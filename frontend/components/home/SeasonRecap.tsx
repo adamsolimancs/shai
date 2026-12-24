@@ -5,6 +5,7 @@ import Section, { Note } from "@/components/ui/Section";
 import TeamLogo from "@/components/ui/TeamLogo";
 import WakingUp from "@/components/ui/WakingUp";
 import { isFinalsGame, summarizeSeries } from "@/lib/finals";
+import { decimal } from "@/lib/format";
 import { toGameView } from "@/lib/games";
 import { currentSeason, getFinalsGames, getLeaders, LEADER_STATS } from "@/lib/queries";
 import { dataOr, longestWait } from "@/lib/statsCache";
@@ -71,7 +72,7 @@ export default async function SeasonRecap() {
               <li key={player.player_id} className="flex items-baseline gap-3 border-t border-line py-2.5">
                 <Link href={`/players/${player.player_id}`} className="name-link min-w-0 flex-1 truncate">{player.player_name}</Link>
                 <span className="text-sm text-muted">{player.team_abbreviation}</span>
-                <span className="num font-bold">{player.stat_value.toFixed(1)}</span>
+                <span className="num font-bold">{decimal(player.stat_value)}</span>
               </li>
             ))}
           </ol>

@@ -67,6 +67,8 @@ describe("formatting", () => {
     expect(percent(0.4565)).toBe("45.7");
     expect(percent(0.4785)).toBe("47.9");
     expect(decimal(null)).toBe("–");
+    // 39-41 is .4875 and 3-77 is .0375, which binary fractions hold a little too low.
+    expect([39 / 80, 3 / 80, 64 / 82, 1, 0].map((value) => winPct(value))).toEqual([".488", ".038", ".780", "1.000", ".000"]);
   });
   it.each([["37:11", "37:11"], ["37.000000:11", "37:11"], ["PT37M11.00S", "37:11"], ["34.0", "34"], ["", "–"], [null, "–"]])(
     "reads minutes from %s", (value, expected) => expect(clockMinutes(value)).toBe(expected));

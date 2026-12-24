@@ -31,7 +31,7 @@ export function percent(value: number | null | undefined, digits = 1): string {
 // Win percentage in the sports-page style: .783, 1.000.
 export function winPct(value: number | null | undefined): string {
   if (!isNumber(value)) return MISSING;
-  return value >= 1 ? value.toFixed(3) : value.toFixed(3).replace(/^0/, "");
+  return fixed(value, 3).replace(/^0/, "");
 }
 
 export function signed(value: number | null | undefined, digits = 0): string {
