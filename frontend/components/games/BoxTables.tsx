@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import Link from "@/components/ui/Link";
 import TeamLogo from "@/components/ui/TeamLogo";
 import { shortName, type BoxSide, type Period } from "@/lib/boxscore";
-import { clockMinutes, decimal, madeAttempted, percent, signed, whole } from "@/lib/format";
+import { clockMinutes, decimal, madeAttempted, MISSING, percent, signed, whole } from "@/lib/format";
 import type { GameSide, GameView } from "@/lib/games";
 import type { AdvancedPlayer, BoxLine, BoxPlayer } from "@/lib/types";
 
@@ -64,13 +64,16 @@ type TableProps<Row> = {
 function PlayerTable<Row>({ caption, side, columns, rowFor, totals }: TableProps<Row>) {
   // Older games don't record who started. Everyone in one list beats a "Bench" of 11.
   const split = side.starters.length > 0 && side.bench.length > 0;
+  // A stat nobody has is a stat that was not recorded, so its column is left out.
+  const rows = [...side.starters, ...side.bench].map(rowFor);
+  const shown = columns.filter((column) => rows.some((row) => row && column.cell(row) !== MISSING));
   const group = (label: string, players: BoxPlayer[]) =>
     players.length ? (
       <tbody>
         {split ? (
           <tr>
             <th scope="rowgroup" className="pt-3! text-xs font-semibold! text-muted">{label}</th>
-            <td colSpan={columns.length} />
+            <td colSpan={shown.length} />
           </tr>
         ) : null}
         {players.map((player) => {
@@ -78,8 +81,8 @@ function PlayerTable<Row>({ caption, side, columns, rowFor, totals }: TableProps
           return (
             <tr key={player.player_id}>
               <th scope="row"><PlayerName player={player} /></th>
-              {columns.map((column) => (
-                <td key={column.head} className={column.strong ? "strong" : undefined}>{row ? column.cell(row) : "–"}</td>
+              {shown.map((column) => (
+                <td key={column.head} className={column.strong ? "strong" : undefined}>{row ? column.cell(row) : MISSING}</td>
               ))}
             </tr>
           );
@@ -92,7 +95,7 @@ function PlayerTable<Row>({ caption, side, columns, rowFor, totals }: TableProps
         <thead>
           <tr>
             <th scope="col">Player</th>
-            <Heads columns={columns} />
+            <Heads columns={shown} />
           </tr>
         </thead>
         {group("Starters", side.starters)}
@@ -101,7 +104,7 @@ function PlayerTable<Row>({ caption, side, columns, rowFor, totals }: TableProps
           <tfoot>
             <tr>
               <th scope="row">Total</th>
-              {columns.map((column) => (
+              {shown.map((column) => (
                 <td key={column.head}>{column.head === "MIN" ? "" : column.cell(totals)}</td>
               ))}
             </tr>
@@ -167,10 +170,15 @@ export function LineScore({ game, periods }: { game: GameView; periods: Period[]
   );
 }
 
+function shooting(made: number | null | undefined, attempted: number | null | undefined): string {
+  const line = madeAttempted(made, attempted);
+  return line === MISSING || !attempted ? line : `${line} (${percent((made ?? 0) / attempted)}%)`;
+}
+
 const COMPARISON: { label: string; cell: (row: BoxLine) => string }[] = [
-  { label: "Field goals", cell: (row) => `${madeAttempted(row.field_goals_made, row.field_goals_attempted)} (${percent(row.field_goal_pct)}%)` },
-  { label: "Three-pointers", cell: (row) => `${madeAttempted(row.three_point_made, row.three_point_attempted)} (${percent(row.three_point_pct)}%)` },
-  { label: "Free throws", cell: (row) => `${madeAttempted(row.free_throws_made, row.free_throws_attempted)} (${percent(row.free_throw_pct)}%)` },
+  { label: "Field goals", cell: (row) => shooting(row.field_goals_made, row.field_goals_attempted) },
+  { label: "Three-pointers", cell: (row) => shooting(row.three_point_made, row.three_point_attempted) },
+  { label: "Free throws", cell: (row) => shooting(row.free_throws_made, row.free_throws_attempted) },
   { label: "Offensive rebounds", cell: (row) => whole(row.offensive_rebounds) },
   { label: "Total rebounds", cell: (row) => whole(row.rebounds) },
   { label: "Assists", cell: (row) => whole(row.assists) },

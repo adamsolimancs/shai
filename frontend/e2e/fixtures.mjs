@@ -38,6 +38,12 @@ export function schedule() {
     game(id(5), addDays(day, 1), ['OKC', null], ['BOS', null], soon),
   ];
 }
+// Only the summer page asks for these: the Knicks win in five.
+export function finals() {
+  const year = startYear(today()) + 1;
+  return [[1, 'NYK', 105, 99], [2, 'NYK', 98, 101], [3, 'DEN', 95, 104], [4, 'DEN', 110, 112], [5, 'NYK', 120, 111]].map(([number, host, home, away]) =>
+    game(`004${String(year - 1).slice(2)}0040${number}`, `${year}-06-0${number}`, [host === 'NYK' ? 'DEN' : 'NYK', away], [host, home], { season_type: 'Playoffs' }));
+}
 export const lastNightsGame = () => schedule().find(entry => entry.home_team_score === 110);
 
 const line = (points, rebounds, assists, minutes, extra = {}) => ({

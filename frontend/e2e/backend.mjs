@@ -22,6 +22,7 @@ async function readJson(req) {
 }
 
 function games(params) {
+  if (/-06-01$/.test(params.get('date_from')) && /-06-30$/.test(params.get('date_to'))) return league.finals();
   const from = params.get('date_from') ?? '0000', to = params.get('date_to') ?? league.today(), team = params.get('team_id');
   return league.schedule()
     .filter(game => game.date >= from && game.date <= to && (!team || [game.home_team_id, game.away_team_id].includes(Number(team))))

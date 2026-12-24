@@ -30,7 +30,9 @@ test('home answers last night, today, leaders, standings and your team', async (
 
 test('the summer home page recaps the season', async ({ page }) => {
   await open(page, '/?offseason=1');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${seasonOf(today())} season recap`);
+  await expect(page.getByText('Knicks beat the Nuggets 4-1')).toBeVisible();
+  await expect(page.getByText('Game 5', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'LeBron James' }).first()).toBeVisible();
   await checkPage(page);
 });
@@ -50,6 +52,9 @@ test('scores → box score → player', async ({ page }) => {
   await tabs.getByRole('tab', { name: 'Box score' }).press('ArrowRight');
   await expect(tabs.getByRole('tab', { name: 'Advanced' })).toBeFocused();
   await expect(page.getByRole('tabpanel', { name: 'Advanced' })).toContainText('118.4');
+  // Nobody has an assist percentage on file, so the column is not there.
+  await expect(page.getByRole('columnheader', { name: 'AST%' })).toHaveCount(0);
+  await expect(page.getByRole('row', { name: 'Field goals 8-17 (47.1%) 8-17 (47.1%)' })).toBeVisible();
   await tabs.getByRole('tab', { name: 'Advanced' }).press('ArrowLeft');
   await page.getByRole('tabpanel').getByRole('link', { name: /James/ }).click();
   await expect(page).toHaveURL(/\/players\/2544$/);

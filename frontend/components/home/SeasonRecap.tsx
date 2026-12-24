@@ -48,10 +48,11 @@ export default async function SeasonRecap() {
                   ) : (
                     series.leader.name
                   )}{" "}
-                  {series.decided ? "beat" : "lead"} the {series.other.name} {series.leader.wins}-{series.other.wins}
+                  {series.decided ? "beat" : series.leader.wins === series.other.wins ? "are tied with" : "lead"} the {series.other.name} {series.leader.wins}-{series.other.wins}
                 </span>
               </p>
-              <GameGrid games={series.games} />
+              {/* The heading already says NBA Finals. */}
+              <GameGrid games={series.games.map((game) => ({ ...game, note: game.note.replace("NBA Finals, g", "G") }))} />
             </div>
           ) : (
             <Note>The Finals results aren’t available yet.</Note>

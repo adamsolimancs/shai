@@ -20,7 +20,7 @@ export default defineConfig<{ backendUrl: string }>({
       env: {
         NEXT_DIST_DIR: '.next-e2e-production', BACKEND_API_BASE_URL: `http://127.0.0.1:${FIXTURE_PORT}`, BACKEND_API_KEY: 'fixture-key',
         AUTH_SECRET: 'fixture-only-auth-secret', AUTH_TRUST_HOST: 'true', REVALIDATE_SECRET: 'fixture-revalidate-secret',
-        HOOPR_POC_ENABLED: 'false', NBA_DEFAULT_SEASON: '', VERCEL: '', TRUSTED_CLIENT_IP_HEADER: 'x-fixture-client-ip',
+        HOOPR_POC_ENABLED: 'false', VERCEL: '', TRUSTED_CLIENT_IP_HEADER: 'x-fixture-client-ip',
       },
     },
     { command: 'node e2e/backend.mjs', url: `http://127.0.0.1:${FIXTURE_PORT}/health`, reuseExistingServer: false, env: { FIXTURE_PORT } },
