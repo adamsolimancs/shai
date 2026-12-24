@@ -107,6 +107,9 @@ jobs:
       - name: Desktop and mobile fixture journeys
         run: npm run test:e2e
 
+      - name: Production build with a sleeping backend
+        run: npm run test:e2e:production
+
       - name: Frontend build
         env:
           BACKEND_API_BASE_URL: http://localhost:8080
