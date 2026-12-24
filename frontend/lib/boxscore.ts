@@ -8,6 +8,7 @@ export type BoxSide = {
   // Dressed but never on the floor.
   unused: BoxPlayer[];
   totals: BoxLine | null;
+  benchPoints: number | null;
 };
 
 const seconds = (minutes: string | null | undefined): number => {
@@ -50,6 +51,7 @@ export function boxSide(box: BoxScore, team: BoxTeam): BoxSide {
       .sort((a, b) => seconds(b.minutes) - seconds(a.minutes)),
     unused: players.filter((player) => seconds(player.minutes) === 0),
     totals: box.team_totals?.find((line) => line.team_id === team.team_id) ?? null,
+    benchPoints: box.starter_bench?.find((line) => line.team_id === team.team_id && /bench/i.test(line.label))?.points ?? null,
   };
 }
 

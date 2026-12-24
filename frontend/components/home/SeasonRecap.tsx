@@ -16,8 +16,8 @@ export default async function SeasonRecap() {
   const season = currentSeason();
   const [finals, playoffScoring, ...seasonLeaders] = await Promise.all([
     getFinalsGames(),
-    getLeaders("PTS", season, "Playoffs", 5),
-    ...LEADER_STATS.map((stat) => getLeaders(stat, season, "Regular Season", 5)),
+    getLeaders("PTS", season, "Playoffs", 10),
+    ...LEADER_STATS.map((stat) => getLeaders(stat, season, "Regular Season", 10)),
   ]);
   const boards = LEADER_STATS.map((stat, index) => ({ stat, rows: dataOr(seasonLeaders[index], []) })).filter((board) => board.rows.length);
   const series = summarizeSeries(dataOr(finals, []).filter((game) => isFinalsGame(game.game_id)).map((game) => toGameView(game)));
@@ -33,7 +33,7 @@ export default async function SeasonRecap() {
     );
   }
 
-  const topScorers = dataOr(playoffScoring, []);
+  const topScorers = dataOr(playoffScoring, []).slice(0, 6);
   return (
     <div className="space-y-12">
       <div className="space-y-6">
@@ -61,7 +61,7 @@ export default async function SeasonRecap() {
       </div>
       {boards.length ? (
         <Section title="Season leaders" aside="Regular season, per game" link={{ href: "/players", label: "All leaders" }}>
-          <LeaderBoards boards={boards} />
+          <LeaderBoards boards={boards} size={5} />
         </Section>
       ) : null}
       {topScorers.length ? (

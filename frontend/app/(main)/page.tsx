@@ -13,6 +13,7 @@ import Section, { Note } from "@/components/ui/Section";
 import WakingUp, { RetryQuietly } from "@/components/ui/WakingUp";
 import { formatDate, relativeDay } from "@/lib/dates";
 import { nextSlate } from "@/lib/games";
+import { qualifierNote } from "@/lib/leaders";
 import { nbaStories } from "@/lib/news";
 import { currentSeason, getLeaders, getNews, getStandings, LEADER_STATS } from "@/lib/queries";
 import { resolveSeasonalMode } from "@/lib/seasonMode";
@@ -123,15 +124,17 @@ function Today({ current }: { current: CurrentSlates }) {
 
 async function Leaders() {
   const season = currentSeason();
-  const results = await Promise.all(LEADER_STATS.map((stat) => getLeaders(stat, season, "Regular Season", 5)));
+  const results = await Promise.all(LEADER_STATS.map((stat) => getLeaders(stat, season, "Regular Season", 10)));
   const boards = LEADER_STATS.map((stat, index) => ({ stat, rows: dataOr(results[index], []) })).filter(
     (board) => board.rows.length,
   );
   const down = results.some((result) => result.state === "down");
+  const note = qualifierNote(results);
   if (!boards.length && !down) return null;
   return (
     <Section title="League leaders" aside="Per game" link={{ href: "/players", label: "All leaders" }}>
-      {boards.length ? <LeaderBoards boards={boards} /> : <Note>Leaders are still loading.</Note>}
+      {boards.length ? <LeaderBoards boards={boards} size={5} /> : <Note>Leaders are still loading.</Note>}
+      {note ? <p className="mt-4 text-sm text-muted">{note}</p> : null}
       {down ? <RetryQuietly /> : null}
     </Section>
   );

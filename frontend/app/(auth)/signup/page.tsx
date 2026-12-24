@@ -1,74 +1,30 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
-import { auth, signIn, hasGoogleOAuthConfigured } from "@/auth";
+import { auth } from "@/auth";
+import GoogleButton from "@/components/account/GoogleButton";
+import SignedInNotice from "@/components/account/SignedInNotice";
+
+export const metadata: Metadata = { title: "Create an account" };
 
 export default async function SignUpPage() {
-  const session = await auth();
-
-  const googleEnroll = async () => {
-    "use server";
-    await signIn("google", { redirectTo: "/" });
-  };
-
+  const user = (await auth())?.user;
   return (
-    <div className="space-y-8 text-[var(--color-app-foreground)]">
+    <>
       <div>
-        <p className="inline-flex items-center rounded-full bg-[color:var(--color-app-primary)] px-3 py-1 text-[0.72rem] font-semibold uppercase tracking-[0.28em] text-[color:var(--color-app-primary-foreground)] shadow-sm">
-          ShAI Beta
-        </p>
-        <h1 className="mt-3 text-3xl font-semibold">Create your ShAI profile</h1>
-        <p className="mt-2 text-sm text-[color:var(--color-app-foreground-muted)]">
-          Secure your spot for advanced scouting tools, alerting, and shared workspaces with Google.
-        </p>
+        <h1 className="text-2xl font-extrabold">Create an account</h1>
+        {user ? null : <p className="mt-2 text-muted">ShAI uses your Google account, so there’s no new password to remember. You can pick a display name and username afterwards.</p>}
       </div>
-
-      {session?.user ? (
-        <div className="rounded-2xl border border-emerald-400/30 bg-emerald-400/10 p-4 text-sm text-emerald-100">
-          Already enrolled as <span className="font-semibold">{session.user.email ?? session.user.name}</span>.{" "}
-          <Link href="/" className="underline">
-            Back to dashboard
-          </Link>
-          .
-        </div>
+      {user ? (
+        <SignedInNotice who={user.email ?? user.name ?? "your account"} />
       ) : (
-        <div className="space-y-4">
-          <form action={googleEnroll}>
-            <button
-              className="btn-primary flex w-full items-center justify-center gap-3 rounded-2xl px-6 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={!hasGoogleOAuthConfigured}
-            >
-              <GoogleGlyph />
-              Sign up with Google
-            </button>
-          </form>
-          {!hasGoogleOAuthConfigured && (
-            <p className="text-xs text-amber-300">
-              Configure <code className="text-[11px]">GOOGLE_CLIENT_ID</code> and <code className="text-[11px]">GOOGLE_CLIENT_SECRET</code>{" "}
-              to enable Google onboarding.
-            </p>
-          )}
-        </div>
+        <>
+          <GoogleButton label="Sign up with Google" />
+          <p className="text-sm text-muted">
+            Already have an account? <Link href="/signin" className="link">Sign in</Link>
+          </p>
+        </>
       )}
-
-      <p className="text-sm text-[color:var(--color-app-foreground-muted)]">
-        Already have access?{" "}
-        <Link href="/signin" className="text-[var(--color-app-primary)] hover:text-[var(--color-app-primary-hover)]">
-          Sign in instead
-        </Link>
-        .
-      </p>
-    </div>
+    </>
   );
 }
-
-const GoogleGlyph = () => (
-  <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
-    <path
-      fill="#EA4335"
-      d="M12 10.8v3.7h5.2c-.2 1.2-.9 2.2-2 2.9l3.2 2.5c1.9-1.7 3-4.1 3-7 0-.7-.1-1.4-.2-2H12z"
-    />
-    <path fill="#34A853" d="M5.3 14.3l-.8.6-2.6 2.1C3.8 20 7.6 22 12 22c2.4 0 4.5-.8 6-2.1l-3.2-2.5c-.9.6-2.1 1-2.8 1-2.3 0-4.3-1.5-5-3.6z" />
-    <path fill="#4A90E2" d="M3.9 8.9 1.3 6.8C.5 8.3.1 9.9.1 11.6c0 1.7.4 3.3 1.2 4.8l3.9-3.1c-.2-.6-.3-1.2-.3-1.9 0-.6.1-1.3.3-1.9z" />
-    <path fill="#FBBC05" d="M12 4.7c1.3 0 2.4.4 3.2 1.1l2.4-2.4C16.5 1.8 14.4 1 12 1 7.6 1 3.8 3 1.3 6.8l3.9 3.1c.7-2.2 2.7-3.7 4.8-3.7z" />
-  </svg>
-);

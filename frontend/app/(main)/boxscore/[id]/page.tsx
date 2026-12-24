@@ -120,7 +120,7 @@ function BoxScoreView({ box }: { box: BoxScore }) {
       )}
       {away.totals && home.totals ? (
         <div className="max-w-2xl">
-          <TeamComparison game={game} away={away.totals} home={home.totals} />
+          <TeamComparison game={game} away={away.totals} home={home.totals} bench={{ away: away.benchPoints, home: home.benchPoints }} />
         </div>
       ) : null}
       {box.officials?.length ? <p className="text-sm text-muted">Officials: {box.officials.join(", ")}</p> : null}

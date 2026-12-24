@@ -1,5 +1,4 @@
 import { backendHeaders, readerHeaders, type Reader } from "@/lib/backendHeaders";
-import { seasonForDate } from "@/lib/seasons";
 
 const API_BASE_URL = process.env.BACKEND_API_BASE_URL || "http://localhost:8080";
 const API_KEY = process.env.BACKEND_API_KEY;
@@ -15,6 +14,8 @@ export type Envelope<T> = {
     source: string;
     as_of: string | null;
     stale: boolean;
+    // A rule readers should know about, such as the games needed to qualify as a leader.
+    note?: string | null;
   };
 };
 
@@ -44,10 +45,6 @@ const DEFAULT_REVALIDATE_SECONDS = 300;
 const DEFAULT_CACHE: RequestCache = "no-store";
 const DEFAULT_TIMEOUT_MS =
   Number.isFinite(ENV_TIMEOUT_MS) && ENV_TIMEOUT_MS > 0 ? ENV_TIMEOUT_MS : 10_000;
-
-export { seasonForDate };
-
-export const DEFAULT_SEASON = process.env.NBA_DEFAULT_SEASON?.trim() || seasonForDate();
 
 type NbaFetchInit = RequestInit & {
   next?: { revalidate?: number };
@@ -150,25 +147,4 @@ async function safeJson(response: Response): Promise<Record<string, unknown> | n
 // Data-only adapter for consumers that do not display freshness.
 export async function nbaFetch<T>(path: string, init?: NbaFetchInit): Promise<T> {
   return (await nbaFetchEnvelope<T>(path, init)).data;
-}
-export function combineFreshness(metas: Envelope<unknown>["meta"][]): Envelope<unknown>["meta"] {
-  const times = metas.map((meta) => meta.as_of ? Date.parse(meta.as_of) : NaN);
-  return {
-    source: [...new Set(metas.map((meta) => meta.source))].join(", "),
-    stale: metas.some((meta) => meta.stale),
-    as_of: times.length && times.every(Number.isFinite) ? new Date(Math.min(...times)).toISOString() : null,
-  };
-}
-
-// Keep observations local to a composed server view (never shared across requests).
-export function createObservedFetcher() {
-  const metas: Envelope<unknown>["meta"][] = [];
-  return {
-    metas,
-    async fetch<T>(path: string, init?: NbaFetchInit): Promise<T> {
-      const response = await nbaFetchEnvelope<T>(path, init);
-      metas.push(response.meta);
-      return response.data;
-    },
-  };
 }

@@ -125,7 +125,7 @@ export const LEADER_STATS = ["PTS", "REB", "AST", "STL", "BLK"] as const;
 export type LeaderStat = (typeof LEADER_STATS)[number];
 
 export const getLeaders = cache(
-  async (stat: LeaderStat, season: string, seasonType: SeasonType, limit: 5 | 50): Promise<Loaded<Leader[]>> => {
+  async (stat: LeaderStat, season: string, seasonType: SeasonType, limit: 10 | 50): Promise<Loaded<Leader[]>> => {
     if (!isSupportedSeason(season, currentSeason())) return MISSING_RESULT;
     // Playoff leaders are only ever asked for through the URL, and are empty until April.
     const reader = seasonType === "Playoffs" ? await visitorReader() : await seasonReader(season);

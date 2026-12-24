@@ -65,14 +65,19 @@ export type TeamStats = {
   losses?: number | null;
   win_pct?: number | null;
   points?: number | null;
+  points_allowed?: number | null;
   field_goal_pct?: number | null;
   three_point_pct?: number | null;
+  free_throw_pct?: number | null;
   rebounds?: number | null;
   assists?: number | null;
   steals?: number | null;
   blocks?: number | null;
   turnovers?: number | null;
   plus_minus?: number | null;
+  offensive_rating?: number | null;
+  defensive_rating?: number | null;
+  net_rating?: number | null;
 };
 
 export type PlayerStats = {

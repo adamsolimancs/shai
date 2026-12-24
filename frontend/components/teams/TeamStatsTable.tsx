@@ -10,19 +10,33 @@ import type { TeamStats } from "@/lib/types";
 
 type Key = keyof Pick<
   TeamStats,
-  "games_played" | "points" | "rebounds" | "assists" | "steals" | "blocks" | "turnovers" | "field_goal_pct" | "three_point_pct" | "plus_minus"
+  "games_played" | "points" | "rebounds" | "assists" | "steals" | "blocks" | "turnovers" | "field_goal_pct" | "three_point_pct" | "free_throw_pct" | "plus_minus" | "points_allowed" | "offensive_rating" | "defensive_rating" | "net_rating"
 >;
 
-const COLUMNS: { key: Key; head: string; title: string; format: (value: number | null | undefined) => string }[] = [
+type Column = {
+  key: Key;
+  head: string;
+  title: string;
+  format: (value: number | null | undefined) => string;
+  // Fewer is better, so the first click puts the smallest number on top.
+  lowFirst?: boolean;
+};
+
+const COLUMNS: Column[] = [
   { key: "games_played", head: "GP", title: "Games played", format: whole },
   { key: "points", head: "PTS", title: "Points per game", format: decimal },
+  { key: "points_allowed", head: "OPP", title: "Points allowed per game", format: decimal, lowFirst: true },
   { key: "rebounds", head: "REB", title: "Rebounds per game", format: decimal },
   { key: "assists", head: "AST", title: "Assists per game", format: decimal },
   { key: "steals", head: "STL", title: "Steals per game", format: decimal },
   { key: "blocks", head: "BLK", title: "Blocks per game", format: decimal },
-  { key: "turnovers", head: "TO", title: "Turnovers per game", format: decimal },
+  { key: "turnovers", head: "TO", title: "Turnovers per game", format: decimal, lowFirst: true },
   { key: "field_goal_pct", head: "FG%", title: "Field goal percentage", format: percent },
   { key: "three_point_pct", head: "3P%", title: "Three-point percentage", format: percent },
+  { key: "free_throw_pct", head: "FT%", title: "Free throw percentage", format: percent },
+  { key: "offensive_rating", head: "ORtg", title: "Points scored per 100 possessions", format: decimal },
+  { key: "defensive_rating", head: "DRtg", title: "Points allowed per 100 possessions", format: decimal, lowFirst: true },
+  { key: "net_rating", head: "Net", title: "Net rating: offensive minus defensive rating", format: (value) => signed(value, 1) },
   { key: "plus_minus", head: "+/−", title: "Average point difference", format: (value) => signed(value, 1) },
 ];
 
@@ -46,7 +60,7 @@ export default function TeamStatsTable({ rows }: { rows: TeamStats[] }) {
         <thead>
           <tr>
             <th scope="col">Team</th>
-            {columns.map(({ key, head, title }) => {
+            {columns.map(({ key, head, title, lowFirst }) => {
               const active = sort.key === key;
               return (
                 <th key={key} scope="col" aria-sort={active ? (sort.down ? "descending" : "ascending") : "none"}>
@@ -54,7 +68,7 @@ export default function TeamStatsTable({ rows }: { rows: TeamStats[] }) {
                     type="button"
                     title={title}
                     aria-label={`Sort by ${title.toLowerCase()}`}
-                    onClick={() => setSort({ key, down: active ? !sort.down : true })}
+                    onClick={() => setSort({ key, down: active ? !sort.down : !lowFirst })}
                     className={`-my-1 inline-flex items-center gap-1 py-1 font-semibold hover:text-ink ${active ? "text-ink" : ""}`}
                   >
                     {active ? (

@@ -176,7 +176,9 @@ const COMPARISON: { label: string; cell: (row: BoxLine) => string }[] = [
   { label: "Fouls", cell: (row) => whole(row.fouls) },
 ];
 
-export function TeamComparison({ game, away, home }: { game: GameView; away: BoxLine; home: BoxLine }) {
+type ComparisonProps = { game: GameView; away: BoxLine; home: BoxLine; bench: { away: number | null; home: number | null } };
+
+export function TeamComparison({ game, away, home, bench }: ComparisonProps) {
   return (
     <div className="table-frame" tabIndex={0} role="region" aria-label="Team stats">
       <table className="stat-table">
@@ -195,6 +197,13 @@ export function TeamComparison({ game, away, home }: { game: GameView; away: Box
               <td>{cell(home)}</td>
             </tr>
           ))}
+          {bench.away !== null && bench.home !== null ? (
+            <tr>
+              <th scope="row">Bench points</th>
+              <td>{whole(bench.away)}</td>
+              <td>{whole(bench.home)}</td>
+            </tr>
+          ) : null}
         </tbody>
       </table>
     </div>

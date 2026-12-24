@@ -71,6 +71,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  delete (globalThis as { __shaiStats?: unknown }).__shaiStats;
   vi.restoreAllMocks();
 });
 
@@ -94,8 +95,8 @@ describe("what gets stored", () => {
     expect(await load()).toMatchObject({ state: "ok", data: [1] });
   });
 
-  it("only calls something missing when the backend answered 404", async () => {
-    backend({ "/v1/games": () => respond(404, { ok: false, error: { message: "no" } }) });
+  it.each([404, 422])("only calls something missing when the backend answered with a refusal (%s)", async (status) => {
+    backend({ "/v1/games": () => respond(status, { ok: false, error: { message: "no" } }) });
     expect(await load()).toEqual({ state: "missing" });
     expect(store.size).toBe(0);
   });
@@ -118,13 +119,28 @@ describe("what gets stored", () => {
     }
   });
 
-  it("reads straight through in development", async () => {
+  it("holds answers in memory for a minute in development, and survives a failure", async () => {
     vi.stubEnv("NODE_ENV", "development");
+    vi.useFakeTimers();
+    const calls = backend({ "/v1/games": () => ok([1]) });
+    await load();
+    await load();
+    expect(calls).toHaveLength(1);
+    expect(store.size).toBe(0);
+    vi.advanceTimersByTime(61_000);
+    backend({ "/v1/games": limited });
+    expect(await load()).toMatchObject({ state: "ok", data: [1] });
+    backend({ "/v1/games": () => ok([2]) });
+    expect(await load()).toMatchObject({ state: "ok", data: [2] });
+  });
+
+  it("can read straight through in development", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("STATS_DEV_CACHE_SECONDS", "0");
     const calls = backend({ "/v1/games": () => ok([1]) });
     await load();
     await load();
     expect(calls).toHaveLength(2);
-    expect(store.size).toBe(0);
   });
 });
 
@@ -137,7 +153,7 @@ describe("whose rate limit pays", () => {
       q.getLatestGames(),
       q.getStandings("2026-27"),
       q.getTeamStats("2026-27"),
-      q.getLeaders("PTS", "2026-27", "Regular Season", 5),
+      q.getLeaders("PTS", "2026-27", "Regular Season", 10),
       q.getNews(),
       q.getTeamGames(1610612747, "2026-27"),
       q.getRoster(1610612747, "2026-27"),
@@ -158,7 +174,7 @@ describe("whose rate limit pays", () => {
     await q.getWeekGames("2026-12-22");
     await q.getStandings("2015-16");
     await q.getTeamGames(1610612747, "2015-16");
-    await q.getLeaders("PTS", "2026-27", "Playoffs", 5);
+    await q.getLeaders("PTS", "2026-27", "Playoffs", 10);
     expect(calls.length).toBeGreaterThanOrEqual(13);
     for (const call of calls) expect(call).toMatchObject({ visitor: visitorId("192.0.2.1"), shared: null });
   });
@@ -201,7 +217,7 @@ describe("input from the URL", () => {
       ...["2026-02-30", "1990-01-01", "2031-01-01", "today"].map((date) => q.getWeekGames(date)),
       ...["1995-96", "2027-28", "2024-26", "x"].flatMap((season) => [
         q.getStandings(season), q.getTeamStats(season), q.getTeamGames(1610612747, season), q.getRoster(1610612747, season),
-        q.getGameLog(2544, season, "Regular Season"), q.getLeaders("PTS", season, "Regular Season", 5),
+        q.getGameLog(2544, season, "Regular Season"), q.getLeaders("PTS", season, "Regular Season", 10),
       ]),
       ...["", "a", "%%%", "x".repeat(61), "🏀"].map((slug) => q.findPlayerId(slug)),
     ];

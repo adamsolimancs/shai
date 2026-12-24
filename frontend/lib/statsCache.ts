@@ -12,8 +12,8 @@ import { isNotFoundError, NbaApiError, nbaFetchEnvelope, type Envelope } from "@
 //  1. An expired entry is served straight away while Next refreshes it in the
 //     background. If that refresh fails, the old entry stays.
 //  2. A failure is thrown, never returned, so it can never be stored.
-//  3. An empty answer is passed on but not stored: the backend answers 200 with an
-//     empty list when its database is still waking up.
+//  3. An empty answer is passed on but not stored. It is a real "no data yet", and that
+//     changes as soon as a season is loaded.
 //  4. Who asked is never part of the key or the value. It only decides whose rate
 //     limit pays for a miss (see Reader).
 //
@@ -23,16 +23,40 @@ import { isNotFoundError, NbaApiError, nbaFetchEnvelope, type Envelope } from "@
 const HOUR = 3600;
 const MISS_MINUTES = 10;
 
-// Development always reads through, so newly loaded data shows on the next refresh.
+// Next's cache is for production only, so newly loaded data shows up quickly in development.
 const enabled = () => process.env.NODE_ENV === "production";
+
+// Development keeps answers in memory for a minute instead. Without that, clicking through
+// a few pages uses up the backend's 60 requests a minute. It hangs off globalThis because
+// editing a file reloads this module.
+const devSeconds = () => (process.env.NODE_ENV === "development" ? Number(process.env.STATS_DEV_CACHE_SECONDS ?? 60) : 0);
+type DevEntry = { at: number; value: unknown };
+const devStore = () => ((globalThis as { __shaiStats?: Map<string, DevEntry> }).__shaiStats ??= new Map());
+
+async function rememberInDevelopment<T>(key: string, load: () => Promise<T>, keep: (value: T) => boolean): Promise<T> {
+  const held = devStore().get(key);
+  if (held && Date.now() - held.at < devSeconds() * 1000) return held.value as T;
+  try {
+    const value = await load();
+    if (keep(value)) devStore().set(key, { at: Date.now(), value });
+    return value;
+  } catch (error) {
+    // Same promise as production: a failure never replaces the last good copy.
+    if (held && !isRefusal(error)) return held.value as T;
+    throw error;
+  }
+}
 
 export type Meta = Envelope<unknown>["meta"];
 
-// "missing" is a 404 from the backend. "down" is everything that says nothing about
-// whether the data exists: timeouts, refused connections, 5xx, 429.
+// "missing" means the backend looked and said no: 404, or 422 for a request it will never
+// accept. "down" is everything that says nothing about whether the data exists: timeouts,
+// refused connections, 5xx, 429.
 export type Down = { state: "down"; retryAfter?: number };
 export type Missing = { state: "missing" };
 export type Loaded<T> = { state: "ok"; data: T; meta: Meta } | Missing | Down;
+
+const isRefusal = (error: unknown) => isNotFoundError(error) || (error instanceof NbaApiError && error.status === 422);
 
 export const MISSING_RESULT: Missing = { state: "missing" };
 
@@ -62,7 +86,7 @@ export async function remember<T>(
   load: () => Promise<T>,
   { tags, keep, revalidate = HOUR }: RememberOptions<T>,
 ): Promise<T> {
-  if (!enabled()) return load();
+  if (!enabled()) return devSeconds() > 0 ? rememberInDevelopment(key, load, keep) : load();
   const read = unstable_cache(
     async () => {
       const value = await load();
@@ -116,7 +140,11 @@ export function hasContent(data: unknown): boolean {
 }
 
 export function toFailure(error: unknown, label: string): Missing | Down {
-  if (isNotFoundError(error)) return MISSING_RESULT;
+  if (isRefusal(error)) {
+    // Our own checks should have caught this one, so leave a trace.
+    if (!isNotFoundError(error)) console.warn(`[stats] ${label}: the backend rejected this request as invalid`);
+    return MISSING_RESULT;
+  }
   // One line per failure: a sleeping backend is routine, a stack trace per section is noise.
   console.warn(`[stats] ${label}: ${error instanceof Error ? error.message : String(error)}`);
   const wait = error instanceof NbaApiError ? Number(error.retryAfter) : error instanceof StatsUnavailable ? error.retryAfter : undefined;

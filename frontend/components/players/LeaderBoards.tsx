@@ -10,15 +10,17 @@ export type Board = { stat: LeaderStat; rows: Leader[] };
 
 type LeaderBoardsProps = {
   boards: Board[];
+  // Players per board.
+  size: number;
   // Builds the "full list" link for a stat. Left out on the home page, which has one link.
   hrefFor?: (stat: LeaderStat) => string;
 };
 
-export default function LeaderBoards({ boards, hrefFor }: LeaderBoardsProps) {
+export default function LeaderBoards({ boards, size, hrefFor }: LeaderBoardsProps) {
   return (
     <ul className="grid gap-x-6 gap-y-7 sm:grid-cols-2 lg:grid-cols-5">
       {boards.map(({ stat, rows }) => {
-        const [first, ...rest] = rows;
+        const [first, ...rest] = rows.slice(0, size);
         const { title, unit } = LEADER_LABELS[stat];
         return (
           <li key={stat} className="flex min-w-0 flex-col border-t-2 border-ink pt-2.5">
