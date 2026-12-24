@@ -153,6 +153,21 @@ async def test_too_few_makes_do_not_qualify_for_a_percentage(one_game):
     assert starter["team_abbreviation"] == "LAL"
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("traded_in", "club"), [(GAME, "LAL"), ("0021200002", "BOS")])
+async def test_a_traded_leader_is_listed_with_the_latest_club(one_game, traded_in, club):
+    pool = await one_game.database._get_pool()
+    await pool.execute(
+        "UPDATE boxscore_players SET team_id = $1 WHERE player_id = '9000' AND game_id = $2",
+        BOS,
+        traded_in,
+    )
+    options = {"season": SEASON, "stat_category": "PTS", "limit": 50}
+    rows = (await one_game.get("league/leaders", **options))["data"]
+    player = next(row for row in rows if row["player_id"] == 9000)
+    assert (player["team_abbreviation"], player["games_played"]) == (club, 2)
+
+
 @pytest.mark.parametrize(
     ("category", "per_mode", "note"),
     [
