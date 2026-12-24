@@ -2,7 +2,7 @@
 "use strict";
 
 // Runs import_archive.py while holding the shared writer lease, then drops the cached API
-// responses its changes made out of date.
+// responses and website pages its changes made out of date.
 //   node ingest.js daily
 //   node ingest.js backfill 1997 2027
 
@@ -12,17 +12,20 @@ const { acquireCronLease } = require("./cron-lease");
 const { cache } = require("./cache");
 
 // Cached responses that depend on each table. Keys are built in backend/app/serving_cache.py.
+// The API works out totals, leaders and team stats from box scores where it has to.
 const CACHED = {
-  games: ["scoreboard"],
-  boxscores: ["boxscore", "player_gamelog"],
-  league_standings: ["standings"],
-  player_season_stats: ["player_stats", "player_career"],
+  games: ["scoreboard", "supported_seasons", "player_gamelog", "team_stats"],
+  boxscores: ["scoreboard", "boxscore", "player_gamelog", "player_stats", "player_career",
+    "league_leaders", "team_stats"],
+  league_standings: ["standings", "team_history"],
+  player_season_stats: ["player_stats", "player_career", "player_info", "league_leaders", "players"],
   team_season_history: ["team_history"],
+  team_advanced_stats: ["team_stats"],
   league_leader_rows: ["league_leaders"],
   team_details: ["team_details"],
-  players: ["players", "player_bio"],
-  active_flags: ["players", "player_bio"],
-  player_info: ["player_info", "player_stats"],
+  players: ["players", "player_bio", "player_info"],
+  active_flags: ["players", "player_bio", "player_info"],
+  player_info: ["player_info", "player_bio", "player_stats", "player_career"],
   player_awards: ["player_awards"],
 };
 
@@ -30,8 +33,8 @@ function stalePatterns(changed, prefix) {
   const patterns = new Set();
   for (const [table, count] of Object.entries(changed)) {
     if (!count) continue;
-    for (const name of CACHED[table] ?? []) patterns.add(`${prefix}:${name}:*`);
-    if (table === "api_snapshots") patterns.add("team_stats:*");
+    for (const name of CACHED[table] ?? []) patterns.add(`${prefix}:${name}*`);
+    if (table === "api_snapshots") patterns.add("team_stats:*").add(`${prefix}:team_stats*`);
   }
   return [...patterns].sort();
 }
@@ -48,6 +51,21 @@ async function invalidate(redis, changed, prefix) {
     } while (cursor !== "0");
   }
   return removed;
+}
+
+// Tells the website to reload its own copies. They expire by themselves too, so a failure
+// here only delays new numbers. The route is described in frontend/README.md.
+async function refreshWebsite(url, secret) {
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    return response.ok ? null : `Website refresh returned ${response.status}`;
+  } catch (error) {
+    return `Website refresh failed: ${error.message}`;
+  }
 }
 
 function runImport(args) {
@@ -94,6 +112,11 @@ async function main() {
     if (cache) {
       const prefix = (process.env.CACHE_KEY_PREFIX || "nba:serve").replace(/:+$/, "");
       receipt.cache_keys_removed = await invalidate(cache, receipt.changed, prefix);
+    }
+    const { REVALIDATE_URL, REVALIDATE_SECRET } = process.env;
+    if (REVALIDATE_URL && REVALIDATE_SECRET && Object.values(receipt.changed).some(Boolean)) {
+      const problem = await refreshWebsite(REVALIDATE_URL, REVALIDATE_SECRET);
+      if (problem) receipt.warnings = [...receipt.warnings ?? [], problem];
     }
     console.log(JSON.stringify(receipt));
     process.exitCode = code;

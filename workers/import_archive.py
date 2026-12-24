@@ -144,10 +144,11 @@ def backfill(cache, first, last, force, now):
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--cache", type=Path, help="Keep downloads here so reruns reuse them")
+    downloads = argparse.ArgumentParser(add_help=False)
+    downloads.add_argument("--cache", type=Path, help="Keep downloads here so reruns reuse them")
     modes = parser.add_subparsers(dest="mode", required=True)
-    modes.add_parser("daily", help="Refresh the season being played")
-    past = modes.add_parser("backfill", help="Import a range of seasons")
+    modes.add_parser("daily", parents=[downloads], help="Refresh the season being played")
+    past = modes.add_parser("backfill", parents=[downloads], help="Import a range of seasons")
     past.add_argument("first", type=int, help="First season, by the year it ends in")
     past.add_argument("last", type=int, help="Last season, by the year it ends in")
     past.add_argument("--force", action="store_true", help="Import again even if up to date")

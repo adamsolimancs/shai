@@ -14,8 +14,10 @@ node --env-file=worker.env ingest.js backfill 1997 2027   # seasons, by the year
 ```
 
 `ingest.js` holds the shared Redis writer lease while the import runs, then clears the
-cached API responses the changes made out of date. To check the stored history without
-writing anything, run `import_archive.py verify` with `DATABASE_URL` set.
+cached API responses the changes made out of date. With `REVALIDATE_URL` (the site's
+`/api/revalidate` address) and `REVALIDATE_SECRET` set, it also refreshes the website.
+To check the stored history without writing anything, run `import_archive.py verify` with
+`DATABASE_URL` set.
 
 Both modes use the same mapping in `nba_archive/`, and a season is written in one
 transaction. Rows are only rewritten when their values change, and an empty value never

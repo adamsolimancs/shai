@@ -2,16 +2,18 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { spawnSync } = require("node:child_process");
+const { execFile, spawnSync } = require("node:child_process");
 const { chmodSync, mkdtempSync, writeFileSync } = require("node:fs");
+const { createServer } = require("node:http");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { stalePatterns, invalidate } = require("../ingest");
 
 test("only responses that depend on changed tables go stale", () => {
   assert.deepEqual(stalePatterns({ games: 0, league_standings: 30, api_snapshots: 1 }, "nba:serve"),
-    ["nba:serve:standings:*", "team_stats:*"]);
-  assert.deepEqual(stalePatterns({ boxscores: 9 }, "p"), ["p:boxscore:*", "p:player_gamelog:*"]);
+    ["nba:serve:standings*", "nba:serve:team_history*", "nba:serve:team_stats*", "team_stats:*"]);
+  assert.deepEqual(stalePatterns({ player_awards: 9 }, "p"), ["p:player_awards*"]);
+  assert.ok(stalePatterns({ games: 1 }, "p").includes("p:supported_seasons*"));
   assert.deepEqual(stalePatterns({ games: 0 }, "p"), []);
 });
 
@@ -20,8 +22,7 @@ test("every page of matches is removed except locks", async () => {
   const removed = [];
   const redis = {
     async scan(cursor, options) {
-      assert.equal(options.match, "p:standings:*");
-      return pages[cursor];
+      return options.match === "p:standings*" ? pages[cursor] : ["0", []];
     },
     async del(...keys) { removed.push(...keys); return keys.length; },
   };
@@ -29,21 +30,47 @@ test("every page of matches is removed except locks", async () => {
   assert.deepEqual(removed, ["p:standings:a", "p:standings:b:stale"]);
 });
 
-function run(script, env = {}) {
+function command(script, env) {
   const python = join(mkdtempSync(join(tmpdir(), "ingest-")), "python");
   writeFileSync(python, `#!/bin/sh\n${script}\n`);
   chmodSync(python, 0o755);
-  return spawnSync(process.execPath, [join(__dirname, "..", "ingest.js"), "daily"], {
+  return [process.execPath, [join(__dirname, "..", "ingest.js"), "daily"], {
     encoding: "utf8",
     env: { PATH: process.env.PATH, PYTHON_BIN: python, DATABASE_URL: "postgres://u@localhost/db", ...env },
-  });
+  }];
 }
+
+const run = (script, env = {}) => spawnSync(...command(script, env));
+// The test's own server cannot answer while spawnSync blocks.
+const runAsync = (script, env = {}) => new Promise(resolve => {
+  execFile(...command(script, env), (error, stdout) => resolve({ code: error?.code ?? 0, stdout }));
+});
 
 test("the import's receipt and exit code pass through", () => {
   const good = run(`echo '{"ok":true,"changed":{}}'`);
   assert.equal(good.status, 0, good.stderr);
   assert.deepEqual(JSON.parse(good.stdout), { ok: true, changed: {} });
   assert.equal(run(`echo '{"ok":false,"changed":{}}'; exit 1`).status, 1);
+});
+
+test("the website is refreshed after a change and a failure is only a warning", async t => {
+  const calls = [];
+  const server = createServer((request, response) => {
+    calls.push([request.method, request.headers.authorization]);
+    response.writeHead(calls.length === 1 ? 200 : 503).end();
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const env = { REVALIDATE_URL: `http://127.0.0.1:${server.address().port}/api/revalidate`,
+    REVALIDATE_SECRET: "secret" };
+  const changed = `echo '{"ok":true,"changed":{"games":1}}'`;
+
+  assert.equal(JSON.parse((await runAsync(changed, env)).stdout).warnings, undefined);
+  const failed = await runAsync(changed, env);
+  assert.equal(failed.code, 0);
+  assert.deepEqual(JSON.parse(failed.stdout).warnings, ["Website refresh returned 503"]);
+  await runAsync(`echo '{"ok":true,"changed":{"games":0}}'`, env);
+  assert.deepEqual(calls, Array(2).fill(["POST", "Bearer secret"]));
 });
 
 test("a crash without a receipt fails", () => {
