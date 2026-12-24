@@ -16,7 +16,10 @@ export function slugifySegment(value?: string): string {
   if (!value) {
     return "";
   }
+  // Split accents off their letters first, so "Dončić" becomes "doncic" and not "don-i".
   return value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")

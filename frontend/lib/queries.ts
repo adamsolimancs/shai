@@ -3,9 +3,21 @@ import "server-only";
 import { cache } from "react";
 
 import { addDays, easternDate, weekOf } from "@/lib/dates";
+import { visitorReader, type Reader } from "@/lib/backendHeaders";
 import { NbaApiError, nbaFetchEnvelope } from "@/lib/nbaApi";
 import { seasonForDate, seasonForGameDate, seasonStartYear, type SeasonType } from "@/lib/seasons";
-import { dataOr, hasContent, loadStats, readStats, remember, type Loaded } from "@/lib/statsCache";
+import {
+  dataOr,
+  loadStats,
+  longestWait,
+  MISSING_RESULT,
+  readStats,
+  remember,
+  rememberMissing,
+  StatsUnavailable,
+  toFailure,
+  type Loaded,
+} from "@/lib/statsCache";
 import type {
   Award,
   BoxScore,
@@ -23,6 +35,7 @@ import type {
   TeamStats,
 } from "@/lib/types";
 import { containsBannedTerm, slugifySegment, unslugifySegment } from "@/lib/utils";
+import { isGameDate, isGameId, isNameSlug, isSupportedSeason } from "@/lib/validate";
 
 const MAX_PAGE = 200;
 
@@ -38,6 +51,10 @@ function query(path: string, params: Record<string, string | number | undefined>
   return `${path}?${search}`;
 }
 
+// The current season is the app's own choice; any other season came from the visitor's URL.
+const seasonReader = async (season: string): Promise<Reader> =>
+  season === currentSeason() ? "shared" : visitorReader();
+
 const gamesBetween = (season: string, from: string, to: string) =>
   query("/v1/games", { season, date_from: from, date_to: to, page_size: MAX_PAGE });
 
@@ -52,35 +69,60 @@ export const getRollingSlate = cache((): Promise<Loaded<Game[]>> => {
       const today = easternDate();
       return gamesBetween(season, addDays(today, -SLATE_DAYS), addDays(today, SLATE_DAYS));
     },
-    { tags: ["scores"], key: `rolling-slate:${season}` },
+    { reader: "shared", tags: ["scores"], key: `rolling-slate:${season}` },
   );
 });
 
 // Newest results first. Covers breaks longer than the rolling slate.
-export const getLatestGames = cache((season: string): Promise<Loaded<Game[]>> =>
-  loadStats<Game[]>(query("/v1/games", { season, page_size: 40 }), { tags: ["scores"] }),
+export const getLatestGames = cache((): Promise<Loaded<Game[]>> =>
+  loadStats<Game[]>(query("/v1/games", { season: currentSeason(), page_size: 40 }), {
+    reader: "shared",
+    tags: ["scores"],
+  }),
 );
 
-export const getWeekGames = cache((date: string): Promise<Loaded<Game[]>> => {
+export const getWeekGames = cache(async (date: string): Promise<Loaded<Game[]>> => {
+  if (!isGameDate(date, currentSeason())) return MISSING_RESULT;
   const week = weekOf(date);
-  return loadStats<Game[]>(gamesBetween(seasonForGameDate(date), week[0], week[6]), { tags: ["scores"] });
+  return loadStats<Game[]>(gamesBetween(seasonForGameDate(date), week[0], week[6]), {
+    reader: await visitorReader(),
+    tags: ["scores"],
+  });
 });
 
-export const getBoxScore = cache((gameId: string): Promise<Loaded<BoxScore>> =>
-  loadStats<BoxScore>(`/v1/boxscores/${encodeURIComponent(gameId)}`, { tags: ["scores"] }),
-);
+export const getBoxScore = cache(async (gameId: string): Promise<Loaded<BoxScore>> => {
+  if (!isGameId(gameId, currentSeason())) return MISSING_RESULT;
+  const reader = await visitorReader();
+  return rememberMissing(`boxscore:${gameId}`, () =>
+    loadStats<BoxScore>(`/v1/boxscores/${gameId}`, { reader, tags: ["scores"] }),
+  );
+});
 
-export const getStandings = cache((season: string): Promise<Loaded<Standing[]>> =>
-  loadStats<Standing[]>(query("/v1/league_standings", { season }), { tags: ["standings"] }),
-);
+export const getStandings = cache(async (season: string): Promise<Loaded<Standing[]>> => {
+  if (!isSupportedSeason(season, currentSeason())) return MISSING_RESULT;
+  return loadStats<Standing[]>(query("/v1/league_standings", { season }), {
+    reader: await seasonReader(season),
+    tags: ["standings"],
+  });
+});
 
-export const getTeamStats = cache((season: string): Promise<Loaded<TeamStats[]>> =>
-  loadStats<TeamStats[]>(query("/v1/teams/stats", { season, per_mode: "PerGame" }), { tags: ["teams"] }),
-);
+export const getTeamStats = cache(async (season: string): Promise<Loaded<TeamStats[]>> => {
+  if (!isSupportedSeason(season, currentSeason())) return MISSING_RESULT;
+  return loadStats<TeamStats[]>(query("/v1/teams/stats", { season, per_mode: "PerGame" }), {
+    reader: await seasonReader(season),
+    tags: ["teams"],
+  });
+});
+
+export const LEADER_STATS = ["PTS", "REB", "AST", "STL", "BLK"] as const;
+export type LeaderStat = (typeof LEADER_STATS)[number];
 
 export const getLeaders = cache(
-  (stat: string, season: string, seasonType: SeasonType, limit: number): Promise<Loaded<Leader[]>> =>
-    loadStats<Leader[]>(
+  async (stat: LeaderStat, season: string, seasonType: SeasonType, limit: 5 | 50): Promise<Loaded<Leader[]>> => {
+    if (!isSupportedSeason(season, currentSeason())) return MISSING_RESULT;
+    // Playoff leaders are only ever asked for through the URL, and are empty until April.
+    const reader = seasonType === "Playoffs" ? await visitorReader() : await seasonReader(season);
+    return loadStats<Leader[]>(
       query("/v1/league/leaders", {
         season,
         season_type: seasonType,
@@ -88,12 +130,13 @@ export const getLeaders = cache(
         stat_category: stat,
         limit,
       }),
-      { tags: ["leaders"] },
-    ),
+      { reader, tags: ["leaders"] },
+    );
+  },
 );
 
 export const getNews = cache((): Promise<Loaded<NewsArticle[]>> =>
-  loadStats<NewsArticle[]>("/v1/news", { tags: ["news"], revalidate: 1800 }),
+  loadStats<NewsArticle[]>("/v1/news", { reader: "shared", tags: ["news"], revalidate: 1800 }),
 );
 
 // Team pages
@@ -105,27 +148,30 @@ export function seasonDateRange(season: string): { from: string; to: string } {
   return { from: `${start}-09-30`, to: `${start + 1}-08-01` };
 }
 
-export const getTeamGames = cache((teamId: number, season: string): Promise<Loaded<Game[]>> => {
+// Team ids come from the fixed list in lib/teams.ts, so only the season is the visitor's.
+export const getTeamGames = cache(async (teamId: number, season: string): Promise<Loaded<Game[]>> => {
+  if (!isSupportedSeason(season, currentSeason())) return MISSING_RESULT;
   const { from, to } = seasonDateRange(season);
   return loadStats<Game[]>(
     query("/v1/games", { season, team_id: teamId, date_from: from, date_to: to, page_size: MAX_PAGE }),
-    { tags: ["scores"] },
+    { reader: await seasonReader(season), tags: ["scores"] },
   );
 });
 
-export const getRoster = cache((teamId: number, season: string): Promise<Loaded<PlayerStats[]>> =>
-  loadStats<PlayerStats[]>(
+export const getRoster = cache(async (teamId: number, season: string): Promise<Loaded<PlayerStats[]>> => {
+  if (!isSupportedSeason(season, currentSeason())) return MISSING_RESULT;
+  return loadStats<PlayerStats[]>(
     query("/v1/players/stats", { season, team_id: teamId, per_mode: "PerGame", page_size: 50 }),
-    { tags: ["players"] },
-  ),
-);
+    { reader: await seasonReader(season), tags: ["players"] },
+  );
+});
 
 export const getTeamHistory = cache((teamId: number): Promise<Loaded<TeamSeason[]>> =>
-  loadStats<TeamSeason[]>(query(`/v1/teams/${teamId}/history`, { limit: 50 }), { tags: ["teams"] }),
+  loadStats<TeamSeason[]>(query(`/v1/teams/${teamId}/history`, { limit: 50 }), { reader: "shared", tags: ["teams"] }),
 );
 
 export const getTeamDetails = cache((teamId: number): Promise<Loaded<TeamDetail>> =>
-  loadStats<TeamDetail>(`/v1/teams/${teamId}/details`, { tags: ["teams"] }),
+  loadStats<TeamDetail>(`/v1/teams/${teamId}/details`, { reader: "shared", tags: ["teams"] }),
 );
 
 // Player pages
@@ -142,26 +188,39 @@ export type PlayerCore = {
   unavailable: ("career" | "playoffs" | "awards")[];
 };
 
-async function readPlayerCore(id: number): Promise<PlayerCore> {
+// The database search says "db" only when the database really answered. Without that, an
+// empty result may just mean the backend is still starting, which is not a "no".
+async function searchPlayers(text: string, reader: Reader) {
+  const { data, meta } = await nbaFetchEnvelope<{ type: string; id: number; name: string }[]>(
+    query("/v1/search/suggestions", { q: text, limit: 8 }),
+    { reader, cache: "no-store" },
+  );
+  return { players: (data ?? []).filter((entry) => entry.type === "player"), confirmed: meta?.source === "db" };
+}
+
+async function readPlayerCore(id: number, reader: Reader): Promise<PlayerCore> {
   const base = `/v1/players/${id}`;
-  const [info, career, playoffs, awards, bio, resolved] = await Promise.all([
-    readStats<PlayerInfo | null>(`${base}/info`),
-    readStats<CareerRow[]>(query(`${base}/career`, { season_type: "Regular Season" })),
-    readStats<CareerRow[]>(query(`${base}/career`, { season_type: "Playoffs" })),
-    readStats<Award[]>(`${base}/awards`),
-    readStats<PlayerBio | null>(query(`${base}/bio`, { season: currentSeason() })),
-    readStats<{ player?: { name?: string | null } | null }>(query("/v1/resolve", { player: String(id) })),
+  const requests = await Promise.all([
+    readStats<PlayerInfo | null>(`${base}/info`, reader),
+    readStats<CareerRow[]>(query(`${base}/career`, { season_type: "Regular Season" }), reader),
+    readStats<CareerRow[]>(query(`${base}/career`, { season_type: "Playoffs" }), reader),
+    readStats<Award[]>(`${base}/awards`, reader),
+    readStats<PlayerBio | null>(query(`${base}/bio`, { season: currentSeason() }), reader),
+    readStats<{ player?: { name?: string | null } | null }>(query("/v1/resolve", { player: String(id) }), reader),
   ]);
+  const [info, career, playoffs, awards, bio, resolved] = requests;
   const infoData = dataOr(info, null);
   const name = infoData?.display_name || dataOr(resolved, {}).player?.name || null;
   const careerData = dataOr(career, []) ?? [];
 
-  // Nothing identified the player. That is an answer only if both lookups were answered.
   if (!name && !careerData.length) {
-    if (info.state === "down" || career.state === "down" || resolved.state === "down") {
-      throw new Error(`player ${id}: stats service unavailable`);
+    // Nothing identified this id. That is an answer only if every lookup was answered by
+    // a backend whose database is up; a name everyone knows is the cheapest way to check.
+    const answered = [info, career, resolved].every((result) => result.state !== "down");
+    if (answered && (await searchPlayers("james", reader)).confirmed) {
+      throw new NbaApiError(`player ${id} not found`, 404);
     }
-    throw new NbaApiError(`player ${id} not found`, 404);
+    throw new StatsUnavailable("stats service unavailable", longestWait(requests));
   }
   const sections = { career, playoffs, awards };
   return {
@@ -178,62 +237,63 @@ async function readPlayerCore(id: number): Promise<PlayerCore> {
   };
 }
 
+const NO_META = { source: "", as_of: null, stale: false };
+
+// `id` must come from parsePlayerId.
 export const getPlayerCore = cache(async (id: number): Promise<Loaded<PlayerCore>> => {
-  try {
-    const data = await remember(`player:${id}`, () => readPlayerCore(id), {
-      tags: ["players"],
-      keep: (player) => player.career.length > 0 && player.unavailable.length === 0,
-    });
-    return { state: "ok", data, meta: { source: "", as_of: null, stale: false } };
-  } catch (error) {
-    if (error instanceof NbaApiError && error.status === 404) return { state: "missing" };
-    console.warn(`[stats] player ${id}: ${error instanceof Error ? error.message : String(error)}`);
-    return { state: "down" };
-  }
+  const reader = await visitorReader();
+  return rememberMissing(`player:${id}`, async () => {
+    try {
+      const data = await remember(`player:${id}`, () => readPlayerCore(id, reader), {
+        tags: ["players"],
+        keep: (player) => player.career.length > 0 && player.unavailable.length === 0,
+      });
+      return { state: "ok", data, meta: NO_META };
+    } catch (error) {
+      return toFailure(error, `player ${id}`);
+    }
+  });
 });
 
-export const getGameLog = cache((id: number, season: string, seasonType: SeasonType): Promise<Loaded<GameLogRow[]>> =>
-  loadStats<GameLogRow[]>(query(`/v1/players/${id}/gamelog`, { season, season_type: seasonType }), {
-    tags: ["players"],
-  }),
+export const getGameLog = cache(
+  async (id: number, season: string, seasonType: SeasonType): Promise<Loaded<GameLogRow[]>> => {
+    if (!isSupportedSeason(season, currentSeason())) return MISSING_RESULT;
+    return loadStats<GameLogRow[]>(query(`/v1/players/${id}/gamelog`, { season, season_type: seasonType }), {
+      reader: await visitorReader(),
+      tags: ["players"],
+    });
+  },
 );
 
-type NameMatch = { id: number | null };
-
-// "/players/lebron-james" -> 2544. Two lookups have to agree before we say there is no
-// such player: the name resolver answers "no match" while it is still loading its list.
-export const findPlayerId = cache(async (slug: string): Promise<Loaded<NameMatch>> => {
-  const meta = { source: "", as_of: null, stale: false };
-  if (/^\d{1,10}$/.test(slug)) return { state: "ok", data: { id: Number(slug) }, meta };
+// "/players/lebron-james" -> 2544
+export const findPlayerId = cache(async (rawName: string): Promise<Loaded<number>> => {
+  const slug = slugifySegment(rawName);
   const name = unslugifySegment(slug);
-  if (!name || containsBannedTerm(name)) return { state: "missing" };
-  try {
-    const match = await remember<NameMatch>(
-      `player-name:${slug.toLowerCase()}`,
-      async () => {
-        const resolved = await nbaFetchEnvelope<{ player?: { id?: number | null } | null }>(
-          query("/v1/resolve", { player: name }),
-          { anonymous: true, cache: "no-store" },
-        );
-        if (resolved.data?.player?.id) return { id: resolved.data.player.id };
-        if (name.length < 2) return { id: null };
-        const suggested = await nbaFetchEnvelope<{ type: string; id: number; name: string }[]>(
-          query("/v1/search/suggestions", { q: name.slice(0, 80), limit: 8 }),
-          { anonymous: true, cache: "no-store" },
-        );
-        const hit = suggested.data.find(
-          (entry) => entry.type === "player" && slugifySegment(entry.name) === slugifySegment(name),
-        );
-        return { id: hit?.id ?? null };
-      },
-      { tags: ["players"], keep: (value) => value.id !== null, revalidate: 86_400 },
-    );
-    return match.id === null ? { state: "missing" } : { state: "ok", data: match, meta };
-  } catch (error) {
-    if (error instanceof NbaApiError && error.status === 404) return { state: "missing" };
-    console.warn(`[stats] name lookup: ${error instanceof Error ? error.message : String(error)}`);
-    return { state: "down" };
-  }
+  if (!isNameSlug(slug) || containsBannedTerm(name)) return MISSING_RESULT;
+  const reader = await visitorReader();
+  return rememberMissing(`player-name:${slug}`, async () => {
+    try {
+      const id = await remember<number>(
+        `player-name:${slug}`,
+        async () => {
+          const resolved = await nbaFetchEnvelope<{ player?: { id?: number | null } | null }>(
+            query("/v1/resolve", { player: name }),
+            { reader, cache: "no-store" },
+          );
+          if (resolved.data?.player?.id) return resolved.data.player.id;
+          // The resolver also answers "no match" while its name list is loading.
+          const { players, confirmed } = await searchPlayers(name, reader);
+          const match = players.find((player) => slugifySegment(player.name) === slug);
+          if (match) return match.id;
+          throw confirmed
+            ? new NbaApiError(`no player named ${slug}`, 404)
+            : new StatsUnavailable("player search is not ready");
+        },
+        { tags: ["players"], keep: () => true, revalidate: 86_400 },
+      );
+      return { state: "ok", data: id, meta: NO_META };
+    } catch (error) {
+      return toFailure(error, "name lookup");
+    }
+  });
 });
-
-export { hasContent };

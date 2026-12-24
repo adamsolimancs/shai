@@ -64,6 +64,19 @@ describe("trusted visitor forwarding", () => {
     expect((await backendHeaders()).has("x-shai-visitor-id")).toBe(false);
   });
 
+  it("never forwards a caller's shared-read claim or sends both identities", async () => {
+    vi.stubEnv("VERCEL", "1");
+    incoming.headers.mockResolvedValue(new Headers({ "x-vercel-forwarded-for": "192.0.2.1" }));
+    const { backendHeaders, readerHeaders } = await import("@/lib/backendHeaders");
+    const visitor = await backendHeaders({ "x-shai-shared-read": "1" });
+    expect(visitor.has("x-shai-shared-read")).toBe(false);
+    expect(visitor.get("x-shai-visitor-id")).toBe(identity("192.0.2.1"));
+    const shared = readerHeaders("shared", { "x-shai-visitor-id": "a".repeat(64) });
+    expect(shared.get("x-shai-shared-read")).toBe("1");
+    expect(shared.has("x-shai-visitor-id")).toBe(false);
+    expect([...readerHeaders({ visitor: null }).keys()]).toEqual(["x-api-key"]);
+  });
+
   it("propagates the same identity through stats and account requests", async () => {
     vi.stubEnv("VERCEL", "1");
     incoming.headers.mockResolvedValue(new Headers({ "x-vercel-forwarded-for": "192.0.2.1" }));

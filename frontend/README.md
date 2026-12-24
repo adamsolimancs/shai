@@ -30,9 +30,12 @@ by default), including response body reads. Search uses its own 5-second deadlin
 Timed-out profile saves show an error; sign-in retains its existing fallback when
 account synchronization is unavailable.
 
-Visitor limits use a server-generated HMAC of the trusted client IP for per-visitor
-calls: search and accounts. Stats pages are shared by everyone and cached, so those
-reads carry no visitor identity. On Vercel, `x-vercel-forwarded-for` is the
+Each backend call says whose rate limit it uses. Reads the app itself chooses (today's
+scores, standings, leaders, news, the 30 teams) send `x-shai-shared-read: 1`. Reads a
+visitor chooses (a player, a box score, a date, a past season, search, accounts) send
+`x-shai-visitor-id`, a server-generated HMAC of the trusted client IP, so one person
+cannot use up everyone's budget. The two are never sent together, and the identity is
+never part of a cached value or its key. On Vercel, `x-vercel-forwarded-for` is the
 source. Other hosts must explicitly set `TRUSTED_CLIENT_IP_HEADER` **only** when
 their ingress overwrites that header and clients cannot reach the origin directly.
 No header is trusted by default on other hosts; those calls use backend peer and
@@ -92,7 +95,10 @@ being awake. The rules live in `lib/statsCache.ts`:
 - Good answers are kept in Next's persistent data cache. After an hour they are still
   served straight away while a fresh copy loads in the background, and they stay if
   that fails.
-- Failures and empty lists are never stored.
+- Failures and empty lists are never stored. A confirmed "no such player or box score"
+  is remembered for ten minutes.
+- Names, ids, dates and seasons from the URL are checked in `lib/validate.ts` before any
+  request is made.
 - A page with nothing to show renders `WakingUp`, which retries by itself.
 - `next dev` skips this cache, so new data shows on the next reload.
 

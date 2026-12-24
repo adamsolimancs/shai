@@ -1,4 +1,4 @@
-import { backendHeaders, serviceHeaders } from "@/lib/backendHeaders";
+import { backendHeaders, readerHeaders, type Reader } from "@/lib/backendHeaders";
 import { seasonForDate } from "@/lib/seasons";
 
 const API_BASE_URL = process.env.BACKEND_API_BASE_URL || "http://localhost:8080";
@@ -52,9 +52,9 @@ export const DEFAULT_SEASON = process.env.NBA_DEFAULT_SEASON?.trim() || seasonFo
 type NbaFetchInit = RequestInit & {
   next?: { revalidate?: number };
   timeoutMs?: number;
-  // Shared (cached) reads must not carry one visitor's identity, and must not read
-  // request headers: that is not allowed inside a cache scope.
-  anonymous?: boolean;
+  // Cached reads pass this in, because request headers cannot be read inside a cache
+  // scope. Without it the current visitor is looked up from the request.
+  reader?: Reader;
 };
 
 export async function nbaFetchEnvelope<T>(
@@ -65,9 +65,9 @@ export async function nbaFetchEnvelope<T>(
     throw new Error("BACKEND_API_KEY must be set to call the backend.");
   }
 
-  const { timeoutMs, anonymous, ...initRest } = init ?? {};
-  const requestHeaders = anonymous
-    ? serviceHeaders(initRest.headers)
+  const { timeoutMs, reader, ...initRest } = init ?? {};
+  const requestHeaders = reader
+    ? readerHeaders(reader, initRest.headers)
     : await backendHeaders(initRest.headers);
   const url = path.startsWith("http") ? path : `${API_BASE_URL}${path}`;
   const hasRevalidate = typeof initRest?.next?.revalidate === "number";
