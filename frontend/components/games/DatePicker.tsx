@@ -5,6 +5,8 @@ import { useRef, useTransition } from "react";
 
 import { isIsoDate } from "@/lib/dates";
 
+const FIRST_DATE = "1996-10-01";
+
 // The browser's own date field: familiar, keyboard friendly, and a proper picker on phones.
 export default function DatePicker({ value }: { value: string }) {
   const router = useRouter();
@@ -12,7 +14,7 @@ export default function DatePicker({ value }: { value: string }) {
   const last = useRef(value);
 
   const go = (next: string) => {
-    if (!isIsoDate(next) || next === last.current || next < "1996-10-01") return;
+    if (!isIsoDate(next) || next === last.current || next < FIRST_DATE) return;
     last.current = next;
     startTransition(() => router.push(`/scores?date=${next}`));
   };
@@ -24,11 +26,9 @@ export default function DatePicker({ value }: { value: string }) {
         key={value}
         type="date"
         defaultValue={value}
-        min="1996-10-01"
-        // Typing a year passes through years like 0002, so wait for Enter or blur there.
-        onChange={(event) => {
-          if (Number(event.target.value.slice(0, 4)) > 1996) go(event.target.value);
-        }}
+        min={FIRST_DATE}
+        // Typing a year passes through years like 0002, which `go` ignores.
+        onChange={(event) => go(event.target.value)}
         className="field h-11 w-auto text-base sm:text-sm"
       />
     </label>

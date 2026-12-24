@@ -279,7 +279,7 @@ export default function SearchCombobox({ className }: { className?: string }) {
 
 function SearchPanel({ children }: { children: ReactNode }) {
   return (
-    <div className="panel absolute right-0 top-[calc(100%+0.375rem)] z-50 max-h-[70vh] w-full min-w-72 overflow-y-auto shadow-popover">
+    <div className="panel absolute left-0 top-[calc(100%+0.375rem)] z-50 max-h-[70vh] w-full min-w-[min(18rem,calc(100vw-6rem))] overflow-y-auto shadow-popover">
       {children}
     </div>
   );

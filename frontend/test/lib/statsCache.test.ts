@@ -243,33 +243,19 @@ describe("player lookups", () => {
     expect(await (await queries()).findPlayerId("lebron-james")).toMatchObject({ state: "ok", data: 2544 });
   });
 
-  it("double-checks an empty resolver before giving up", async () => {
-    backend({
-      "/v1/resolve": () => ok({ player: null }),
-      "/v1/search/suggestions": () => ok([{ type: "player", id: 2544, name: "LeBron James" }]),
-    });
-    expect(await (await queries()).findPlayerId("lebron-james")).toMatchObject({ state: "ok", data: 2544 });
-  });
-
-  it("does not trust an empty search that never reached the database", async () => {
-    backend({ "/v1/resolve": () => ok({ player: null }), "/v1/search/suggestions": () => ok([], "memory") });
-    expect(await (await queries()).findPlayerId("nobody-atall")).toEqual({ state: "down" });
-    expect(store.size).toBe(0);
-  });
-
   it("remembers a confirmed miss for about ten minutes", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-24T12:00:00Z") });
-    const calls = backend({ "/v1/resolve": () => ok({ player: null }), "/v1/search/suggestions": () => ok([]) });
+    const calls = backend({ "/v1/resolve": () => ok({ player: null }) });
     const find = async () => {
       vi.resetModules();
       return (await queries()).findPlayerId("nobody-atall");
     };
     expect(await find()).toEqual({ state: "missing" });
     expect(await find()).toEqual({ state: "missing" });
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(1);
     vi.advanceTimersByTime(10 * 60_000);
     await find();
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(2);
   });
 
   it("remembers a box score the backend answered 404 for, but not one that failed", async () => {
@@ -287,12 +273,12 @@ describe("player lookups", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("needs a live database before it calls a player id unknown", async () => {
+  it("calls a player id unknown only when every lookup was answered", async () => {
     const nobody = { "/v1/resolve": () => ok({ player: null }), "/info": () => ok(null) };
-    backend({ ...nobody, "/v1/search/suggestions": () => ok([], "memory") });
+    backend({ ...nobody, "/career": asleep });
     expect(await (await queries()).getPlayerCore(1999999)).toEqual({ state: "down" });
     vi.resetModules();
-    backend({ ...nobody, "/v1/search/suggestions": () => ok([{ type: "player", id: 2544, name: "LeBron James" }]) });
+    backend({ ...nobody, "/career": () => ok([]) });
     expect(await (await queries()).getPlayerCore(1999999)).toEqual({ state: "missing" });
   });
 

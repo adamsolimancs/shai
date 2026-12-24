@@ -195,16 +195,6 @@ export type PlayerCore = {
   unavailable: ("career" | "playoffs" | "awards")[];
 };
 
-// The database search says "db" only when the database really answered. Without that, an
-// empty result may just mean the backend is still starting, which is not a "no".
-async function searchPlayers(text: string, reader: Reader) {
-  const { data, meta } = await nbaFetchEnvelope<{ type: string; id: number; name: string }[]>(
-    query("/v1/search/suggestions", { q: text, limit: 8 }),
-    { reader, cache: "no-store" },
-  );
-  return { players: (data ?? []).filter((entry) => entry.type === "player"), confirmed: meta?.source === "db" };
-}
-
 async function readPlayerCore(id: number, reader: Reader): Promise<PlayerCore> {
   const base = `/v1/players/${id}`;
   const requests = await Promise.all([
@@ -221,10 +211,9 @@ async function readPlayerCore(id: number, reader: Reader): Promise<PlayerCore> {
   const careerData = dataOr(career, []) ?? [];
 
   if (!name && !careerData.length) {
-    // Nothing identified this id. That is an answer only if every lookup was answered by
-    // a backend whose database is up; a name everyone knows is the cheapest way to check.
-    const answered = [info, career, resolved].every((result) => result.state !== "down");
-    if (answered && (await searchPlayers("james", reader)).confirmed) {
+    // The backend answers 503 when its database is down, so empty answers are a real "no".
+    // One failed lookup is enough to doubt it.
+    if ([info, career, resolved].every((result) => result.state !== "down")) {
       throw new NbaApiError(`player ${id} not found`, 404);
     }
     throw new StatsUnavailable("stats service unavailable", longestWait(requests));
@@ -288,13 +277,7 @@ export const findPlayerId = cache(async (rawName: string): Promise<Loaded<number
             { reader, cache: "no-store" },
           );
           if (resolved.data?.player?.id) return resolved.data.player.id;
-          // The resolver also answers "no match" while its name list is loading.
-          const { players, confirmed } = await searchPlayers(name, reader);
-          const match = players.find((player) => slugifySegment(player.name) === slug);
-          if (match) return match.id;
-          throw confirmed
-            ? new NbaApiError(`no player named ${slug}`, 404)
-            : new StatsUnavailable("player search is not ready");
+          throw new NbaApiError(`no player named ${slug}`, 404);
         },
         { tags: ["players"], keep: () => true, revalidate: 86_400 },
       );
