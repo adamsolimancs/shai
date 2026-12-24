@@ -80,7 +80,7 @@ export default async function StatsSearchPage({ searchParams }: {
         <>
           <form action="/stats-search" method="get" className="space-y-3">
             <div className="flex flex-col gap-2 sm:flex-row">
-              <label className="sr-only" htmlFor="overnight-question">Ask about the selected slate</label>
+              <label className="sr-only" htmlFor="overnight-question">Ask about this day’s games</label>
               <input key={question} id="overnight-question" name="q" defaultValue={question} maxLength={250}
                 className="field min-w-0 flex-1" required />
               <input type="hidden" name="date" value={slate.date} />
@@ -96,7 +96,7 @@ export default async function StatsSearchPage({ searchParams }: {
             </div>
           </form>
 
-          <nav aria-label="Available slates" className="flex flex-wrap gap-3 text-sm">
+          <nav aria-label="Days" className="flex flex-wrap gap-3 text-sm">
             {slates.map(item => (
               <a key={item.date} aria-current={item.date === slate.date ? "page" : undefined}
                 href={questionLink(item.date, question)}
@@ -114,7 +114,7 @@ export default async function StatsSearchPage({ searchParams }: {
               </h2>
               {intent.maxMinutes !== undefined && <p>Players under {intent.maxMinutes} minutes</p>}
               {intent.kind === "relative" && <p className="text-sm text-muted">
-                Compared with each player’s average in available regular-season games before this slate.
+                Compared with each player’s average in available regular-season games before this date.
               </p>}
               {results.length === 0 && <p>No player lines match this question.</p>}
               <ol className="panel divide-y divide-line">
