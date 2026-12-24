@@ -6,7 +6,7 @@ const PORT = 3102;
 const FIXTURE_PORT = '18082';
 export default defineConfig<{ backendUrl: string }>({
   testDir: './e2e',
-  testMatch: 'cold-start.spec.ts',
+  testMatch: ['cold-start.spec.ts', 'production.spec.ts'],
   fullyParallel: false,
   workers: 1,
   outputDir: '/tmp/shai-e2e-production',
@@ -20,6 +20,8 @@ export default defineConfig<{ backendUrl: string }>({
       env: {
         NEXT_DIST_DIR: '.next-e2e-production', BACKEND_API_BASE_URL: `http://127.0.0.1:${FIXTURE_PORT}`, BACKEND_API_KEY: 'fixture-key',
         AUTH_SECRET: 'fixture-only-auth-secret', AUTH_TRUST_HOST: 'true', REVALIDATE_SECRET: 'fixture-revalidate-secret',
+        // Without these nothing can reach Google, even with real keys in .env.local.
+        GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '',
         HOOPR_POC_ENABLED: 'false', VERCEL: '', TRUSTED_CLIENT_IP_HEADER: 'x-fixture-client-ip',
       },
     },

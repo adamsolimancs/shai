@@ -23,7 +23,7 @@ import { currentSeason, findPlayerId, getGameLog, getPlayerCore, type PlayerCore
 import { FIRST_SEASON, pickSeasonType, type SeasonType } from "@/lib/seasons";
 import { dataOr, type Down, type Loaded } from "@/lib/statsCache";
 import { teamByAbbreviation, teamById, teamFullName, teamHref } from "@/lib/teams";
-import { cn } from "@/lib/utils";
+import { cn, decodeSegment } from "@/lib/utils";
 import { parsePlayerId } from "@/lib/validate";
 
 const QUICK_LOOKUP_MS = 2500;
@@ -32,7 +32,7 @@ type Search = { season?: string | string[]; type?: string | string[] };
 type PlayerProps = { params: Promise<{ slug: string }>; searchParams: Promise<Search> };
 
 export async function generateMetadata({ params }: PlayerProps): Promise<Metadata> {
-  const id = parsePlayerId((await params).slug);
+  const id = parsePlayerId(decodeSegment((await params).slug) ?? "");
   const result = id ? await getPlayerCore(id) : null;
   if (result?.state !== "ok" || !result.data.name) return { title: "Player", robots: { index: false } };
   const { name } = result.data;
@@ -45,7 +45,9 @@ export async function generateMetadata({ params }: PlayerProps): Promise<Metadat
 }
 
 export default async function PlayerPage({ params, searchParams }: PlayerProps) {
-  const [{ slug }, search] = await Promise.all([params, searchParams]);
+  const [{ slug: raw }, search] = await Promise.all([params, searchParams]);
+  const slug = decodeSegment(raw);
+  if (slug === null) notFound();
   const id = parsePlayerId(slug);
   // All digits but out of range, so there is no name to look up either.
   if (!id && /^\d+$/.test(slug)) notFound();

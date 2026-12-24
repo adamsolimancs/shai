@@ -19,11 +19,12 @@ import { pickSeason, seasonsThrough } from "@/lib/seasons";
 import { dataOr } from "@/lib/statsCache";
 import { isCurrentIdentity, teamFromSlug, teamFullName, teamHref, teamNameFor, type Franchise } from "@/lib/teams";
 import type { Standing } from "@/lib/types";
+import { decodeSegment } from "@/lib/utils";
 
 type TeamProps = { params: Promise<{ name: string }>; searchParams: Promise<{ season?: string | string[] }> };
 
 export async function generateMetadata({ params }: TeamProps): Promise<Metadata> {
-  const team = teamFromSlug((await params).name);
+  const team = teamFromSlug(decodeSegment((await params).name) ?? "");
   if (!team) return { title: "Team not found" };
   const name = teamFullName(team);
   return {
@@ -35,7 +36,8 @@ export async function generateMetadata({ params }: TeamProps): Promise<Metadata>
 }
 
 export default async function TeamPage({ params, searchParams }: TeamProps) {
-  const [{ name }, query] = await Promise.all([params, searchParams]);
+  const [{ name: raw }, query] = await Promise.all([params, searchParams]);
+  const name = decodeSegment(raw) ?? "";
   const team = teamFromSlug(name);
   if (!team) notFound();
   const current = currentSeason();

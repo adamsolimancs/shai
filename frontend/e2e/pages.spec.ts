@@ -20,12 +20,22 @@ test.describe('addresses', () => {
     ['/teams/lal', '/teams/los-angeles-lakers'],
     ['/teams/Lakers', '/teams/los-angeles-lakers'],
     ['/teams/1610612747', '/teams/los-angeles-lakers'],
+    ['/teams/Los%20Angeles%20Lakers', '/teams/los-angeles-lakers'],
     ['/teams/lakers?season=2005-06', '/teams/los-angeles-lakers?season=2005-06'],
     ['/teams/lakers?season=1950-51', '/teams/los-angeles-lakers'],
   ]) {
     test(`${decodeURIComponent(from)} moves for good to ${to}`, async ({ page }) => {
       const response = await page.request.get(from, { maxRedirects: 0 });
       expect([response.status(), response.headers().location]).toEqual([308, to]);
+    });
+  }
+
+  // Broken encodings are in production.spec.ts: the development server treats them differently.
+  for (const path of ['/players/nobody%20at%20all', '/players/LeBron%2520James', '/players/%20', '/players/99999999', '/teams/Seattle%20SuperSonics', '/boxscore/0022600422%20', '/boxscore/123']) {
+    test(`${path} leads nowhere`, async ({ page }) => {
+      expect((await open(page, path))?.status()).toBe(404);
+      await expect(page.getByRole('main').getByRole('link').first()).toBeVisible();
+      await checkPage(page);
     });
   }
 });
