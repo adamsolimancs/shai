@@ -126,13 +126,15 @@ for (const { path, part, notice, endpoint } of [
   { path: '/scores', part: 'games', notice: 'There have been a lot of requests in the last minute.', endpoint: '/v1/games' },
   { path: '/?offseason=0', part: 'leaders', notice: 'Leaders are still loading.', endpoint: '/v1/league/leaders' },
   { path: '/?offseason=0', part: 'standings', notice: 'Standings are still loading.', endpoint: '/v1/league_standings' },
+  { path: '/players/2544', part: 'playoffs', notice: 'LeBron James', endpoint: '/v1/players/2544/career' },
+  { path: '/teams/los-angeles-lakers', part: 'roster', notice: 'Player stats are still loading.', endpoint: '/v1/players/stats' },
 ]) {
   test(`${path}: a limit on ${part} is waited out instead of hammered`, async ({ page, backend }) => {
     const asked = async () => (await backend.requests()).filter((request) => request.path === endpoint).length;
     await backend.set({ [part]: 'limited' });
     await page.clock.install();
     await open(page, path);
-    await expect(page.getByText(notice)).toBeVisible();
+    await expect(page.getByRole('main').getByText(notice).first()).toBeVisible();
     const first = await asked();
     expect(first).toBeGreaterThan(0);
     await page.clock.runFor(25_000);

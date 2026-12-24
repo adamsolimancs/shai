@@ -117,7 +117,7 @@ async function Player({ id, search }: { id: number; search: Search }) {
         </Section>
       ) : null}
       {rating ? <Rating value={rating} /> : null}
-      {player.unavailable.length ? <RetryQuietly /> : null}
+      {player.unavailable.length ? <RetryQuietly retryAfter={player.retryAfter} /> : null}
     </div>
   );
 }

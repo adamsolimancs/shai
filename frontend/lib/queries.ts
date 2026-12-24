@@ -199,6 +199,8 @@ export type PlayerCore = {
   awards: Award[];
   // Sections whose request failed. The page says so instead of showing them as empty.
   unavailable: ("career" | "playoffs" | "awards")[];
+  // How long the backend asked to wait before trying those again.
+  retryAfter?: number;
 };
 
 async function readPlayerCore(id: number, reader: Reader): Promise<PlayerCore> {
@@ -236,6 +238,7 @@ async function readPlayerCore(id: number, reader: Reader): Promise<PlayerCore> {
     unavailable: (Object.keys(sections) as (keyof typeof sections)[]).filter(
       (section) => sections[section].state === "down",
     ),
+    retryAfter: longestWait(Object.values(sections)),
   };
 }
 
