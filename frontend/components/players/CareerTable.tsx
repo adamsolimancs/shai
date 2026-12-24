@@ -17,6 +17,8 @@ export type CareerPart = {
   career: Totals | null;
   // Why the table is empty or incomplete.
   note: string;
+  // Could not be loaded, which says nothing about whether there are games.
+  down: boolean;
 };
 
 type Mode = "perGame" | "totals";
@@ -58,7 +60,7 @@ function Teams({ line }: { line: SeasonLine }) {
 }
 
 export default function CareerTable({ regular, playoffs }: { regular: CareerPart; playoffs: CareerPart }) {
-  const [kind, setKind] = useState<Kind>(regular.lines.length || !playoffs.lines.length ? "regular" : "playoffs");
+  const [kind, setKind] = useState<Kind>(regular.lines.length || regular.down || !playoffs.lines.length ? "regular" : "playoffs");
   const [mode, setMode] = useState<Mode>("perGame");
   const part = kind === "regular" ? regular : playoffs;
   // Nobody counted Wilt's blocks. A column with nothing in it is left out.
