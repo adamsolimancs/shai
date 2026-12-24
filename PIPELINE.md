@@ -1,13 +1,50 @@
-# Live bootstrap and source investigations
+# How NBA data reaches ShAI
 
-These notes cover the paused live worker. The database is now filled and refreshed by
-the archive importer in [workers/README.md](workers/README.md).
+ShAI refreshes its data once a day, for free, from the
+[SportsDataverse archive](https://github.com/sportsdataverse/sportsdataverse-data).
 
-The staged, resumable bootstrap is implemented in `workers/bootstrap.js` with
-source adapters in `workers/bootstrap-source.js`. The user requested 2026–27 live
-data only, superseding the earlier proposal to load the previous season.
+```
+SportsDataverse archive (rebuilt daily) ─┐
+ESPN scoreboard (final scores)          ─┼─> workers/ingest.js ─> PostgreSQL ─> API ─> website
+Seed files from NBA Stats (yearly)      ─┘
+```
 
-## Production changes completed
+- **When:** the [Daily NBA data](.github/workflows/nba-data.yml) workflow runs four times a
+  day, because GitHub often starts scheduled runs hours late. GitHub runs schedules only
+  from `main`. A run that finds nothing new changes nothing.
+- **What it covers:** games, box scores, standings and team stats from 1996–97 on, and player
+  season averages from 1946–47 on. Scores during a game are not covered.
+- **When it fails:** a run turns red when a game that ended more than 36 hours ago has no
+  verified box score, when a file is damaged, or when the database cannot be written. The run
+  summary says which.
+- **If it needs a hand:** run the workflow from the Actions tab, or run
+  `node --env-file=worker.env ingest.js daily` from `workers/`. Every command can be run again.
+
+Read next:
+
+- [workers/README.md](workers/README.md) has the commands and what to know about the data.
+- [database/DATA_SOURCES.md](database/DATA_SOURCES.md) has the source of every table, the
+  licenses and the credit line.
+
+## History: other sources that were tried
+
+Nothing below describes the running system. These are dated notes from October and November
+2026, when the site read stats.nba.com directly. They are kept because they record which
+sources work from where.
+
+| Tried | Outcome |
+| --- | --- |
+| stats.nba.com from GitHub Actions | Requests time out. Notes below. |
+| [stats.nba.com from Render](workers/HOSTED_BACKEND_QUALIFICATION.md) | The test request failed. |
+| [stats.nba.com from a Mac at home](workers/SELF_HOSTED.md) | Works while the Mac is awake. Paused, and still the only path to live scores. |
+| [API-NBA](workers/API_NBA_LIVE_EVALUATION.md) | The free key works, with 100 requests a day. One of the tested box scores was incomplete. Not adopted. |
+| [Paid providers and hosting](workers/PRODUCTION_OPTIONS.md) | USD 15 to 40 a month. Not needed for daily data. |
+
+The rest of this page is the log of the paused live worker. The staged, resumable bootstrap
+is in `workers/bootstrap.js`, with source adapters in `workers/bootstrap-source.js`. It loads
+2026–27 only.
+
+### Production changes completed
 
 - Applied `202610250001_boxscore_snapshot_read.sql` semantics to the existing Neon
   production branch, after a temporary-branch rehearsal. Verified stable reads,
@@ -33,7 +70,7 @@ The core bootstrap returned `complete: true`. Five failed checkpoints from earli
 optional leaderboard attempts remain visible as evidence of the unavailable
 upstream enrichment, which is no longer part of the default live-data run.
 
-## Source-access evidence
+### Source-access evidence
 
 Using the pinned nba_api version locally, game lists, player/team season stats,
 standings, the stats V3 scoreboard, and traditional/summary V3 box scores were
@@ -48,7 +85,7 @@ No synthetic/derived official rankings were inserted.
 These local checks do not establish access from a cloud network. GitHub-hosted
 runner verification is recorded below. [nba_api request guidance](https://github.com/swar/nba_api/blob/master/docs/nba_api/stats/examples.md)
 
-## GitHub Actions verification
+### GitHub Actions verification
 
 The implementation was committed and pushed to `adam` (`b92f50d`, with source
 diagnostics added in `0e46274` and `4fa491a`). Manual runs bypass the time gate;
@@ -85,7 +122,7 @@ fix this and can add request pressure. The user subsequently chose the Mac as
 the ingestion host; the native service deployment is recorded below.
 [nba_api hosting guidance](https://github.com/swar/nba_api#rate-limits-and-hosting)
 
-## Recheck after Actions secret cleanup
+### Recheck after Actions secret cleanup
 
 Repository `NBA_SEASON` was updated to `2026-27`; obsolete `SUPABASE_URL`,
 `SUPABASE_SECRET_KEY`, `SUPABASE_SCHEMA` and unused `NODE_ENV` entries were removed.
@@ -117,7 +154,7 @@ season-validation or JSON parsing failure on the failing stats request: the
 request stalled waiting for its HTTP response. The CDN parser errors are instead
 explained by its explicit HTML 403 response, which also occurs on the Mac.
 
-### Why the old green runs are different
+#### Why the old green runs are different
 
 [Run #215](https://github.com/adamsolimancs/shai/actions/runs/20701002953) on
 January 4 was successful, at commit `cc047c157a51ea5418a4c95c06d4c813baa00dba`.
@@ -136,7 +173,7 @@ successfully to refresh data and restore the failed test's checkpoints. The new
 read-only network diagnostic and offline tests are committed/pushed separately;
 the pending health-report/native-service source changes remain local.
 
-## Mac ingestion service
+### Mac ingestion service
 
 The user selected this Mac while awake and online. A private Python 3.11.16
 environment with nba_api 1.11.4 passed all core stats source checks. A native
@@ -166,7 +203,7 @@ Recurring GitHub ingestion also remained disabled. The plist, private files,
 pinned release and checkpoints were retained. See the [pause and Render investigation](workers/HOSTED_BACKEND_QUALIFICATION.md#current-mac-worker-state)
 and [self-hosted runbook](workers/SELF_HOSTED.md#resuming-the-paused-macos-service).
 
-## Validation completed
+### Validation completed
 
 - 59 worker tests passed, including a regression requiring scoreboard availability
   for a successful source check. Worker tests and the empty-database integration
@@ -188,7 +225,7 @@ and [self-hosted runbook](workers/SELF_HOSTED.md#resuming-the-paused-macos-servi
   games, standings, player stats, team stats and a recent box score, with direct
   NBA fetching disabled. Readiness's actual database probe passed.
 
-## Score/status correctness
+### Score/status correctness
 
 The backend now reads scores and the published box-score status in one SQL
 statement snapshot. This avoids losing Final/live status when serving games from
@@ -197,7 +234,7 @@ date-based fallback after midnight, and the default score cards render the statu
 label. These changes were checked with component, browser and actual-database API
 tests. These source changes are pushed to `adam` and await application deployment.
 
-## Running and scheduling
+### Running and scheduling
 
 See `workers/README.md` for commands and checkpoint windows. The tracked ingestion
 workflow invokes the focused runner every five minutes in the evening/late

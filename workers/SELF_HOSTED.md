@@ -1,6 +1,12 @@
 # Self-hosted live ingestion
 
-The production worker can run as a native user service on a machine with tested
+> **Paused since October 2026.** The site does not need this service. Its data comes from the
+> daily archive import, described in [PIPELINE.md](../PIPELINE.md). Use this page only to bring
+> back scores during games, which needs a computer at home that stays awake. Running it next to
+> the daily import has not been tested. Both take the same writer lease, so they never write at
+> the same time.
+
+The live worker can run as a native user service on a machine with tested
 NBA stats access. It uses the existing resumable bootstrap, 2026–27-only data,
 shared Upstash lease and transactional Neon publication. It does not execute
 GitHub Actions jobs or automatically pull development changes.

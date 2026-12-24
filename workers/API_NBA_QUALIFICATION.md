@@ -1,5 +1,8 @@
 # API-NBA qualification
 
+> **History, October 2026.** API-NBA was not adopted. The site's data now comes from the
+> daily archive import. Start with [PIPELINE.md](../PIPELINE.md).
+
 **Follow-up:** [Live evaluation](API_NBA_LIVE_EVALUATION.md) on October 26 found
 that the free key can retrieve current live games, date-only game lists and
 game-ID statistics. The season-wide rejection below is endpoint/query-specific;

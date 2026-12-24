@@ -1,5 +1,9 @@
 # Hosted backend qualification
 
+> **History, October 2026.** The test request from Render failed, so this route was
+> dropped. The site's data now comes from the daily archive import. Start with
+> [PIPELINE.md](../PIPELINE.md).
+
 The Actions `BACKEND_API_BASE_URL` secret points to
 `https://nbai-9ef6.onrender.com`. The API key remains in Actions and is never
 included in diagnostic output.

@@ -44,14 +44,36 @@ What to know about the data:
   final does not count in the standings. Preseason and All-Star games are not stored.
 - Scheduled games have empty scores.
 - Box scores list players who played. Starters are marked from 2017–18 on.
+- Seasons before 1996–97 have player averages and totals only. No free source has complete
+  games or standings for them. Statistics the NBA did not record yet are empty, never zero:
+  minutes before 1951–52, steals and blocks before 1973–74, turnovers before 1977–78, threes
+  before 1979–80. A season with a club that folded has no team.
+- A traded player has one row per season, under his last team.
+- Team turnovers in box scores include the ones charged to the team, which only ESPN
+  publishes. For 2017–18 they are the players' turnovers only.
 - League leaders are derived. `map_leaders` documents the qualification rules.
 - Arena names are stored for the current season only, and quarter scores where ESPN has them.
 
-`nba_archive/seeds/` holds facts the archive lacks: player bios, awards, starts before
-2017–18 and team details. `enrich_nba.py` collects them from stats.nba.com, slowly and
-only from a home network. Run it again after the season's awards are announced.
+### Seed files
+
+`nba_archive/seeds/` holds facts the archive lacks: player bios, awards, season totals before
+1996–97, starts before 2017–18 and team details. `daily` and `backfill` load them, so
+production never needs stats.nba.com.
+
+`enrich_nba.py` collects them, one request at a time and only from a home network. It keeps
+every response in `CACHE`, so it can be stopped and started again. Run it once a year, after
+the season's awards are announced, with a new `CACHE` directory. It takes about three hours.
+`build` refuses to replace a seed with a shorter one. Commit the changed seeds:
+
+```sh
+python3 -m pip install nba_api==1.11.4
+python3 enrich_nba.py fetch CACHE --season 2026-27
+python3 enrich_nba.py build CACHE
+```
 
 ## Paused live worker (2026–27)
+
+Everything from here to the hoopR preview is about the paused worker, not the daily import.
 
 `bootstrap.js` reads stats.nba.com directly. It is paused because that site blocks cloud
 servers. It is the only path to scores during a game, and needs a machine at home. It
@@ -157,7 +179,7 @@ paused during the Render investigation. Both recurring runners are paused. The
 [self-hosted runbook](SELF_HOSTED.md) covers a restart on an awake, online Mac,
 and the [pipeline notes](../PIPELINE.md) record past verification.
 
-## Read-only health and coverage report
+### Read-only health and coverage report
 
 ```sh
 cd workers
@@ -245,7 +267,7 @@ establish player/standings source freshness, validate every stat, or inspect
 Redis/application serving freshness. `healthy` means these documented checks
 pass; it is not a claim of complete league data or upstream availability.
 
-## Bootstrap validation
+### Bootstrap validation
 
 ```sh
 npm run test
@@ -266,13 +288,13 @@ stale/future/unknown observations, failed/running stages, optional failures,
 zero-game/off-day states, missing box scores/player lines, invalid snapshots,
 and New York calendar boundaries without network services or credentials.
 
-## Legacy runner behavior
+### Legacy runner behavior
 
 The following sections describe direct `worker-live.js` cron/live execution, not
 the focused bootstrap entrypoint above.
 
 
-## Cron outcomes
+### Cron outcomes
 
 A cron run is successful only when every due refresh completes. Each scheduled task has an outcome in `ingestion_state.last_cursor.task_outcomes` on the `nba_api` / `cron_budget` row: `ok`, `failed`, `skipped`, or `not_started`. Interval skips and deliberate maintenance-budget skips are neutral. A runtime-budget abort marks the remaining tasks `not_started` with reason `budget_exhausted`.
 
@@ -282,7 +304,7 @@ Successful fallback reads remain successful. Optional advanced-boxscore enrichme
 
 `npm run test` includes subprocess simulations that exercise the actual CLI completion handler and ingestion-state serialization with local service fixtures: failed scoreboard refresh, successful and skipped tasks, state-read failure, budget abort, and a failed concurrent item. They assert recorded states and process exit codes without live NBA or database access.
 
-## Cron concurrency
+### Cron concurrency
 
 GitHub Actions uses the `production-ingestion` concurrency group with `cancel-in-progress: false`. The worker also requires shared Upstash Redis in cron mode and acquires a lease before reading its scheduling cursor. Every cron writer targeting the same database must use the same Redis instance and `DATABASE_SCHEMA`; the lease key is derived from the database host, database name, and schema without including credentials.
 

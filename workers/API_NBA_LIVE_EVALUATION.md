@@ -1,5 +1,8 @@
 # API-NBA live evaluation — October 26, 2026
 
+> **History, October 2026.** API-NBA was not adopted. The site's data now comes from the
+> daily archive import. Start with [PIPELINE.md](../PIPELINE.md).
+
 The free API-SPORTS key works from GitHub Actions for current live games,
 date-only game queries, game IDs, team box scores and player game statistics.
 The earlier rejected season-wide request did **not** establish a blanket
