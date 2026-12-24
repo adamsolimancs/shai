@@ -35,7 +35,9 @@ jobs:
             workers:
               - 'workers/**'
               - '.github/workflows/ingest.yml'
-              - '.github/workflows/hoopr.yml'
+              - '.github/workflows/nba-data.yml'
+              - 'database/schema.sql'
+              - 'database/supabase/migrations/**'
               - '.github/workflows/ci.yml'
 
   backend:
@@ -140,13 +142,14 @@ jobs:
       - name: Worker tests
         run: npm run test
 
-      - name: Offline Python worker tests
-        run: |
-          python -m pip install nba_api==1.11.4
-          python -m unittest discover -s tests
-
       - name: Install local services for worker integration
         run: sudo apt-get update && sudo apt-get install -y redis-server redis-tools postgresql postgresql-contrib
+
+      - name: Offline Python worker tests
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python -m pip install -r requirements.txt nba_api==1.11.4
+          python -m unittest discover -s tests
 
       - name: Real Redis lease integration
         run: npm run test:lease-integration

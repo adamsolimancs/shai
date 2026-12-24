@@ -1,11 +1,62 @@
 # Ingestion workers
 
-## Current live-data bootstrap (2026–27)
+## NBA data import
 
-`bootstrap.js` is the scheduled/current entrypoint. It imports only 2026–27
-regular-season data and a two-calendar-day window of played box scores. It has
-no previous-season, career, bio, awards, or historical backfill stages.
-`worker-live.js` remains the shared source/normalization library and legacy runner.
+`import_archive.py` fills the database from the [SportsDataverse](https://github.com/sportsdataverse/sportsdataverse-data)
+archive (CC BY 4.0), which carries NBA ids and NBA numbers for 1996–97 onward and is
+rebuilt every day around 15:00 UTC. It costs nothing and works from GitHub Actions,
+where stats.nba.com is blocked.
+
+```sh
+python3 -m pip install -r requirements.txt   # Python 3.11
+node --env-file=worker.env ingest.js daily                # refresh the current season
+node --env-file=worker.env ingest.js backfill 1997 2027   # seasons, by the year they end in
+```
+
+`ingest.js` holds the shared Redis writer lease while the import runs, then clears the
+cached API responses the changes made out of date. With `REVALIDATE_URL` (the site's
+`/api/revalidate` address) and `REVALIDATE_SECRET` set, it also refreshes the website.
+To check the stored history without writing anything, run `import_archive.py verify` with
+`DATABASE_URL` set. After a migration or a manual fix, `ingest.js clear-cache` drops every
+cached API response and leaves rate limits alone.
+
+Both modes use the same mapping in `nba_archive/`, and a season is written in one
+transaction. Rows are only rewritten when their values change, and an empty value never
+replaces a stored one, so any command can be run again. `backfill` skips seasons already
+imported from the same files. Use `--force` to import them anyway, and `--cache DIR` to
+keep the downloads.
+
+The **Daily NBA data** workflow (`nba-data.yml`) runs `daily` four times a day, because
+GitHub often starts scheduled runs hours late. ESPN's public scoreboard supplies final
+scores until the archive has the box scores.
+
+A run fails when a game that ended more than 36 hours ago has no verified box score, when
+a file is damaged, or when the database cannot be written. A damaged file only holds back
+its own tables. Anything else, such as standings that are one night behind, is a warning in
+the run summary.
+
+What to know about the data:
+
+- A box score is published when both teams' totals match the final score. If the player
+  points do not match, a new game waits up to three days for a correction and is then
+  published with a warning. Two old games never matched: `0029800661` and `0029900712`.
+- `games.season_type` is `Regular Season`, `Playoffs`, `Play-In` or `NBA Cup`. The NBA Cup
+  final does not count in the standings. Preseason and All-Star games are not stored.
+- Scheduled games have empty scores.
+- Box scores list players who played. Starters are marked from 2017–18 on.
+- League leaders are derived. `map_leaders` documents the qualification rules.
+- Arena names are stored for the current season only, and quarter scores where ESPN has them.
+
+`nba_archive/seeds/` holds facts the archive lacks: player bios, awards, starts before
+2017–18 and team details. `enrich_nba.py` collects them from stats.nba.com, slowly and
+only from a home network. Run it again after the season's awards are announced.
+
+## Paused live worker (2026–27)
+
+`bootstrap.js` reads stats.nba.com directly. It is paused because that site blocks cloud
+servers. It is the only path to scores during a game, and needs a machine at home. It
+imports only 2026–27 regular-season data and a two-calendar-day window of played box
+scores. `worker-live.js` is its source and normalization library.
 
 From `workers/`, with Node 24+, PostgreSQL initialized from the tracked schema,
 and an existing `worker.env` containing the target database and Redis credentials:
@@ -248,60 +299,10 @@ also publish `:observation:v1` metadata with the same fresh/stale TTLs as the da
 cache writes never use their own write time as an observation. Apply the
 `202609070002_source_observations.sql` migration before deploying this worker.
 
-## Morning database import
-
-The **Daily hoopR import** GitHub workflow starts at 10:23 a.m. Eastern, after
-the observed release time of the NBA standings and player-stat archives. It
-uses the same `DATABASE_URL` and Upstash writer lease as the main ingestion
-worker. A manual run can require a specific completed slate date.
-
-The morning worker tries NBA Stats with a five-second request timeout and
-zero retries. If a fetch fails or the full batch cannot be validated, it
-uses hoopR's NBA standings and season-stat archives and ESPN-backed final
-scores and traditional box scores. The latest three completed regular-season
-slates must reconcile. ESPN games must match one NBA schedule game by date
-and home/away teams, and played lines need an unambiguous NBA player ID. A
-missing current-season player crosswalk entry can use the previous season
-when the ESPN ID and both archived names agree.
-
-The job writes games, box scores, standings and player season stats in a
-single database transaction. It retains reconciled stored finals when the
-archive agrees or the stored source is newer. Archive standings and player
-stats cannot replace rows with more games played. Successful runs read back
-the committed rows, invalidate their serving caches, and print a publication
-receipt with written and verified counts. The workflow fails if it cannot
-verify full publication. If the season-stat archives trail the completed
-slate, the job publishes verified scores and boxes, leaves both season
-aggregates in place, and exits nonzero with the reason in its receipt.
-A receipt is also written to the existing
-`ingestion_state` table under `bootstrap:v1` for the season's `morning` entity.
-
-To validate the latest files without writing to a database:
-
-```sh
-node workers/morning.js --archive-only --check
-```
+## hoopR preview
 
 The isolated hoopR preview importer remains available for Stats Search. It
-uses ESPN IDs and can be run locally from CSV with `workers/import-hoopr.py`.
-
-### One-time player season backfill
-
-SportsDataverse's NBA Stats archive includes NBA IDs, regular seasons and
-playoffs. The season files currently run from ending year 1997 through 2027.
-Generate and inspect the normalized rows before loading a private demo database:
-
-```sh
-python3 workers/import-player-seasons.py 1997 2027 > /tmp/shai-player-seasons.json
-DATABASE_URL="$DEMO_DATABASE_URL" node workers/publish-player-seasons.js < /tmp/shai-player-seasons.json
-```
-
-The publisher inserts missing player identities and season rows in one
-transaction, preserves existing rows, and records unknown historical team IDs
-as null. It uses the existing `players` and `player_season_stats` tables.
-The import leaves unavailable fields such as games started null. This backfill
-is run separately from the morning scores workflow. Seasons prior to 1996–97
-require an additional source and identifier/coverage validation.
+uses ESPN IDs and can be run locally from CSV with `import-hoopr.py`.
 
 For a local scores preview, create a validated snapshot file and set
 `HOOPR_LOCAL_SNAPSHOT_PATH` to its absolute path in `frontend/.env.local` along

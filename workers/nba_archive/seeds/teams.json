@@ -1,0 +1,1794 @@
+[
+ {
+  "team_id": 1610612737,
+  "year_founded": 1949,
+  "arena": "State Farm Arena",
+  "owner": "Tony Ressler",
+  "head_coach": "Quin Snyder",
+  "championships": [
+   "1958 vs Boston Celtics"
+  ],
+  "conference_titles": [],
+  "division_titles": [
+   "1957",
+   "1958",
+   "1959",
+   "1960",
+   "1961",
+   "1968",
+   "1970",
+   "1980",
+   "1987",
+   "1994",
+   "2015",
+   "2021",
+   "2023",
+   "2026"
+  ],
+  "hall_of_famers": [
+   "Dwight Howard",
+   "Vince Carter",
+   "Lou Hudson",
+   "Toni Kukoc",
+   "Chuck Cooper",
+   "Sidney Moncrief",
+   "Maurice Cheeks",
+   "Tracy McGrady",
+   "Zelmo Beaty",
+   "Dikembe Mutombo",
+   "Richie Guerin",
+   "Dominique Wilkins",
+   "Moses Malone",
+   "Walt Bellamy",
+   "Connie Hawkins",
+   "Lenny Wilkens",
+   "Clyde Lovellette",
+   "Bob Houbregs",
+   "Pete Maravich",
+   "Slater Martin",
+   "Cliff Hagan",
+   "Bob Pettit",
+   "Ed Macauley"
+  ],
+  "retired_numbers": [
+   "Pete Maravich #44",
+   "Dikembe Mutombo #55",
+   "Jason Collier #40",
+   "Ted Turner",
+   "Dominique Wilkins #21",
+   "Lou Hudson #23",
+   "Bob Pettit #9"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/atlhawks",
+   "instagram": "https://instagram.com/atlhawks",
+   "twitter": "https://twitter.com/ATLHawks"
+  }
+ },
+ {
+  "team_id": 1610612738,
+  "year_founded": 1946,
+  "arena": "TD Garden",
+  "owner": "Bill Chisholm",
+  "head_coach": "Joe Mazzulla",
+  "championships": [
+   "1957 vs St. Louis Hawks",
+   "1959 vs Minneapolis Lakers",
+   "1960 vs St. Louis Hawks",
+   "1961 vs St. Louis Hawks",
+   "1962 vs Los Angeles Lakers",
+   "1963 vs Los Angeles Lakers",
+   "1964 vs San Francisco Warriors",
+   "1965 vs Los Angeles Lakers",
+   "1966 vs Los Angeles Lakers",
+   "1968 vs Los Angeles Lakers",
+   "1969 vs Los Angeles Lakers",
+   "1974 vs Milwaukee Bucks",
+   "1976 vs Phoenix Suns",
+   "1981 vs Houston Rockets",
+   "1984 vs Los Angeles Lakers",
+   "1986 vs Houston Rockets",
+   "2008 vs Los Angeles Lakers",
+   "2024 vs Dallas Mavericks"
+  ],
+  "conference_titles": [
+   "1974",
+   "1976",
+   "1981",
+   "1984",
+   "1985",
+   "1986",
+   "1987",
+   "2008",
+   "2010",
+   "2022",
+   "2024"
+  ],
+  "division_titles": [
+   "1957",
+   "1958",
+   "1959",
+   "1960",
+   "1961",
+   "1962",
+   "1963",
+   "1964",
+   "1965",
+   "1972",
+   "1973",
+   "1974",
+   "1975",
+   "1976",
+   "1980",
+   "1981",
+   "1982",
+   "1984",
+   "1985",
+   "1986",
+   "1987",
+   "1988",
+   "1991",
+   "1992",
+   "2005",
+   "2008",
+   "2009",
+   "2010",
+   "2011",
+   "2012",
+   "2017",
+   "2022",
+   "2023",
+   "2024",
+   "2025",
+   "2026"
+  ],
+  "hall_of_famers": [
+   "Chauncey Billups",
+   "Paul Pierce",
+   "Kevin Garnett",
+   "Carl Braun",
+   "Chuck Cooper",
+   "Paul Westphal",
+   "Charlie Scott",
+   "Dino Radja",
+   "Ray Allen",
+   "Shaquille O'Neal",
+   "Jo Jo White",
+   "Gary Payton",
+   "Artis Gilmore",
+   "Dennis Johnson",
+   "Dominique Wilkins",
+   "Robert Parish",
+   "Bob McAdoo",
+   "Kevin McHale",
+   "Arnie Risen",
+   "Larry Bird",
+   "Bailey Howell",
+   "Bill Walton",
+   "Dave Cowens",
+   "Tiny Archibald",
+   "Dave Bing",
+   "K.C. Jones",
+   "Clyde Lovellette",
+   "Bob Houbregs",
+   "Pete Maravich",
+   "Tom Heinsohn",
+   "John Havlicek",
+   "Sam Jones",
+   "Frank Ramsey",
+   "Bill Sharman",
+   "Bill Russell",
+   "Bob Cousy",
+   "Andy Phillip",
+   "Ed Macauley"
+  ],
+  "retired_numbers": [
+   "Kevin Garnett #5",
+   "Paul Pierce #34",
+   "Cedric Maxwell #31",
+   "Robert Parish #00",
+   "Reggie Lewis #35",
+   "Kevin McHale #32",
+   "Larry Bird #33",
+   "Dennis Johnson #3",
+   "Johnny Most # ",
+   "Red Auerbach #2",
+   "Jo Jo White #10",
+   "Dave Cowens #18",
+   "John Havlicek #17",
+   "Don Nelson #19",
+   "Satch Sanders #16",
+   "Bill Russell #6",
+   "Sam Jones #24",
+   "K.C. Jones #25",
+   "Bill Sharman #21",
+   "Tom Heinsohn #15",
+   "Frank Ramsey #23",
+   "Jim \"Loscy\" Loscutoff #LOSCY",
+   "Walter Brown #1",
+   "Bob Cousy #14",
+   "Ed Macauley #22"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/bostonceltics",
+   "instagram": "https://instagram.com/celtics",
+   "twitter": "https://twitter.com/celtics"
+  }
+ },
+ {
+  "team_id": 1610612739,
+  "year_founded": 1970,
+  "arena": "Rocket Arena",
+  "owner": "Dan Gilbert",
+  "head_coach": "Kenny Atkinson",
+  "championships": [
+   "2016 vs Golden State Warriors"
+  ],
+  "conference_titles": [
+   "2007",
+   "2015",
+   "2016",
+   "2017",
+   "2018"
+  ],
+  "division_titles": [
+   "1976",
+   "2009",
+   "2010",
+   "2015",
+   "2016",
+   "2017",
+   "2018",
+   "2025"
+  ],
+  "hall_of_famers": [
+   "Dwyane Wade",
+   "Ben Wallace",
+   "Shaquille O'Neal",
+   "Lenny Wilkens",
+   "Walt Frazier",
+   "Nate Thurmond"
+  ],
+  "retired_numbers": [
+   "Zydrunas Ilgauskas #11",
+   "Mark Price #25",
+   "Brad Daugherty #43",
+   "Larry Nance #22",
+   "Austin Carr #34",
+   "Bingo Smith #7",
+   "Nate Thurmond #42"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/Cavs",
+   "instagram": "https://instagram.com/cavs",
+   "twitter": "https://twitter.com/cavs"
+  }
+ },
+ {
+  "team_id": 1610612740,
+  "year_founded": 2002,
+  "arena": "Smoothie King Center",
+  "owner": "Gayle Benson",
+  "head_coach": "Jamahl Mosley",
+  "championships": [],
+  "conference_titles": [],
+  "division_titles": [
+   "2008"
+  ],
+  "hall_of_famers": [],
+  "retired_numbers": [
+   "Pete Maravich #7"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/PelicansNBA",
+   "instagram": "https://instagram.com/pelicansnba",
+   "twitter": "https://twitter.com/PelicansNBA"
+  }
+ },
+ {
+  "team_id": 1610612741,
+  "year_founded": 1966,
+  "arena": "United Center",
+  "owner": "Michael Reinsdorf",
+  "head_coach": "Tiago Splitter",
+  "championships": [
+   "1991 vs Los Angeles Lakers",
+   "1992 vs Portland Trail Blazers",
+   "1993 vs Phoenix Suns",
+   "1996 vs Seattle SuperSonics",
+   "1997 vs Utah Jazz",
+   "1998 vs Utah Jazz"
+  ],
+  "conference_titles": [
+   "1991",
+   "1992",
+   "1993",
+   "1996",
+   "1997",
+   "1998"
+  ],
+  "division_titles": [
+   "1975",
+   "1991",
+   "1992",
+   "1993",
+   "1996",
+   "1997",
+   "1998",
+   "2011",
+   "2012"
+  ],
+  "hall_of_famers": [
+   "Dwyane Wade",
+   "Pau Gasol",
+   "Ben Wallace",
+   "Toni Kukoc",
+   "Guy Rodgers",
+   "Chet Walker",
+   "Artis Gilmore",
+   "Dennis Rodman",
+   "Scottie Pippen",
+   "Michael Jordan",
+   "Robert Parish",
+   "George Gervin",
+   "Nate Thurmond"
+  ],
+  "retired_numbers": [
+   "Derrick Rose #1",
+   "Johnny Kerr # ",
+   "Scottie Pippen #33",
+   "Jerry Krause # ",
+   "Phil Jackson # ",
+   "Bob Love #10",
+   "Michael Jordan #23",
+   "Jerry Sloan #4"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/chicagobulls",
+   "instagram": "https://instagram.com/chicagobulls",
+   "twitter": "https://twitter.com/chicagobulls"
+  }
+ },
+ {
+  "team_id": 1610612742,
+  "year_founded": 1980,
+  "arena": "American Airlines Center",
+  "owner": "Patrick Dumont",
+  "head_coach": "Dusty May",
+  "championships": [
+   "2011 vs Miami Heat"
+  ],
+  "conference_titles": [
+   "2006",
+   "2011",
+   "2024"
+  ],
+  "division_titles": [
+   "1987",
+   "2007",
+   "2010",
+   "2021",
+   "2024"
+  ],
+  "hall_of_famers": [
+   "Amar'e Stoudemire",
+   "Vince Carter",
+   "Dirk Nowitzki",
+   "Tim Hardaway",
+   "Jason Kidd",
+   "Steve Nash",
+   "Dennis Rodman",
+   "Adrian Dantley",
+   "Alex English"
+  ],
+  "retired_numbers": [
+   "Mark Aguirre #24",
+   "Dirk Nowitzki #41",
+   "Derek Harper #12",
+   "Rolando Blackman #22",
+   "Brad Davis #15"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/dallasmavs",
+   "instagram": "https://instagram.com/dallasmavs",
+   "twitter": "https://twitter.com/dallasmavs"
+  }
+ },
+ {
+  "team_id": 1610612743,
+  "year_founded": 1976,
+  "arena": "Ball Arena",
+  "owner": "Stan Kroenke",
+  "head_coach": "David Adelman",
+  "championships": [
+   "2023 vs Miami Heat"
+  ],
+  "conference_titles": [
+   "2023"
+  ],
+  "division_titles": [
+   "1977",
+   "1978",
+   "1985",
+   "1988",
+   "2006",
+   "2009",
+   "2010",
+   "2019",
+   "2020",
+   "2023"
+  ],
+  "hall_of_famers": [
+   "Carmelo Anthony",
+   "Chauncey Billups",
+   "Walter Davis",
+   "Tim Hardaway",
+   "Bobby Jones",
+   "Charlie Scott",
+   "George McGinnis",
+   "Allen Iverson",
+   "Dikembe Mutombo",
+   "Spencer Haywood",
+   "Sarunas Marciulionis",
+   "Alex English",
+   "David Thompson",
+   "Dan Issel"
+  ],
+  "retired_numbers": [
+   "Fat Lever #12",
+   "Dikembe Mutombo #55",
+   "Doug Moe #432",
+   "Alex English #2",
+   "David Thompson #33",
+   "Dan Issel #44",
+   "Byron Beck #40"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/DenverNuggets",
+   "instagram": "https://instagram.com/nuggets",
+   "twitter": "https://twitter.com/nuggets"
+  }
+ },
+ {
+  "team_id": 1610612744,
+  "year_founded": 1946,
+  "arena": "Chase Center",
+  "owner": "Joe Lacob",
+  "head_coach": "Steve Kerr",
+  "championships": [
+   "1947 vs Chicago Stags",
+   "1956 vs Fort Wayne Pistons",
+   "1975 vs Washington Bullets",
+   "2015 vs Cleveland Cavaliers",
+   "2017 vs Cleveland Cavaliers",
+   "2018 vs Cleveland Cavaliers",
+   "2022 vs Boston Celtics"
+  ],
+  "conference_titles": [
+   "1975",
+   "2015",
+   "2016",
+   "2017",
+   "2018",
+   "2019",
+   "2022"
+  ],
+  "division_titles": [
+   "1948",
+   "1951",
+   "1956",
+   "1964",
+   "1967",
+   "1975",
+   "1976",
+   "2015",
+   "2016",
+   "2017",
+   "2018",
+   "2019"
+  ],
+  "hall_of_famers": [
+   "Tim Hardaway",
+   "Chris Webber",
+   "Jo Jo White",
+   "Guy Rodgers",
+   "Mitch Richmond",
+   "Sarunas Marciulionis",
+   "Bernard King",
+   "Jamaal Wilkes",
+   "Ralph Sampson",
+   "Chris Mullin",
+   "Robert Parish",
+   "Neil Johnston",
+   "Rick Barry",
+   "Nate Thurmond",
+   "Jerry Lucas",
+   "Wilt Chamberlain",
+   "Joe Fulks",
+   "Paul Arizin",
+   "Tom Gola",
+   "Andy Phillip"
+  ],
+  "retired_numbers": [
+   "Andre Iguodala #9",
+   "Chris Mullin #17",
+   "Wilt Chamberlain #13",
+   "Rick Barry #24",
+   "Nate Thurmond #42",
+   "Alvin Attles #16",
+   "Tom Meschery #14"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/warriors",
+   "instagram": "https://instagram.com/warriors",
+   "twitter": "https://twitter.com/warriors"
+  }
+ },
+ {
+  "team_id": 1610612745,
+  "year_founded": 1967,
+  "arena": "Toyota Center",
+  "owner": "Tilman Fertitta",
+  "head_coach": "Ime Udoka",
+  "championships": [
+   "1994 vs New York Knicks",
+   "1995 vs Orlando Magic"
+  ],
+  "conference_titles": [
+   "1981",
+   "1986",
+   "1994",
+   "1995"
+  ],
+  "division_titles": [
+   "1977",
+   "1986",
+   "1993",
+   "1994",
+   "2015",
+   "2018",
+   "2019",
+   "2020",
+   "2025"
+  ],
+  "hall_of_famers": [
+   "Carmelo Anthony",
+   "Dwight Howard",
+   "Tracy McGrady",
+   "Yao Ming",
+   "Dikembe Mutombo",
+   "Ralph Sampson",
+   "Scottie Pippen",
+   "Hakeem Olajuwon",
+   "Charles Barkley",
+   "Clyde Drexler",
+   "Moses Malone",
+   "Calvin Murphy",
+   "Elvin Hayes",
+   "Rick Barry"
+  ],
+  "retired_numbers": [
+   "Elvin Hayes #44",
+   "Yao Ming #11",
+   "Carroll Dawson # ",
+   "Hakeem Olajuwon #34",
+   "Clyde Drexler #22",
+   "Moses Malone #24",
+   "Calvin Murphy #23",
+   "Rudy Tomjanovich #45"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/houstonrockets",
+   "instagram": "https://instagram.com/houstonrockets",
+   "twitter": "https://twitter.com/HoustonRockets"
+  }
+ },
+ {
+  "team_id": 1610612746,
+  "year_founded": 1970,
+  "arena": "Intuit Dome",
+  "owner": "Steve Ballmer",
+  "head_coach": "Tyronn Lue",
+  "championships": [],
+  "conference_titles": [],
+  "division_titles": [
+   "2013",
+   "2014",
+   "2024"
+  ],
+  "hall_of_famers": [
+   "Chauncey Billups",
+   "Paul Pierce",
+   "Grant Hill",
+   "Jamaal Wilkes",
+   "Adrian Dantley",
+   "Dominique Wilkins",
+   "Moses Malone",
+   "Bob McAdoo",
+   "Bill Walton"
+  ],
+  "retired_numbers": [],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/LAClippers",
+   "instagram": "https://instagram.com/laclippers",
+   "twitter": "https://twitter.com/LAClippers"
+  }
+ },
+ {
+  "team_id": 1610612747,
+  "year_founded": 1948,
+  "arena": "Crypto.com Arena",
+  "owner": "Mark Walter & Jeanie Buss",
+  "head_coach": "JJ Redick",
+  "championships": [
+   "1949 vs Washington Capitols",
+   "1950 vs Syracuse Nationals (76ers)",
+   "1952 vs New York Knicks",
+   "1953 vs New York Knicks",
+   "1954 vs Syracuse Nationals (76ers)",
+   "1972 vs New York Knicks",
+   "1980 vs Philadelphia 76ers",
+   "1982 vs Philadelphia 76ers",
+   "1985 vs Boston Celtics",
+   "1987 vs Boston Celtics",
+   "1988 vs Detroit Pistons",
+   "2000 vs Indiana Pacers",
+   "2001 vs Philadelphia 76ers",
+   "2002 vs New Jersey Nets",
+   "2009 vs Orlando Magic",
+   "2010 vs Boston Celtics",
+   "2020 vs Miami Heat"
+  ],
+  "conference_titles": [
+   "1972",
+   "1973",
+   "1980",
+   "1982",
+   "1983",
+   "1984",
+   "1985",
+   "1987",
+   "1988",
+   "1989",
+   "1991",
+   "2000",
+   "2001",
+   "2002",
+   "2004",
+   "2008",
+   "2009",
+   "2010",
+   "2020"
+  ],
+  "division_titles": [
+   "1950",
+   "1951",
+   "1953",
+   "1954",
+   "1962",
+   "1963",
+   "1965",
+   "1966",
+   "1969",
+   "1971",
+   "1972",
+   "1973",
+   "1974",
+   "1977",
+   "1980",
+   "1982",
+   "1983",
+   "1984",
+   "1985",
+   "1986",
+   "1987",
+   "1988",
+   "1989",
+   "1990",
+   "2000",
+   "2001",
+   "2004",
+   "2008",
+   "2009",
+   "2010",
+   "2011",
+   "2012",
+   "2020",
+   "2025",
+   "2026"
+  ],
+  "hall_of_famers": [
+   "Carmelo Anthony",
+   "Dwight Howard",
+   "Dick Barnett",
+   "Michael Cooper",
+   "Pau Gasol",
+   "Lou Hudson",
+   "Kobe Bryant",
+   "Vlade Divac",
+   "Charlie Scott",
+   "Steve Nash",
+   "Shaquille O'Neal",
+   "Zelmo Beaty",
+   "Spencer Haywood",
+   "Bobby \"Slick\" Leonard",
+   "Mitch Richmond",
+   "Gary Payton",
+   "Jamaal Wilkes",
+   "Dennis Rodman",
+   "Karl Malone",
+   "Adrian Dantley",
+   "James Worthy",
+   "Magic Johnson",
+   "Bob McAdoo",
+   "Gail Goodrich",
+   "Kareem Abdul-Jabbar",
+   "Vern Mikkelsen",
+   "Connie Hawkins",
+   "Clyde Lovellette",
+   "Slater Martin",
+   "Jerry West",
+   "Wilt Chamberlain",
+   "Jim Pollard",
+   "Elgin Baylor",
+   "George Mikan"
+  ],
+  "retired_numbers": [
+   "Michael Cooper #21",
+   "Pau Gasol #16",
+   "George Mikan #99",
+   "Kobe Bryant #8,24",
+   "Shaquille O'Neal #34",
+   "Jamaal Wilkes #52",
+   "Chick Hearn # ",
+   "Gail Goodrich #25",
+   "James Worthy #42",
+   "Earvin \"Magic\" Johnson #32",
+   "Kareem Abdul-Jabbar #33",
+   "Elgin Baylor #22",
+   "Jerry West #44",
+   "Wilt Chamberlain #13"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/losangeleslakers",
+   "instagram": "https://instagram.com/lakers",
+   "twitter": "https://twitter.com/Lakers"
+  }
+ },
+ {
+  "team_id": 1610612748,
+  "year_founded": 1988,
+  "arena": "Kaseya Center",
+  "owner": "Micky Arison",
+  "head_coach": "Erik Spoelstra",
+  "championships": [
+   "2006 vs Dallas Mavericks",
+   "2012 vs Oklahoma City Thunder",
+   "2013 vs San Antonio Spurs"
+  ],
+  "conference_titles": [
+   "2006",
+   "2011",
+   "2012",
+   "2013",
+   "2014",
+   "2020",
+   "2023"
+  ],
+  "division_titles": [
+   "1997",
+   "1998",
+   "1999",
+   "2000",
+   "2005",
+   "2006",
+   "2007",
+   "2011",
+   "2012",
+   "2013",
+   "2014",
+   "2016",
+   "2018",
+   "2020",
+   "2022"
+  ],
+  "hall_of_famers": [
+   "Amar'e Stoudemire",
+   "Dwyane Wade",
+   "Tim Hardaway",
+   "Chris Bosh",
+   "Ray Allen",
+   "Shaquille O'Neal",
+   "Alonzo Mourning",
+   "Gary Payton"
+  ],
+  "retired_numbers": [
+   "Udonis Haslem #40",
+   "Dwyane Wade #3",
+   "Chris Bosh #1",
+   "Shaquille O'Neal #32",
+   "Alonzo Mourning #33",
+   "Tim Hardaway #10",
+   "Michael Jordan #23"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/MiamiHeat",
+   "instagram": "https://instagram.com/miamiheat",
+   "twitter": "https://twitter.com/MiamiHEAT"
+  }
+ },
+ {
+  "team_id": 1610612749,
+  "year_founded": 1968,
+  "arena": "Fiserv Forum",
+  "owner": "Wesley Edens",
+  "head_coach": "Taylor Jenkins",
+  "championships": [
+   "1971 vs Baltimore Bullets",
+   "2021 vs Phoenix Suns"
+  ],
+  "conference_titles": [
+   "1971",
+   "1974",
+   "2021"
+  ],
+  "division_titles": [
+   "1971",
+   "1972",
+   "1973",
+   "1974",
+   "1976",
+   "1980",
+   "1981",
+   "1982",
+   "1983",
+   "1984",
+   "1985",
+   "1986",
+   "2001",
+   "2019",
+   "2020",
+   "2021",
+   "2022",
+   "2023",
+   "2024"
+  ],
+  "hall_of_famers": [
+   "Pau Gasol",
+   "Bob Dandridge",
+   "Toni Kukoc",
+   "Jack Sikma",
+   "Sidney Moncrief",
+   "Ray Allen",
+   "Guy Rodgers",
+   "Gary Payton",
+   "Adrian Dantley",
+   "Moses Malone",
+   "Alex English",
+   "Kareem Abdul-Jabbar",
+   "Bob Lanier",
+   "Dave Cowens",
+   "Tiny Archibald",
+   "Oscar Robertson"
+  ],
+  "retired_numbers": [
+   "Marques Johnson #8",
+   "Bob Dandridge #10",
+   "Kareem Abdul-Jabbar #33",
+   "Sidney Moncrief #4",
+   "Junior Bridgeman #2",
+   "Bob Lanier #16",
+   "Brian Winters #32",
+   "Jon McGlocklin #14",
+   "Oscar Robertson #1"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/milwaukeebucks",
+   "instagram": "https://instagram.com/bucks",
+   "twitter": "https://twitter.com/Bucks"
+  }
+ },
+ {
+  "team_id": 1610612750,
+  "year_founded": 1989,
+  "arena": "Target Center",
+  "owner": "Marc Lore & Alex Rodriguez",
+  "head_coach": "Chris Finch",
+  "championships": [],
+  "conference_titles": [],
+  "division_titles": [
+   "2004"
+  ],
+  "hall_of_famers": [
+   "Chauncey Billups",
+   "Kevin Garnett"
+  ],
+  "retired_numbers": [
+   "Flip Saunders",
+   "Malik Sealy #2"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/MNTimberwolves",
+   "instagram": "https://instagram.com/timberwolves",
+   "twitter": "https://twitter.com/Timberwolves"
+  }
+ },
+ {
+  "team_id": 1610612751,
+  "year_founded": 1976,
+  "arena": "Barclays Center",
+  "owner": "Joe Tsai",
+  "head_coach": "Jordi Fernandez",
+  "championships": [],
+  "conference_titles": [
+   "2002",
+   "2003"
+  ],
+  "division_titles": [
+   "2002",
+   "2003",
+   "2004",
+   "2006"
+  ],
+  "hall_of_famers": [
+   "Vince Carter",
+   "Paul Pierce",
+   "Kevin Garnett",
+   "Jason Kidd",
+   "Maurice Cheeks",
+   "Dikembe Mutombo",
+   "Alonzo Mourning",
+   "Bernard King",
+   "Mel Daniels",
+   "Drazen Petrovic",
+   "Bob McAdoo",
+   "Julius Erving",
+   "Tiny Archibald",
+   "Rick Barry"
+  ],
+  "retired_numbers": [
+   "Vince Carter #15",
+   "Jason Kidd #5",
+   "Buck Williams #52",
+   "Drazen Petrovic #3",
+   "John Williamson #23",
+   "Julius Erving #32",
+   "Bill Melchionni #25"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/BrooklynNets",
+   "instagram": "https://instagram.com/brooklynnets",
+   "twitter": "https://twitter.com/BrooklynNets"
+  }
+ },
+ {
+  "team_id": 1610612752,
+  "year_founded": 1946,
+  "arena": "Madison Square Garden",
+  "owner": "Jim Dolan",
+  "head_coach": "Mike Brown",
+  "championships": [
+   "1970 vs Los Angeles Lakers",
+   "1973 vs Los Angeles Lakers",
+   "2026 vs San Antonio Spurs"
+  ],
+  "conference_titles": [
+   "1972",
+   "1973",
+   "1994",
+   "1999",
+   "2026"
+  ],
+  "division_titles": [
+   "1953",
+   "1954",
+   "1970",
+   "1971",
+   "1989",
+   "1993",
+   "1994",
+   "2013"
+  ],
+  "hall_of_famers": [
+   "Amar'e Stoudemire",
+   "Carmelo Anthony",
+   "Chauncey Billups",
+   "Dick Barnett",
+   "Carl Braun",
+   "Paul Westphal",
+   "Jason Kidd",
+   "Maurice Cheeks",
+   "Tracy McGrady",
+   "Dikembe Mutombo",
+   "Spencer Haywood",
+   "Nat Clifton",
+   "Bernard King",
+   "Richie Guerin",
+   "Patrick Ewing",
+   "Bob McAdoo",
+   "Dick McGuire",
+   "Walt Bellamy",
+   "Harry Gallatin",
+   "Earl Monroe",
+   "Walt Frazier",
+   "Bill Bradley",
+   "Dave DeBusschere",
+   "Slater Martin",
+   "Willis Reed",
+   "Jerry Lucas",
+   "Tom Gola"
+  ],
+  "retired_numbers": [
+   "Patrick Ewing #33",
+   "Dick McGuire #15",
+   "Dick Barnett #12",
+   "Red Holzman #613",
+   "Earl Monroe #15",
+   "Bill Bradley #24",
+   "Dave DeBusschere #22",
+   "Walt Frazier #10",
+   "Willis Reed #19"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/NYKnicks",
+   "instagram": "https://instagram.com/nyknicks",
+   "twitter": "https://twitter.com/nyknicks"
+  }
+ },
+ {
+  "team_id": 1610612753,
+  "year_founded": 1989,
+  "arena": "Kia Center",
+  "owner": "Dan DeVos",
+  "head_coach": "Sean Sweeney",
+  "championships": [],
+  "conference_titles": [
+   "1995",
+   "2009"
+  ],
+  "division_titles": [
+   "1995",
+   "1996",
+   "2008",
+   "2009",
+   "2010",
+   "2019",
+   "2024",
+   "2025"
+  ],
+  "hall_of_famers": [
+   "Dwight Howard",
+   "Vince Carter",
+   "Ben Wallace",
+   "Grant Hill",
+   "Tracy McGrady",
+   "Shaquille O'Neal",
+   "Patrick Ewing",
+   "Dominique Wilkins"
+  ],
+  "retired_numbers": [
+   "Shaquille O'Neal #32",
+   "Sixth Man #6"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/OrlandoMagic",
+   "instagram": "https://instagram.com/orlandomagic",
+   "twitter": "https://twitter.com/OrlandoMagic"
+  }
+ },
+ {
+  "team_id": 1610612754,
+  "year_founded": 1976,
+  "arena": "Gainbridge Fieldhouse ",
+  "owner": "Herb Simon",
+  "head_coach": "Rick Carlisle",
+  "championships": [],
+  "conference_titles": [
+   "2000",
+   "2025"
+  ],
+  "division_titles": [
+   "1995",
+   "1999",
+   "2000",
+   "2004",
+   "2013",
+   "2014"
+  ],
+  "hall_of_famers": [
+   "Tim Hardaway",
+   "George McGinnis",
+   "Bobby \"Slick\" Leonard",
+   "Roger Brown",
+   "Mel Daniels",
+   "Reggie Miller",
+   "Chris Mullin",
+   "Gus Johnson",
+   "Adrian Dantley",
+   "Alex English"
+  ],
+  "retired_numbers": [
+   "Melvin Simon # ",
+   "Reggie Miller #31",
+   "Bobby \"Slick\" Leonard #529",
+   "George McGinnis #30",
+   "Mel Daniels #34",
+   "Roger Brown #35"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/pacers",
+   "instagram": "https://instagram.com/pacers",
+   "twitter": "https://twitter.com/Pacers"
+  }
+ },
+ {
+  "team_id": 1610612755,
+  "year_founded": 1949,
+  "arena": "Xfinity Mobile Arena",
+  "owner": "Joshua Harris & David Blitzer",
+  "head_coach": "Nick Nurse",
+  "championships": [
+   "1955 vs Fort Wayne Pistons",
+   "1967 vs San Francisco Warriors",
+   "1983 vs Los Angeles Lakers"
+  ],
+  "conference_titles": [
+   "1977",
+   "1980",
+   "1982",
+   "1983",
+   "2001"
+  ],
+  "division_titles": [
+   "1950",
+   "1952",
+   "1955",
+   "1966",
+   "1967",
+   "1968",
+   "1977",
+   "1978",
+   "1983",
+   "1990",
+   "2001",
+   "2021"
+  ],
+  "hall_of_famers": [
+   "Dwight Howard",
+   "Dick Barnett",
+   "Chris Webber",
+   "Toni Kukoc",
+   "Bobby Jones",
+   "Maurice Cheeks",
+   "George McGinnis",
+   "Allen Iverson",
+   "Dikembe Mutombo",
+   "Chet Walker",
+   "Charles Barkley",
+   "Moses Malone",
+   "Bob McAdoo",
+   "Bailey Howell",
+   "George Yardley",
+   "Julius Erving",
+   "Billy Cunningham",
+   "Al Cervi",
+   "Hal Greer",
+   "Wilt Chamberlain",
+   "Dolph Schayes"
+  ],
+  "retired_numbers": [
+   "Moses Malone #2",
+   "Dolph Schayes #4",
+   "Allen Iverson #3",
+   "Charles Barkley #34",
+   "Maurice Cheeks #10",
+   "Wilt Chamberlain #13",
+   "Julius Erving #6",
+   "Bobby Jones #24",
+   "Dave Zinkoff # ",
+   "Billy Cunningham #32",
+   "Hal Greer #15"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/Sixers",
+   "instagram": "https://instagram.com/sixers",
+   "twitter": "https://twitter.com/Sixers"
+  }
+ },
+ {
+  "team_id": 1610612756,
+  "year_founded": 1968,
+  "arena": "Mortgage Matchup Center",
+  "owner": "Mat Ishbia",
+  "head_coach": "Jordan Ott",
+  "championships": [],
+  "conference_titles": [
+   "1976",
+   "1993",
+   "2021"
+  ],
+  "division_titles": [
+   "1981",
+   "1993",
+   "1995",
+   "2005",
+   "2006",
+   "2007",
+   "2021",
+   "2022"
+  ],
+  "hall_of_famers": [
+   "Amar'e Stoudemire",
+   "Vince Carter",
+   "Walter Davis",
+   "Paul Westphal",
+   "Charlie Scott",
+   "Grant Hill",
+   "Jason Kidd",
+   "Steve Nash",
+   "Shaquille O'Neal",
+   "Dennis Johnson",
+   "Gus Johnson",
+   "Charles Barkley",
+   "Gail Goodrich",
+   "Connie Hawkins"
+  ],
+  "retired_numbers": [
+   "Amar'e Stoudemire #32",
+   "Shawn Marion #31",
+   "Steve Nash #13",
+   "Jerry Colangelo # ",
+   "Cotton Fitzsimmons #832",
+   "Charles Barkley #34",
+   "Dan Majerle #9",
+   "Joe Proski # ",
+   "Kevin Johnson #7",
+   "Tom Chambers #24",
+   "Walter Davis #6",
+   "Paul Westphal #44",
+   "Alvan Adams #33",
+   "Dick Van Arsdale #5",
+   "Connie Hawkins #42"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/suns",
+   "instagram": "https://instagram.com/suns",
+   "twitter": "https://twitter.com/Suns"
+  }
+ },
+ {
+  "team_id": 1610612757,
+  "year_founded": 1970,
+  "arena": "Moda Center",
+  "owner": "Tom Dundon",
+  "head_coach": "Micah Nori",
+  "championships": [
+   "1977 vs Philadelphia 76ers"
+  ],
+  "conference_titles": [
+   "1977",
+   "1990",
+   "1992"
+  ],
+  "division_titles": [
+   "1978",
+   "1991",
+   "1992",
+   "2015",
+   "2018"
+  ],
+  "hall_of_famers": [
+   "Carmelo Anthony",
+   "Walter Davis",
+   "Arvydas Sabonis",
+   "Scottie Pippen",
+   "Clyde Drexler",
+   "Drazen Petrovic",
+   "Bill Walton",
+   "Lenny Wilkens"
+  ],
+  "retired_numbers": [
+   "Bob Gross #30",
+   "Terry Porter #30",
+   "Lionel Hollins #14",
+   "Bill Schonely # ",
+   "Clyde Drexler #22",
+   "Jack Ramsay #77",
+   "Larry Weinberg #1",
+   "Bill Walton #32",
+   "Maurice Lucas #20",
+   "Dave Twardzik #13",
+   "Geoff Petrie #45",
+   "Larry Steele #15",
+   "Lloyd Neal #36"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/trailblazers",
+   "instagram": "https://instagram.com/trailblazers",
+   "twitter": "https://twitter.com/trailblazers"
+  }
+ },
+ {
+  "team_id": 1610612758,
+  "year_founded": 1948,
+  "arena": "Golden 1 Center",
+  "owner": "Vivek Ranadive",
+  "head_coach": "Mike Woodson",
+  "championships": [
+   "1951 vs New York Knicks"
+  ],
+  "conference_titles": [],
+  "division_titles": [
+   "1949",
+   "1952",
+   "1979",
+   "2002",
+   "2003",
+   "2023"
+  ],
+  "hall_of_famers": [
+   "Vince Carter",
+   "Chris Webber",
+   "Vlade Divac",
+   "Jo Jo White",
+   "Guy Rodgers",
+   "Mitch Richmond",
+   "Sarunas Marciulionis",
+   "Ralph Sampson",
+   "Maurice Stokes",
+   "Arnie Risen",
+   "Tiny Archibald",
+   "Clyde Lovellette",
+   "Bobby Wanzer",
+   "Jack Twyman",
+   "Jerry Lucas",
+   "Oscar Robertson",
+   "Bob Cousy",
+   "Bobby Davies"
+  ],
+  "retired_numbers": [
+   "Peja Stojakovic #16",
+   "Chris Webber #4",
+   "Vlade Divac #21",
+   "Nate \"Tiny\" Archibald #1",
+   "Mitch Richmond #2",
+   "Bobby Davies #11",
+   "Sixth Man #6",
+   "Oscar Robertson #14",
+   "Jack Twyman #27",
+   "Maurice Stokes #12",
+   "Sam Lacey #44"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/sacramentokings",
+   "instagram": "https://instagram.com/sacramentokings",
+   "twitter": "https://twitter.com/SacramentoKings"
+  }
+ },
+ {
+  "team_id": 1610612759,
+  "year_founded": 1976,
+  "arena": "Frost Bank Center",
+  "owner": "Peter Holt",
+  "head_coach": "Mitch Johnson",
+  "championships": [
+   "1999 vs New York Knicks",
+   "2003 vs New Jersey Nets",
+   "2005 vs Detroit Pistons",
+   "2007 vs Cleveland Cavaliers",
+   "2014 vs Miami Heat"
+  ],
+  "conference_titles": [
+   "1999",
+   "2003",
+   "2005",
+   "2007",
+   "2013",
+   "2014",
+   "2026"
+  ],
+  "division_titles": [
+   "1978",
+   "1979",
+   "1981",
+   "1982",
+   "1983",
+   "1990",
+   "1991",
+   "1995",
+   "1996",
+   "1999",
+   "2001",
+   "2002",
+   "2003",
+   "2005",
+   "2006",
+   "2009",
+   "2011",
+   "2012",
+   "2013",
+   "2014",
+   "2016",
+   "2017",
+   "2026"
+  ],
+  "hall_of_famers": [
+   "Pau Gasol",
+   "Tony Parker",
+   "Tracy McGrady",
+   "Manu Ginobili",
+   "Tim Duncan",
+   "Maurice Cheeks",
+   "Louie Dampier",
+   "Artis Gilmore",
+   "Dennis Rodman",
+   "David Robinson",
+   "Dominique Wilkins",
+   "Moses Malone",
+   "George Gervin",
+   "Cliff Hagan"
+  ],
+  "retired_numbers": [
+   "Gregg Popovich #1390",
+   "Manu Ginobili #20",
+   "Tony Parker #9",
+   "Tim Duncan #21",
+   "Bruce Bowen #12",
+   "Avery Johnson #6",
+   "Sean Elliott #32",
+   "David Robinson #50",
+   "Johnny Moore #00",
+   "George Gervin #44",
+   "James Silas #13"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/Spurs",
+   "instagram": "https://instagram.com/spurs",
+   "twitter": "https://twitter.com/spurs"
+  }
+ },
+ {
+  "team_id": 1610612760,
+  "year_founded": 1967,
+  "arena": "Paycom Center",
+  "owner": "Clay Bennett",
+  "head_coach": "Mark Daigneault",
+  "championships": [
+   "1979 vs Washington Bullets",
+   "2025 vs Indiana Pacers"
+  ],
+  "conference_titles": [
+   "1978",
+   "1979",
+   "1996",
+   "2012",
+   "2025"
+  ],
+  "division_titles": [
+   "1979",
+   "1994",
+   "1996",
+   "1997",
+   "1998",
+   "2005",
+   "2011",
+   "2012",
+   "2013",
+   "2014",
+   "2016",
+   "2024",
+   "2025",
+   "2026"
+  ],
+  "hall_of_famers": [
+   "Carmelo Anthony",
+   "Jack Sikma",
+   "Paul Westphal",
+   "Ray Allen",
+   "Spencer Haywood",
+   "Sarunas Marciulionis",
+   "Gary Payton",
+   "Dennis Johnson",
+   "Patrick Ewing",
+   "David Thompson",
+   "Lenny Wilkens"
+  ],
+  "retired_numbers": [
+   "Nick Collison #4",
+   "Spencer Haywood #24",
+   "Gus Williams #1",
+   "Nate McMillan #10",
+   "Bob Blackburn # ",
+   "Jack Sikma #43",
+   "Fred Brown #32",
+   "Lenny Wilkens #19"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/OKCThunder",
+   "instagram": "https://instagram.com/okcthunder",
+   "twitter": "https://twitter.com/okcthunder"
+  }
+ },
+ {
+  "team_id": 1610612761,
+  "year_founded": 1995,
+  "arena": "Scotiabank Arena",
+  "owner": "Lawrence Tanenbaum",
+  "head_coach": "Darko Rajakovic",
+  "championships": [
+   "2019 vs Golden State Warriors"
+  ],
+  "conference_titles": [
+   "2019"
+  ],
+  "division_titles": [
+   "2007",
+   "2014",
+   "2015",
+   "2016",
+   "2018",
+   "2019",
+   "2020"
+  ],
+  "hall_of_famers": [
+   "Chauncey Billups",
+   "Vince Carter",
+   "Chris Bosh",
+   "Tracy McGrady",
+   "Hakeem Olajuwon"
+  ],
+  "retired_numbers": [
+   "Vince Carter #15"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/TorontoRaptors",
+   "instagram": "https://instagram.com/raptors",
+   "twitter": "https://twitter.com/Raptors"
+  }
+ },
+ {
+  "team_id": 1610612762,
+  "year_founded": 1974,
+  "arena": "Delta Center",
+  "owner": "Ryan Smith",
+  "head_coach": "Will Hardy",
+  "championships": [],
+  "conference_titles": [
+   "1997",
+   "1998"
+  ],
+  "division_titles": [
+   "1984",
+   "1989",
+   "1992",
+   "1997",
+   "1998",
+   "1999",
+   "2000",
+   "2007",
+   "2008",
+   "2017",
+   "2021",
+   "2022"
+  ],
+  "hall_of_famers": [
+   "Spencer Haywood",
+   "Bernard King",
+   "Karl Malone",
+   "John Stockton",
+   "Adrian Dantley",
+   "Gail Goodrich",
+   "Walt Bellamy",
+   "Pete Maravich"
+  ],
+  "retired_numbers": [
+   "Jerry Sloan #1223",
+   "Larry Miller #9",
+   "Rod Hundley # ",
+   "Adrian Dantley #4",
+   "Karl Malone #32",
+   "John Stockton #12",
+   "Jeff Hornacek #14",
+   "Mark Eaton #53",
+   "Darrell Griffith #35",
+   "Frank Layden #1",
+   "Pete Maravich #7"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/utahjazz",
+   "instagram": "https://instagram.com/utahjazz",
+   "twitter": "https://twitter.com/utahjazz"
+  }
+ },
+ {
+  "team_id": 1610612763,
+  "year_founded": 1995,
+  "arena": "FedExForum",
+  "owner": "Robert Pera",
+  "head_coach": "Tuomas Iisalo",
+  "championships": [],
+  "conference_titles": [],
+  "division_titles": [
+   "2022",
+   "2023"
+  ],
+  "hall_of_famers": [
+   "Vince Carter",
+   "Pau Gasol",
+   "Allen Iverson"
+  ],
+  "retired_numbers": [
+   "Tony Allen #9",
+   "Marc Gasol #33",
+   "Zach Randolph #50"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/MemphisGrizzlies",
+   "instagram": "https://instagram.com/memgrizz",
+   "twitter": "https://twitter.com/memgrizz"
+  }
+ },
+ {
+  "team_id": 1610612764,
+  "year_founded": 1961,
+  "arena": "Capital One Arena",
+  "owner": "Ted Leonsis",
+  "head_coach": "Adam Caporn",
+  "championships": [
+   "1978 vs Seattle SuperSonics"
+  ],
+  "conference_titles": [
+   "1971",
+   "1975",
+   "1978",
+   "1979"
+  ],
+  "division_titles": [
+   "1969",
+   "1971",
+   "1972",
+   "1973",
+   "1974",
+   "1975",
+   "1979",
+   "2017"
+  ],
+  "hall_of_famers": [
+   "Dwight Howard",
+   "Ben Wallace",
+   "Bob Dandridge",
+   "Chris Webber",
+   "Paul Pierce",
+   "Spencer Haywood",
+   "Bobby \"Slick\" Leonard",
+   "Mitch Richmond",
+   "Bernard King",
+   "Ralph Sampson",
+   "Gus Johnson",
+   "Michael Jordan",
+   "Moses Malone",
+   "Bailey Howell",
+   "Walt Bellamy",
+   "Dave Bing",
+   "Earl Monroe",
+   "Elvin Hayes",
+   "Wes Unseld"
+  ],
+  "retired_numbers": [
+   "Phil Chenier #45",
+   "Earl Monroe #10",
+   "Gus Johnson #25",
+   "Elvin Hayes #11",
+   "Wes Unseld #41"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/Wizards",
+   "instagram": "https://instagram.com/washwizards",
+   "twitter": "https://twitter.com/WashWizards"
+  }
+ },
+ {
+  "team_id": 1610612765,
+  "year_founded": 1948,
+  "arena": "Little Caesars Arena",
+  "owner": "Tom Gores",
+  "head_coach": "J. B. Bickerstaff",
+  "championships": [
+   "1989 vs Los Angeles Lakers",
+   "1990 vs Portland Trail Blazers",
+   "2004 vs Los Angeles Lakers"
+  ],
+  "conference_titles": [
+   "1988",
+   "1989",
+   "1990",
+   "2004",
+   "2005"
+  ],
+  "division_titles": [
+   "1955",
+   "1956",
+   "1988",
+   "1989",
+   "1990",
+   "2002",
+   "2003",
+   "2005",
+   "2006",
+   "2007",
+   "2008",
+   "2026"
+  ],
+  "hall_of_famers": [
+   "Chauncey Billups",
+   "Ben Wallace",
+   "Chris Webber",
+   "Chuck Cooper",
+   "Grant Hill",
+   "Tracy McGrady",
+   "Allen Iverson",
+   "Nat Clifton",
+   "Dennis Rodman",
+   "Adrian Dantley",
+   "Joe Dumars",
+   "Bob McAdoo",
+   "Isiah Thomas",
+   "Bailey Howell",
+   "George Yardley",
+   "Dick McGuire",
+   "Walt Bellamy",
+   "Bob Lanier",
+   "Harry Gallatin",
+   "Dave Bing",
+   "Bob Houbregs",
+   "Dave DeBusschere",
+   "Andy Phillip"
+  ],
+  "retired_numbers": [
+   "Richard Hamilton #32",
+   "Ben Wallace #3",
+   "Chauncey Billups #1",
+   "Dennis Rodman #10",
+   "William Davidson # ",
+   "Jack McCloskey # ",
+   "Joe Dumars #4",
+   "Chuck Daly #2",
+   "Isiah Thomas #11",
+   "Bill Lambieer #40",
+   "Vinnie Johnson #15",
+   "Bob Lanier #16",
+   "Dave Bing #21"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/detroitpistons",
+   "instagram": "https://instagram.com/detroitpistons",
+   "twitter": "https://twitter.com/DetroitPistons"
+  }
+ },
+ {
+  "team_id": 1610612766,
+  "year_founded": 1988,
+  "arena": "Spectrum Center",
+  "owner": "Rick Schnall & Gabe Plotkin",
+  "head_coach": "Charles Lee",
+  "championships": [],
+  "conference_titles": [],
+  "division_titles": [],
+  "hall_of_famers": [
+   "Dwight Howard",
+   "Tony Parker",
+   "Vlade Divac",
+   "Alonzo Mourning",
+   "Robert Parish"
+  ],
+  "retired_numbers": [
+   "Dell Curry #30",
+   "Bobby Phills #13"
+  ],
+  "social_sites": {
+   "facebook": "https://www.facebook.com/hornets",
+   "instagram": "https://instagram.com/hornets",
+   "twitter": "https://twitter.com/hornets"
+  }
+ }
+]
