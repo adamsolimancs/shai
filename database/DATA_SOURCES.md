@@ -45,6 +45,11 @@ Everything before "adapted by ShAI" is the wording SportsDataverse asks for in i
 [data use note](https://github.com/sportsdataverse/sportsdataverse-data/blob/main/DATA-USE.md).
 The rest is there because the license asks anyone who changes the data to say so.
 
+The footer also credits NBA.com for the seed files, because the NBA's terms ask for that wherever
+its statistics are shown. Those terms also rule out ads, sponsors, betting and fantasy games, and
+they bar comprehensive, regularly updated statistics databases that the NBA has not agreed to.
+Nobody has settled whether that reaches statistics that come from someone else.
+
 The same note says that SportsDataverse cannot license what belongs to the NBA or ESPN. Their
 terms still apply to the numbers underneath, and team names and logos are not covered. Free,
 noncommercial sites are fine for SportsDataverse with the credit. Read the providers' terms

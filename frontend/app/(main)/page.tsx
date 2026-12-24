@@ -19,7 +19,7 @@ import { nbaStories } from "@/lib/news";
 import { currentSeason, getLeaders, getNews, getStandings, LEADER_STATS } from "@/lib/queries";
 import { resolveSeasonalMode } from "@/lib/seasonMode";
 import { getCurrentSlates, type CurrentSlates } from "@/lib/slates";
-import { dataOr } from "@/lib/statsCache";
+import { dataOr, longestWait } from "@/lib/statsCache";
 import { buildTeamBriefs } from "@/lib/teamBriefs";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
@@ -139,7 +139,7 @@ async function Leaders() {
     <Section title="League leaders" aside="Per game" link={{ href: "/players", label: "All leaders" }}>
       {boards.length ? <LeaderBoards boards={boards} size={5} /> : <Note>Leaders are still loading.</Note>}
       {note ? <p className="mt-4 text-sm text-muted">{note}</p> : null}
-      {down ? <RetryQuietly /> : null}
+      {down ? <RetryQuietly retryAfter={longestWait(results)} /> : null}
     </Section>
   );
 }

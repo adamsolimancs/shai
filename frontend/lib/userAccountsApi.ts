@@ -35,7 +35,7 @@ export type UserAccountRecord = {
   username: string | null;
 };
 
-type ApiError = Error & {
+export type ApiError = Error & {
   status?: number;
 };
 

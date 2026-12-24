@@ -1,7 +1,8 @@
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type BrowserContext, type Page } from '@playwright/test';
+import { encode } from 'next-auth/jwt';
 
 type State = Record<string, string | number>;
-type Recorded = { path: string; query: string; visitor: string | null; shared: string | null };
+type Recorded = { method: string; path: string; query: string; body: unknown; visitor: string | null; shared: string | null };
 type Fixtures = {
   backendUrl: string;
   backend: { set: (state: State) => Promise<void>; requests: () => Promise<Recorded[]> };
@@ -22,7 +23,8 @@ export const test = base.extend<Fixtures>({
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => {
       // Pages that do not exist and failed searches answer with an error status on purpose.
-      if (message.type() === 'error' && !/Failed to load resource:.*(?:404|429|502)/.test(message.text())) errors.push(message.text());
+      // The development server repeats what Auth.js logs about a session that ran out.
+      if (message.type() === 'error' && !/Failed to load resource:.*(?:404|429|502)|\[auth\]\[(?:error|cause|details)\]/.test(message.text())) errors.push(message.text());
     });
     await page.route('**/*', async route => {
       const { hostname } = new URL(route.request().url());
@@ -45,12 +47,27 @@ export async function open(page: Page, path: string) {
   return response;
 }
 
+// Google is outside these tests, so they start from the cookie a sign-in would have left.
+const FAN = { sub: 'google:1', name: 'Fixture Fan', email: 'fixture@example.com', provider: 'google' };
+export async function signIn(context: BrowserContext, baseURL: string, token: Record<string, unknown> = FAN, maxAge?: number) {
+  const name = 'authjs.session-token';
+  const value = await encode({ secret: 'fixture-only-auth-secret', salt: name, token, maxAge });
+  await context.addCookies([{ name, value, url: baseURL, httpOnly: true, sameSite: 'Lax' }]);
+}
+
 // Things that are wrong on any page.
 export async function checkPage(page: Page) {
   await expect(page).toHaveTitle(/ShAI/);
   await expect(page.locator('h1')).toHaveCount(1);
   await expect(page.locator('main')).not.toContainText(/undefined|\bNaN\b|\bnull\b|\[object/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  // The data's licence asks for this wherever the data is shown.
+  const footer = page.getByRole('contentinfo');
+  await expect(footer).toContainText('Data: SportsDataverse (sportsdataverse.org), CC BY 4.0, adapted by ShAI');
+  await expect(footer.getByRole('link', { name: 'SportsDataverse' })).toHaveAttribute('href', 'https://github.com/sportsdataverse/sportsdataverse-data');
+  await expect(footer.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
+  // The NBA's terms ask for this one.
+  await expect(footer).toContainText('Player details, awards and seasons before 1996–97: NBA.com');
 }
 
 export const WAKING = /The stats service sleeps when nobody is using it/;

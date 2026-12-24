@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { plural } from "@/lib/format";
+import { decimal, plural, signed } from "@/lib/format";
 import { EXAMPLES, parseQuestion, rankScorers, type Game } from "@/lib/statsSearch";
 import { getRecentSlates } from "@/lib/queries";
 import WakingUp from "@/components/ui/WakingUp";
@@ -124,7 +124,7 @@ export default async function StatsSearchPage({ searchParams }: {
                     <span className="num">
                       {player.points} pts, {player.minutes} min
                       {intent.kind === "relative" && player.average !== null && player.delta !== null
-                        && `, ${player.delta >= 0 ? "+" : ""}${player.delta.toFixed(1)} vs. ${player.average.toFixed(1)} avg`}
+                        && `, ${signed(player.delta, 1)} vs. ${decimal(player.average)} avg`}
                     </span>
                   </li>
                 ))}

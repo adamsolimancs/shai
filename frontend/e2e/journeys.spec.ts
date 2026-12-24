@@ -1,5 +1,3 @@
-import { encode } from 'next-auth/jwt';
-
 import { checkPage, expect, open, test, WAKING } from './app';
 import { lowContrastText } from './contrast';
 import { addDays, lastNightsGame, seasonOf, today } from './fixtures.mjs';
@@ -268,30 +266,6 @@ test('each backend read is charged to the app or to one visitor, never both', as
   expect(first.visitor).toBe(read.visitor);
   expect(second.visitor).toMatch(/^[0-9a-f]{64}$/);
   expect(second.visitor).not.toBe(first.visitor);
-});
-
-test('profile: sign-in is required, and changes are saved', async ({ page, context }) => {
-  await open(page, '/profile');
-  await expect(page).toHaveURL(/\/signin$/);
-  await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
-  await checkPage(page);
-
-  // Google is outside this test, so start from the session a sign-in would have left.
-  const name = 'authjs.session-token';
-  const value = await encode({ secret: 'fixture-only-auth-secret', salt: name, token: { sub: 'google:1', name: 'Fixture Fan', email: 'fixture@example.com', provider: 'google' } });
-  await context.addCookies([{ name, value, url: 'http://127.0.0.1:3100', httpOnly: true, sameSite: 'Lax' }]);
-  await open(page, '/profile');
-  await expect(page.getByLabel('Display name')).toHaveValue('Fixture Fan');
-  await page.getByLabel(/Username/).fill('taken');
-  await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByText('That username is already taken.')).toBeVisible();
-  await expect(page.getByLabel(/Username/)).toHaveValue('taken');
-  await page.getByLabel(/Username/).fill('fixture_fan');
-  await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByText('Profile updated.')).toBeVisible();
-  await page.reload();
-  await expect(page.getByLabel(/Username/)).toHaveValue('fixture_fan');
-  await checkPage(page);
 });
 
 test('the contrast check notices faint text', async ({ page }) => {

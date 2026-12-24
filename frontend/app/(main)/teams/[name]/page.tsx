@@ -16,14 +16,15 @@ import { gamesBack, ordinal, plural, thousands } from "@/lib/format";
 import { groupByDate, type GameView } from "@/lib/games";
 import { currentSeason, getRoster, getStandings, getTeamDetails, getTeamGames, getTeamHistory } from "@/lib/queries";
 import { pickSeason, seasonsThrough } from "@/lib/seasons";
-import { dataOr } from "@/lib/statsCache";
+import { dataOr, longestWait } from "@/lib/statsCache";
 import { isCurrentIdentity, teamFromSlug, teamFullName, teamHref, teamNameFor, type Franchise } from "@/lib/teams";
 import type { Standing } from "@/lib/types";
+import { decodeSegment } from "@/lib/utils";
 
 type TeamProps = { params: Promise<{ name: string }>; searchParams: Promise<{ season?: string | string[] }> };
 
 export async function generateMetadata({ params }: TeamProps): Promise<Metadata> {
-  const team = teamFromSlug((await params).name);
+  const team = teamFromSlug(decodeSegment((await params).name) ?? "");
   if (!team) return { title: "Team not found" };
   const name = teamFullName(team);
   return {
@@ -35,7 +36,8 @@ export async function generateMetadata({ params }: TeamProps): Promise<Metadata>
 }
 
 export default async function TeamPage({ params, searchParams }: TeamProps) {
-  const [{ name }, query] = await Promise.all([params, searchParams]);
+  const [{ name: raw }, query] = await Promise.all([params, searchParams]);
+  const name = decodeSegment(raw) ?? "";
   const team = teamFromSlug(name);
   if (!team) notFound();
   const current = currentSeason();
@@ -119,10 +121,11 @@ async function Season({ team, season, isCurrent }: { team: Franchise; season: st
   const today = easternDate();
   const schedule = groupByDate(dataOr(games, []), today).flatMap((slate) => slate.games);
   const players = dataOr(roster, []);
-  const down = [games, roster].find((result) => result.state === "down");
+  const down = [games, roster].some((result) => result.state === "down");
+  const retryAfter = longestWait([games, roster]);
   if (!schedule.length && !players.length) {
     return down ? (
-      <WakingUp what={`the ${season} season`} retryAfter={down.state === "down" ? down.retryAfter : undefined} />
+      <WakingUp what={`the ${season} season`} retryAfter={retryAfter} />
     ) : (
       <Note>
         Nothing is loaded for {season} yet.
@@ -155,7 +158,7 @@ async function Season({ team, season, isCurrent }: { team: Franchise; season: st
         ) : null}
       </div>
       {schedule.length > 10 ? <Schedule team={team} season={season} games={schedule} /> : null}
-      {down ? <RetryQuietly retryAfter={down.state === "down" ? down.retryAfter : undefined} /> : null}
+      {down ? <RetryQuietly retryAfter={retryAfter} /> : null}
     </div>
   );
 }

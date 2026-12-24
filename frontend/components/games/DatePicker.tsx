@@ -12,6 +12,9 @@ export default function DatePicker({ value }: { value: string }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const last = useRef(value);
+  // Each digit typed makes a complete date. Opening the first one would take the field away
+  // before the day and year are in, so a typed date waits for Enter or for leaving the field.
+  const typing = useRef(false);
 
   const go = (next: string) => {
     if (!isIsoDate(next) || next === last.current || next < FIRST_DATE) return;
@@ -27,8 +30,20 @@ export default function DatePicker({ value }: { value: string }) {
         type="date"
         defaultValue={value}
         min={FIRST_DATE}
-        // Typing a year passes through years like 0002, which `go` ignores.
-        onChange={(event) => go(event.target.value)}
+        onPointerDown={() => {
+          typing.current = false;
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") go(event.currentTarget.value);
+          else if (/^(\d|Arrow(Up|Down)|Backspace|Delete)$/.test(event.key)) typing.current = true;
+        }}
+        onChange={(event) => {
+          if (!typing.current) go(event.target.value);
+        }}
+        onBlur={(event) => {
+          typing.current = false;
+          go(event.target.value);
+        }}
         className="field h-11 w-auto text-base sm:text-sm"
       />
     </label>

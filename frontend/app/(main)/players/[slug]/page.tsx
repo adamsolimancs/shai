@@ -23,7 +23,7 @@ import { currentSeason, findPlayerId, getGameLog, getPlayerCore, type PlayerCore
 import { FIRST_SEASON, pickSeasonType, type SeasonType } from "@/lib/seasons";
 import { dataOr, type Down, type Loaded } from "@/lib/statsCache";
 import { teamByAbbreviation, teamById, teamFullName, teamHref } from "@/lib/teams";
-import { cn } from "@/lib/utils";
+import { cn, decodeSegment } from "@/lib/utils";
 import { parsePlayerId } from "@/lib/validate";
 
 const QUICK_LOOKUP_MS = 2500;
@@ -32,7 +32,7 @@ type Search = { season?: string | string[]; type?: string | string[] };
 type PlayerProps = { params: Promise<{ slug: string }>; searchParams: Promise<Search> };
 
 export async function generateMetadata({ params }: PlayerProps): Promise<Metadata> {
-  const id = parsePlayerId((await params).slug);
+  const id = parsePlayerId(decodeSegment((await params).slug) ?? "");
   const result = id ? await getPlayerCore(id) : null;
   if (result?.state !== "ok" || !result.data.name) return { title: "Player", robots: { index: false } };
   const { name } = result.data;
@@ -45,7 +45,9 @@ export async function generateMetadata({ params }: PlayerProps): Promise<Metadat
 }
 
 export default async function PlayerPage({ params, searchParams }: PlayerProps) {
-  const [{ slug }, search] = await Promise.all([params, searchParams]);
+  const [{ slug: raw }, search] = await Promise.all([params, searchParams]);
+  const slug = decodeSegment(raw);
+  if (slug === null) notFound();
   const id = parsePlayerId(slug);
   // All digits but out of range, so there is no name to look up either.
   if (!id && /^\d+$/.test(slug)) notFound();
@@ -115,7 +117,7 @@ async function Player({ id, search }: { id: number; search: Search }) {
         </Section>
       ) : null}
       {rating ? <Rating value={rating} /> : null}
-      {player.unavailable.length ? <RetryQuietly /> : null}
+      {player.unavailable.length ? <RetryQuietly retryAfter={player.retryAfter} /> : null}
     </div>
   );
 }
@@ -132,7 +134,7 @@ function careerPart(lines: SeasonLine[], partial: boolean, down: boolean, kind: 
   else if (!lines.length) note = `No ${kind} games on record.`;
   else if (partial) note = `Covers ${coverage(lines)} only. Earlier seasons haven’t been added yet, so there’s no career line.`;
   else note = unrecordedNote(partlyRecorded(lines));
-  return { lines, career: partial ? null : careerLine(lines), note };
+  return { lines, career: partial ? null : careerLine(lines), note, down };
 }
 
 function PlayerHeader({ player, latest }: { player: PlayerCore; latest?: SeasonLine }) {
@@ -140,6 +142,8 @@ function PlayerHeader({ player, latest }: { player: PlayerCore; latest?: SeasonL
   const active = info ? info.roster_status?.toLowerCase() === "active" : latest?.season === currentSeason();
   const lastTeam = latest?.teams.at(-1);
   const team = teamById(info?.team_id || lastTeam?.id) ?? teamByAbbreviation(info?.team_abbreviation ?? lastTeam?.abbreviation);
+  // His last season gives the page its color. It does not give a released player a club.
+  const club = active && (!info || info.team_id || info.team_abbreviation) ? team : undefined;
   const name = player.name ?? "Unknown player";
   const facts = playerFacts(info, bio, easternDate());
   return (
@@ -149,13 +153,13 @@ function PlayerHeader({ player, latest }: { player: PlayerCore; latest?: SeasonL
         <div className="min-w-0 flex-1 self-center pb-5 sm:pb-7">
           <h1 className="text-2xl font-extrabold leading-tight sm:text-4xl">{name}</h1>
           <p className="mt-1.5 text-white/90 sm:text-lg">
-            {[info?.jersey && active ? `No. ${info.jersey}` : "", info?.position ?? ""].filter(Boolean).join(", ")}
+            {[info?.jersey && club ? `No. ${info.jersey}` : "", info?.position ?? ""].filter(Boolean).join(", ")}
           </p>
-          {team && active ? (
-            <Link href={teamHref(team)} className="font-semibold underline-offset-4 hover:underline">{teamFullName(team)}</Link>
+          {club ? (
+            <Link href={teamHref(club)} className="font-semibold underline-offset-4 hover:underline">{teamFullName(club)}</Link>
           ) : null}
         </div>
-        {team && active ? <TeamLogo team={team} size={88} on="band" className="mb-7 self-center max-md:hidden" /> : null}
+        {club ? <TeamLogo team={club} size={88} on="band" className="mb-7 self-center max-md:hidden" /> : null}
       </div>
       {facts.length ? (
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 bg-surface px-4 py-4 sm:flex sm:flex-wrap sm:gap-x-10 sm:px-8">

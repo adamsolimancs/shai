@@ -75,17 +75,26 @@ fixture backend at `http://127.0.0.1:18080` (`e2e/backend.mjs`, data in
 `e2e/fixtures.mjs`, dated relative to today). It uses its own `.next-e2e` build
 directory and a dummy key, and calls no real basketball or sign-in service.
 
-Every journey runs at 1440×1000 and 390×844. They cover each page with full, empty and
-missing data, a failing or rate-limited backend, search, and sign-in. Each page is also
-checked for sideways scrolling, console errors, and text contrast in both themes.
+Every test runs at 1440×1000 and 390×844:
+
+- `journeys.spec.ts`: the main paths through the app, search, and text contrast in both themes.
+- `states.spec.ts`: every page with a slow, empty, unavailable or rate-limited backend.
+- `pages.spec.ts`: what each page shows for old seasons, moved clubs, unusual players and
+  addresses, and every control by keyboard and pointer.
+- `accounts.spec.ts`: sign-in pages, saving a profile, and signing out. The tests start from
+  a session cookie. Google itself is never contacted, so its side of sign-in is not covered.
+
+`checkPage` in `app.ts` also checks each page for sideways scrolling, console errors,
+stray `null` or `undefined`, and the data credits. A test chooses how the backend behaves
+with `backend.set({ standings: 'failed' })`; the modes are listed in `e2e/backend.mjs`.
 
 ```bash
 npm run test:e2e:production
 ```
 
 This one makes a production build with the backend unreachable, then checks what only
-production does: caching, a sleeping backend, `POST /api/revalidate`, and that nothing
-private ends up in a shared page. It builds into `.next-e2e-production` and uses ports
+production does: caching, a sleeping backend, `POST /api/revalidate`, broken addresses, and
+that nothing private ends up in a shared page. It builds into `.next-e2e-production` and uses ports
 3102 and 18082. Traces from both suites go to `/tmp`.
 
 ## Stats, caching and the daily refresh
