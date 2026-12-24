@@ -81,6 +81,13 @@ export const getLatestGames = cache((): Promise<Loaded<Game[]>> =>
   }),
 );
 
+// Every June game of the current season, for the summer recap.
+export const getFinalsGames = cache((): Promise<Loaded<Game[]>> => {
+  const season = currentSeason();
+  const year = seasonStartYear(season) + 1;
+  return loadStats<Game[]>(gamesBetween(season, `${year}-06-01`, `${year}-06-30`), { reader: "shared", tags: ["scores"] });
+});
+
 export const getWeekGames = cache(async (date: string): Promise<Loaded<Game[]>> => {
   if (!isGameDate(date, currentSeason())) return MISSING_RESULT;
   const week = weekOf(date);
