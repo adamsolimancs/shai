@@ -14,6 +14,8 @@ describe("utils", () => {
     expect(slugifySegment("LeBron James!!!")).toBe("lebron-james");
     expect(slugifySegment("Luka Dončić")).toBe("luka-doncic");
     expect(slugifySegment("Nikola Jokić")).toBe("nikola-jokic");
+    // These letters are not an accent on another letter, so normalizing leaves them alone.
+    expect(slugifySegment("Nikola Đurišić")).toBe("nikola-durisic");
     expect(slugifySegment(undefined)).toBe("");
   });
 

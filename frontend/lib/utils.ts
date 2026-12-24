@@ -12,6 +12,9 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+// Letters that are not a plain letter plus an accent. The backend folds the same four.
+const WHOLE_LETTERS: Record<string, string> = { đ: "d", ø: "o", ł: "l", ı: "i" };
+
 export function slugifySegment(value?: string): string {
   if (!value) {
     return "";
@@ -22,6 +25,7 @@ export function slugifySegment(value?: string): string {
     .replace(/[\u0300-\u036f]/g, "")
     .trim()
     .toLowerCase()
+    .replace(/[đøłı]/g, (letter) => WHOLE_LETTERS[letter])
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)+/g, "");
 }
