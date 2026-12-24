@@ -29,8 +29,11 @@ ALTER TABLE public.player_season_stats
   ADD COLUMN IF NOT EXISTS free_throws_made smallint,
   ADD COLUMN IF NOT EXISTS free_throws_attempted smallint;
 
--- The API compares season as text, so the index has to hold it as text.
-CREATE INDEX IF NOT EXISTS games_season_date_idx ON public.games ((season::text), date);
+-- Lookups by season, day and player.
+CREATE INDEX IF NOT EXISTS games_season_date_idx ON public.games (season, date);
 CREATE INDEX IF NOT EXISTS games_date_idx ON public.games (date);
 CREATE INDEX IF NOT EXISTS boxscore_players_player_id_idx ON public.boxscore_players (player_id);
 CREATE INDEX IF NOT EXISTS player_season_stats_player_id_idx ON public.player_season_stats (player_id);
+
+-- nba_api's bundled team list gives the arena's city. The team is called Golden State.
+UPDATE public.teams SET city = 'Golden State' WHERE team_id = 1610612744 AND city = 'San Francisco';

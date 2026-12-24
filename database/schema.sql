@@ -280,7 +280,7 @@
 | ALTER TABLE public.teams ADD CONSTRAINT teams_pkey PRIMARY KEY (team_id);\n                                                                                                             |
 | CREATE INDEX players_full_name_trgm_idx ON public.players USING gin (full_name extensions.gin_trgm_ops);\n                                                           |
 | CREATE INDEX teams_full_name_trgm_idx ON public.teams USING gin (((COALESCE(city, ''::text) || ' '::text) || COALESCE(name, ''::text)) extensions.gin_trgm_ops);\n |
-| CREATE INDEX games_season_date_idx ON public.games USING btree (((season)::text), date);\n |
+| CREATE INDEX games_season_date_idx ON public.games USING btree (season, date);\n |
 | CREATE INDEX games_date_idx ON public.games USING btree (date);\n |
 | CREATE INDEX boxscore_players_player_id_idx ON public.boxscore_players USING btree (player_id);\n |
 | CREATE INDEX player_season_stats_player_id_idx ON public.player_season_stats USING btree (player_id);\n |
