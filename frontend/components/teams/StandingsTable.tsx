@@ -14,8 +14,8 @@ export function byConference(rows: Standing[], conference: ConferenceName): Stan
     .sort((a, b) => (a.conference_rank ?? 99) - (b.conference_rank ?? 99) || (b.win_pct ?? 0) - (a.win_pct ?? 0));
 }
 
-function TeamCell({ row, short }: { row: Standing; short: boolean }) {
-  const current = isCurrentIdentity(row.team_id, row.team_name);
+function TeamCell({ row, short, season }: { row: Standing; short: boolean; season?: string }) {
+  const current = isCurrentIdentity(row.team_id, row.team_name, row.team_city);
   const team = teamById(row.team_id);
   const fullName = teamNameFor(row.team_id, row.team_city, row.team_name);
   return (
@@ -23,7 +23,7 @@ function TeamCell({ row, short }: { row: Standing; short: boolean }) {
       <span className="num w-4 shrink-0 text-right text-muted">{row.conference_rank ?? ""}</span>
       <TeamLogo team={current ? team : undefined} abbreviation={row.team_abbreviation ?? ""} size={22} />
       {team ? (
-        <Link href={teamHref(team)} className="name-link">
+        <Link href={teamHref(team, season)} className="name-link">
           {short ? (
             row.team_name
           ) : (
@@ -44,13 +44,18 @@ function TeamCell({ row, short }: { row: Standing; short: boolean }) {
 type StandingsTableProps = {
   title: string;
   rows: Standing[];
+  // Set for a past season, so team links open that season.
+  season?: string;
   // The home page needs only the headline columns.
   compact?: boolean;
   // Seeds 1 to 6 make the playoffs and 7 to 10 the play-in, since 2020-21.
   showCutoffs?: boolean;
 };
 
-export default function StandingsTable({ title, rows, compact = false, showCutoffs = true }: StandingsTableProps) {
+export default function StandingsTable({ title, season, rows, compact = false, showCutoffs = true }: StandingsTableProps) {
+  // Last ten and streak are not kept for past seasons.
+  const has = (key: "home_record" | "road_record" | "last_ten" | "streak") => rows.some((row) => row[key]);
+  const columns = { home: !compact && has("home_record"), road: !compact && has("road_record"), lastTen: has("last_ten"), streak: has("streak") };
   return (
     <div className="table-frame" tabIndex={0} role="region" aria-label={title}>
       <table className="stat-table sticky-first">
@@ -61,10 +66,10 @@ export default function StandingsTable({ title, rows, compact = false, showCutof
             <th scope="col">L</th>
             {compact ? null : <th scope="col"><abbr title="Winning percentage" className="no-underline">Pct</abbr></th>}
             <th scope="col"><abbr title="Games behind first place" className="no-underline">GB</abbr></th>
-            {compact ? null : <th scope="col">Home</th>}
-            {compact ? null : <th scope="col">Road</th>}
-            <th scope="col"><abbr title="Last ten games" className="no-underline">L10</abbr></th>
-            <th scope="col">Streak</th>
+            {columns.home ? <th scope="col">Home</th> : null}
+            {columns.road ? <th scope="col">Road</th> : null}
+            {columns.lastTen ? <th scope="col"><abbr title="Last ten games" className="no-underline">L10</abbr></th> : null}
+            {columns.streak ? <th scope="col">Streak</th> : null}
           </tr>
         </thead>
         <tbody>
@@ -72,15 +77,15 @@ export default function StandingsTable({ title, rows, compact = false, showCutof
             const cutoff = showCutoffs && (row.conference_rank === 6 || row.conference_rank === 10);
             return (
               <tr key={row.team_id} className={cn(cutoff && "*:border-b-line-strong!")}>
-                <th scope="row"><TeamCell row={row} short={compact} /></th>
+                <th scope="row"><TeamCell row={row} short={compact} season={season} /></th>
                 <td className="strong">{row.wins}</td>
                 <td className="strong">{row.losses}</td>
                 {compact ? null : <td>{winPct(row.win_pct)}</td>}
                 <td>{gamesBack(row.games_back)}</td>
-                {compact ? null : <td>{row.home_record || "–"}</td>}
-                {compact ? null : <td>{row.road_record || "–"}</td>}
-                <td>{row.last_ten || "–"}</td>
-                <td>{streak(row.streak)}</td>
+                {columns.home ? <td>{row.home_record || "–"}</td> : null}
+                {columns.road ? <td>{row.road_record || "–"}</td> : null}
+                {columns.lastTen ? <td>{row.last_ten || "–"}</td> : null}
+                {columns.streak ? <td>{streak(row.streak)}</td> : null}
               </tr>
             );
           })}

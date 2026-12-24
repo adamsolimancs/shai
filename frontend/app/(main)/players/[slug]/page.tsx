@@ -13,7 +13,7 @@ import ShowMore from "@/components/ui/ShowMore";
 import TeamLogo from "@/components/ui/TeamLogo";
 import WakingUp, { RetryQuietly } from "@/components/ui/WakingUp";
 import { awardSeasons, honorCount, summarizeAwards } from "@/lib/awards";
-import { careerLine, historyStartsLate, seasonLines, type SeasonLine } from "@/lib/career";
+import { careerLine, coverage, missingEarlyPlayoffs, missingEarlySeasons, seasonLines, type SeasonLine } from "@/lib/career";
 import { careerRating, careerTitle } from "@/lib/careerRating";
 import { easternDate } from "@/lib/dates";
 import { decimal, percent, whole } from "@/lib/format";
@@ -78,9 +78,10 @@ async function Player({ id, search }: { id: number; search: Search }) {
   const regular = seasonLines(player.career);
   const playoffs = seasonLines(player.playoffs);
   const { honors, monthly } = summarizeAwards(player.awards);
-  const partial = historyStartsLate(regular, player.info, [...playoffs.map((line) => line.season), ...awardSeasons(player.awards)]);
+  const partial = missingEarlySeasons(regular, player.info, [...playoffs.map((line) => line.season), ...awardSeasons(player.awards)]);
   const rating =
-    regular.length && !partial && !player.unavailable.length
+    // Without awards on file the score would count a star as a player with none.
+    regular.length && !partial && honors.length && !player.unavailable.length
       ? careerRating(regular, { allStars: honorCount(honors, "all-star"), titles: honorCount(honors, "champion") })
       : null;
 
@@ -91,7 +92,7 @@ async function Player({ id, search }: { id: number; search: Search }) {
       <Section title="By season">
         <CareerTable
           regular={careerPart(regular, partial, player.unavailable.includes("career"), "regular season")}
-          playoffs={careerPart(playoffs, false, player.unavailable.includes("playoffs"), "playoff")}
+          playoffs={careerPart(playoffs, missingEarlyPlayoffs(playoffs, player.info, partial), player.unavailable.includes("playoffs"), "playoff")}
         />
       </Section>
       <GameLogSection player={player} regular={regular} playoffs={playoffs} search={search} />
@@ -110,7 +111,7 @@ function careerPart(lines: SeasonLine[], partial: boolean, down: boolean, kind: 
   let note = "";
   if (down) note = `The ${kind} stats are still loading.`;
   else if (!lines.length) note = `No ${kind} games on record.`;
-  else if (partial) note = "Earlier seasons haven’t been loaded yet, so career figures are left out.";
+  else if (partial) note = `Covers ${coverage(lines)} only. Earlier seasons haven’t been added yet, so there’s no career line.`;
   return { lines, career: partial ? null : careerLine(lines), note };
 }
 

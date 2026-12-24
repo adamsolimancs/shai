@@ -1,4 +1,4 @@
-import { seasonStartYear } from "@/lib/seasons";
+import { FIRST_SEASON, seasonStartYear } from "@/lib/seasons";
 import type { CareerRow, PlayerInfo } from "@/lib/types";
 
 const COMBINED = "TOT"; // The source's own row for a player who changed teams mid-season.
@@ -114,11 +114,31 @@ export function careerLine(lines: SeasonLine[]): { perGame: StatLine; totals: St
   return { totals, perGame: average(totals) };
 }
 
-// History loads season by season. Until a player's first year is in, a "career" total
-// would really be a partial one, so the page leaves it out and says what is loaded.
-export function historyStartsLate(lines: SeasonLine[], info: Pick<PlayerInfo, "from_year"> | null, otherSeasons: string[] = []): boolean {
+// Regular seasons and playoffs are stored from 1996-97 on until older years are added. A
+// "career" total missing its early years would be wrong, so say which seasons it covers.
+export function missingEarlySeasons(lines: SeasonLine[], info: Pick<PlayerInfo, "from_year"> | null, otherSeasons: string[] = []): boolean {
   if (!lines.length) return false;
-  const first = seasonStartYear(lines[lines.length - 1].season);
-  const known = [info?.from_year ?? Infinity, ...otherSeasons.map(seasonStartYear)].filter(Number.isFinite);
-  return known.some((year) => year < first);
+  const first = lines[lines.length - 1].season;
+  const debut = info?.from_year;
+  // A table that begins in the very first stored season may be cut off there. Only a
+  // known debut can rule that out.
+  if (first === FIRST_SEASON && !debut) return true;
+  return [debut ?? Infinity, ...otherSeasons.map(seasonStartYear)].some((year) => year < seasonStartYear(first));
+}
+
+// Missing the playoffs early in a career is normal, so a late first appearance alone says
+// nothing. It is only suspect for a player who was already in the league before the
+// stored seasons begin.
+export function missingEarlyPlayoffs(lines: SeasonLine[], info: Pick<PlayerInfo, "from_year"> | null, regularIsPartial: boolean): boolean {
+  if (!lines.length) return false;
+  const beginsInStoredYears = lines[lines.length - 1].season >= FIRST_SEASON;
+  const debutedBefore = info?.from_year ? info.from_year < seasonStartYear(FIRST_SEASON) : regularIsPartial;
+  return beginsInStoredYears && debutedBefore;
+}
+
+// "1996-97 to 2002-03"
+export function coverage(lines: SeasonLine[]): string {
+  if (!lines.length) return "";
+  const [last, first] = [lines[0].season, lines[lines.length - 1].season];
+  return first === last ? first : `${first} to ${last}`;
 }

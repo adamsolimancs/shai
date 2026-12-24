@@ -84,7 +84,8 @@ export function teamByAbbreviation(value: string | null | undefined): Franchise 
 }
 
 export const teamFullName = (entry: Franchise) => `${entry.city} ${entry.name}`;
-export const teamHref = (entry: Franchise) => `/teams/${entry.slug}`;
+// Pass a season to open the team's page for that year.
+export const teamHref = (entry: Franchise, season?: string) => `/teams/${entry.slug}${season ? `?season=${season}` : ""}`;
 
 // Accepts the canonical slug plus the shapes older links and search results use:
 // "lal", "lakers", "los-angeles-clippers", "1610612747".
@@ -114,10 +115,19 @@ export function teamNameFor(
   return cleanName || (known ? teamFullName(known) : "");
 }
 
-// A relocated franchise keeps its id, so a 2005-06 Sonics row must not wear a Thunder logo.
-export function isCurrentIdentity(id: number | null | undefined, name: string | null | undefined): boolean {
+// A franchise keeps its id when it moves, so a 2005-06 Sonics row must not wear a Thunder
+// logo. The Nets and Grizzlies also kept their nicknames, which leaves the abbreviation or
+// the city to tell New Jersey from Brooklyn and Vancouver from Memphis.
+const MOVED = /^(NJN|VAN)$|new jersey|vancouver/i;
+
+export function isCurrentIdentity(
+  id: number | null | undefined,
+  name: string | null | undefined,
+  cityOrAbbreviation?: string | null,
+): boolean {
   const known = teamById(id);
-  return Boolean(known && (!name || name.toLowerCase().includes(known.name.toLowerCase())));
+  if (!known || [name, cityOrAbbreviation].some((value) => value && MOVED.test(value.trim()))) return false;
+  return !name || name.toLowerCase().includes(known.name.toLowerCase());
 }
 
 export function teamLogoUrl(entry: Franchise, theme: "light" | "dark" = "light"): string {

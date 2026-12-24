@@ -62,13 +62,17 @@ type TableProps<Row> = {
 };
 
 function PlayerTable<Row>({ caption, side, columns, rowFor, totals }: TableProps<Row>) {
+  // Older games don't record who started. Everyone in one list beats a "Bench" of 11.
+  const split = side.starters.length > 0 && side.bench.length > 0;
   const group = (label: string, players: BoxPlayer[]) =>
     players.length ? (
       <tbody>
-        <tr>
-          <th scope="rowgroup" className="pt-3! text-xs font-semibold! text-muted">{label}</th>
-          <td colSpan={columns.length} />
-        </tr>
+        {split ? (
+          <tr>
+            <th scope="rowgroup" className="pt-3! text-xs font-semibold! text-muted">{label}</th>
+            <td colSpan={columns.length} />
+          </tr>
+        ) : null}
         {players.map((player) => {
           const row = rowFor(player);
           return (

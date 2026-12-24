@@ -1,5 +1,5 @@
 import { addDays, easternDate } from "@/lib/dates";
-import { teamByAbbreviation, teamById, type Franchise } from "@/lib/teams";
+import { isCurrentIdentity, teamByAbbreviation, teamById, type Franchise } from "@/lib/teams";
 import type { Game } from "@/lib/types";
 
 export type GamePhase = "final" | "live" | "scheduled" | "off";
@@ -10,6 +10,7 @@ export type GameSide = {
   abbreviation: string;
   score: number | null;
   won: boolean;
+  // Today's identity. Absent for the Seattle SuperSonics and other names a team no longer uses.
   franchise?: Franchise;
 };
 
@@ -79,9 +80,7 @@ const side = (
   score: number | null | undefined,
   fallback: string,
 ): Omit<GameSide, "won"> => {
-  const byId = teamById(id);
-  // Relocated or renamed franchises keep the id, so match the name before using today's identity.
-  const franchise = byId && (!name || name.includes(byId.name)) ? byId : id == null ? teamByAbbreviation(abbreviation) : undefined;
+  const franchise = isCurrentIdentity(id, name, abbreviation) ? teamById(id) : id == null ? teamByAbbreviation(abbreviation) : undefined;
   return {
     id: id ?? franchise?.id ?? null,
     name: name?.trim() || franchise?.name || fallback,

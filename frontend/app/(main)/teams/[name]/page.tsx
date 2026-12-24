@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 
 import RosterTable from "@/components/teams/RosterTable";
 import { TeamGameList, TeamScheduleTable } from "@/components/teams/TeamGames";
@@ -10,6 +10,7 @@ import Section, { Note } from "@/components/ui/Section";
 import ShowMore from "@/components/ui/ShowMore";
 import TeamLogo from "@/components/ui/TeamLogo";
 import WakingUp, { RetryQuietly } from "@/components/ui/WakingUp";
+import { compactYears } from "@/lib/awards";
 import { easternDate } from "@/lib/dates";
 import { gamesBack, ordinal, plural, thousands } from "@/lib/format";
 import { groupByDate, type GameView } from "@/lib/games";
@@ -77,6 +78,15 @@ export default async function TeamPage({ params, searchParams }: TeamProps) {
   );
 }
 
+// A comma list that only breaks between items, never inside "22-19".
+function Facts({ items }: { items: string[] }) {
+  return items.map((item, index) => (
+    <Fragment key={item}>
+      <span className="inline-block">{index < items.length - 1 ? `${item},` : item}</span>{" "}
+    </Fragment>
+  ));
+}
+
 function standingFacts(row: Standing, team: Franchise): string[] {
   const back = row.games_back;
   return [
@@ -91,15 +101,15 @@ async function Standing({ team, season }: { team: Franchise; season: string }) {
   if (!row) return <p className="mt-2 min-h-13 text-white/85">{team.division} Division</p>;
   const splits = [
     // The Thunder's 2005-06 season belongs to the SuperSonics.
-    isCurrentIdentity(team.id, row.team_name) ? "" : `As the ${teamNameFor(team.id, row.team_city, row.team_name)}`,
+    isCurrentIdentity(team.id, row.team_name, row.team_city) ? "" : `As the ${teamNameFor(team.id, row.team_city, row.team_name)}`,
     row.home_record ? `${row.home_record} at home` : "",
     row.road_record ? `${row.road_record} on the road` : "",
     row.last_ten ? `${row.last_ten} in the last 10` : "",
   ].filter(Boolean);
   return (
     <>
-      <p className="mt-2 text-lg font-bold">{standingFacts(row, team).join(", ")}</p>
-      {splits.length ? <p className="text-white/85">{splits.join(", ")}</p> : null}
+      <p className="mt-2 text-lg font-bold"><Facts items={standingFacts(row, team)} /></p>
+      {splits.length ? <p className="text-white/85"><Facts items={splits} /></p> : null}
     </>
   );
 }
@@ -112,7 +122,7 @@ async function Season({ team, season, isCurrent }: { team: Franchise; season: st
   const down = [games, roster].find((result) => result.state === "down");
   if (!schedule.length && !players.length) {
     return down ? (
-      <WakingUp what={`the ${team.name}’ ${season} season`} retryAfter={down.state === "down" ? down.retryAfter : undefined} />
+      <WakingUp what={`the ${season} season`} retryAfter={down.state === "down" ? down.retryAfter : undefined} />
     ) : (
       <Note>
         Nothing is loaded for {season} yet.
@@ -180,10 +190,15 @@ async function History({ team }: { team: Franchise }) {
   );
 }
 
+// "Bob Blackburn #" is an honored broadcaster, who never had a number.
+const retiredNumbers = (numbers: string[] | null | undefined) =>
+  numbers?.map((entry) => entry?.replace(/\s*#\s*$/, "").trim()).filter(Boolean).join(", ");
+
 async function Details({ team }: { team: Franchise }) {
   const details = dataOr(await getTeamDetails(team.id), null);
   if (!details) return null;
-  const titles = details.championships?.filter(Boolean) ?? [];
+  // "1980 vs Philadelphia 76ers" and "1980" both mean the 1980 title.
+  const titles = (details.championships ?? []).map((title) => Number(title?.match(/^\d{4}/)?.[0])).filter(Boolean);
   const facts: [string, string | null | undefined][] = [
     ["Arena", details.arena ? `${details.arena}${details.arena_capacity ? ` (${thousands(details.arena_capacity)} seats)` : ""}` : null],
     ["Head coach", details.head_coach],
@@ -191,8 +206,8 @@ async function Details({ team }: { team: Franchise }) {
     ["Owner", details.owner],
     ["Founded", details.year_founded ? String(details.year_founded) : null],
     ["G League team", details.dleague_affiliation],
-    ["Championships", titles.length ? `${titles.length} (${titles.join(", ")})` : null],
-    ["Retired numbers", details.retired_numbers?.filter(Boolean).join(", ")],
+    ["Championships", titles.length ? `${titles.length} (${compactYears(titles)})` : null],
+    ["Retired numbers", retiredNumbers(details.retired_numbers)],
   ];
   const known = facts.filter(([, value]) => value);
   if (!known.length) return null;

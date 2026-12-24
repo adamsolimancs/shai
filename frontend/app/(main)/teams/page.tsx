@@ -55,13 +55,14 @@ async function Season({ season }: { season: string }) {
   const rows = dataOr(standings, []);
   const teamStats = dataOr(stats, []);
   const playIn = hasPlayIn(season);
+  const linkSeason = season === currentSeason() ? undefined : season;
   return (
     <div className="space-y-12">
       {rows.length ? (
         <div>
           <div className="grid gap-8 xl:grid-cols-2">
-            <StandingsTable title="Eastern Conference" rows={byConference(rows, "East")} showCutoffs={playIn} />
-            <StandingsTable title="Western Conference" rows={byConference(rows, "West")} showCutoffs={playIn} />
+            <StandingsTable title="Eastern Conference" rows={byConference(rows, "East")} season={linkSeason} showCutoffs={playIn} />
+            <StandingsTable title="Western Conference" rows={byConference(rows, "West")} season={linkSeason} showCutoffs={playIn} />
           </div>
           {playIn ? (
             <p className="mt-3 text-sm text-muted">The heavier lines mark the top six, who go straight to the playoffs, and the top ten, who reach at least the play-in.</p>
@@ -72,7 +73,7 @@ async function Season({ season }: { season: string }) {
       )}
       {teamStats.length ? (
         <Section title="Team stats" aside="Per game">
-          <TeamStatsTable rows={teamStats} />
+          <TeamStatsTable rows={teamStats} season={linkSeason} />
         </Section>
       ) : null}
       {stats.state === "down" ? <RetryQuietly retryAfter={stats.retryAfter} /> : null}

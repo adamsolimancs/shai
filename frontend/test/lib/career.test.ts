@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { awardSeasons, compactYears, summarizeAwards } from "@/lib/awards";
-import { careerLine, historyStartsLate, perGame, seasonLines } from "@/lib/career";
+import { careerLine, coverage, missingEarlyPlayoffs, missingEarlySeasons, perGame, seasonLines } from "@/lib/career";
 import { careerRating, careerTitle } from "@/lib/careerRating";
 import type { CareerRow } from "@/lib/types";
 
@@ -60,10 +60,31 @@ describe("career lines", () => {
 
   it("notices when early seasons are not loaded yet", () => {
     const lines = seasonLines([row("2026-27")]);
-    expect(historyStartsLate(lines, { from_year: 2003 })).toBe(true);
-    expect(historyStartsLate(lines, null, ["2005-06"])).toBe(true);
-    expect(historyStartsLate(lines, { from_year: 2026 })).toBe(false);
-    expect(historyStartsLate(lines, null)).toBe(false);
+    expect(missingEarlySeasons(lines, { from_year: 2003 })).toBe(true);
+    expect(missingEarlySeasons(lines, null, ["2005-06"])).toBe(true);
+    expect(missingEarlySeasons(lines, { from_year: 2026 })).toBe(false);
+    expect(missingEarlySeasons(lines, null)).toBe(false);
+    expect(missingEarlySeasons([], { from_year: 1984 })).toBe(false);
+  });
+
+  it("does not trust a history that begins in the first stored season", () => {
+    const lines = seasonLines([row("1997-98"), row("1996-97")]);
+    expect(missingEarlySeasons(lines, null)).toBe(true);
+    expect(missingEarlySeasons(lines, { from_year: 1984 })).toBe(true);
+    expect(missingEarlySeasons(lines, { from_year: 1996 })).toBe(false);
+  });
+
+  it("only doubts playoff totals for players who were in the league before the stored seasons", () => {
+    const lines = seasonLines([row("1997-98")]);
+    expect(missingEarlyPlayoffs(lines, { from_year: 1984 }, true)).toBe(true);
+    expect(missingEarlyPlayoffs(lines, { from_year: 1996 }, false)).toBe(false);
+    expect(missingEarlyPlayoffs(lines, null, true)).toBe(true);
+  });
+
+  it("names the seasons a table covers", () => {
+    expect(coverage(seasonLines([row("2002-03"), row("1996-97")]))).toBe("1996-97 to 2002-03");
+    expect(coverage(seasonLines([row("2026-27")]))).toBe("2026-27");
+    expect(coverage([])).toBe("");
   });
 });
 

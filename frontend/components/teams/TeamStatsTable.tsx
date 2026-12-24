@@ -40,7 +40,7 @@ const COLUMNS: Column[] = [
   { key: "plus_minus", head: "+/−", title: "Average point difference", format: (value) => signed(value, 1) },
 ];
 
-export default function TeamStatsTable({ rows }: { rows: TeamStats[] }) {
+export default function TeamStatsTable({ rows, season }: { rows: TeamStats[]; season?: string }) {
   const columns = COLUMNS.filter(({ key }) => rows.some((row) => typeof row[key] === "number"));
   const [sort, setSort] = useState<{ key: Key; down: boolean }>({
     key: columns.some((column) => column.key === "plus_minus") ? "plus_minus" : "points",
@@ -92,9 +92,9 @@ export default function TeamStatsTable({ rows }: { rows: TeamStats[] }) {
               <tr key={row.team_id}>
                 <th scope="row">
                   <span className="flex items-center gap-2.5">
-                    <TeamLogo team={current ? team : undefined} abbreviation={name.slice(0, 3).toUpperCase()} size={22} />
+                    <TeamLogo team={current ? team : undefined} abbreviation={row.team_abbreviation ?? name.slice(0, 3).toUpperCase()} size={22} />
                     {team ? (
-                      <Link href={teamHref(team)} className="name-link">
+                      <Link href={teamHref(team, season)} className="name-link">
                         {current ? (
                           <>
                             <span className="sm:hidden">{team.name}</span>

@@ -17,8 +17,11 @@ export function heightText(value: string | null | undefined): string | null {
 
 export function draftText(bio: PlayerBio | null): string | null {
   if (!bio?.draft_year) return null;
-  const pick = Number(bio.draft_pick);
-  return Number.isInteger(pick) && pick > 0 ? `${ordinal(pick)} pick, ${bio.draft_year}` : `${bio.draft_year}`;
+  // "Round 1, Pick 3", or just "3".
+  const pick = Number(bio.draft_pick?.match(/(?:pick\s*)?(\d+)\s*$/i)?.[1]);
+  const round = Number(bio.draft_pick?.match(/round\s*(\d)/i)?.[1]);
+  if (!pick) return `${bio.draft_year}`;
+  return round > 1 ? `Round ${round}, pick ${pick}, ${bio.draft_year}` : `${ordinal(pick)} pick, ${bio.draft_year}`;
 }
 
 // The facts under a player's name. Anything unknown is left out rather than shown as a dash.

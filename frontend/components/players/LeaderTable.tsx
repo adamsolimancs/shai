@@ -4,7 +4,7 @@ import Headshot from "@/components/ui/Headshot";
 import { decimal, whole } from "@/lib/format";
 import { LEADER_LABELS } from "@/lib/leaders";
 import type { LeaderStat } from "@/lib/queries";
-import { teamByAbbreviation, teamHref } from "@/lib/teams";
+import { teamByAbbreviation, teamById, teamHref } from "@/lib/teams";
 import type { Leader } from "@/lib/types";
 
 type Key = "games_played" | "minutes" | "points" | "rebounds" | "assists" | "steals" | "blocks";
@@ -20,7 +20,7 @@ const COLUMNS: { key: Key; head: string; title: string; stat?: LeaderStat }[] = 
 ];
 
 // The ranked stat comes first; the rest give it context.
-export default function LeaderTable({ stat, rows }: { stat: LeaderStat; rows: Leader[] }) {
+export default function LeaderTable({ stat, rows, season }: { stat: LeaderStat; rows: Leader[]; season?: string }) {
   const { title } = LEADER_LABELS[stat];
   const others = COLUMNS.filter(({ key, stat: own }) => own !== stat && rows.some((row) => typeof row[key] === "number"));
   return (
@@ -38,7 +38,7 @@ export default function LeaderTable({ stat, rows }: { stat: LeaderStat; rows: Le
         </thead>
         <tbody>
           {rows.map((row) => {
-            const team = teamByAbbreviation(row.team_abbreviation);
+            const team = teamById(row.team_id) ?? teamByAbbreviation(row.team_abbreviation);
             return (
               <tr key={row.player_id}>
                 <th scope="row">
@@ -50,7 +50,7 @@ export default function LeaderTable({ stat, rows }: { stat: LeaderStat; rows: Le
                 </th>
                 <td className="strong">{decimal(row.stat_value)}</td>
                 <td className="left">
-                  {team ? <Link href={teamHref(team)} className="underline-offset-3 hover:underline">{row.team_abbreviation}</Link> : row.team_abbreviation}
+                  {team ? <Link href={teamHref(team, season)} className="underline-offset-3 hover:underline">{row.team_abbreviation}</Link> : row.team_abbreviation}
                 </td>
                 {others.map(({ key }) => (
                   <td key={key}>{key === "games_played" ? whole(row[key]) : decimal(row[key])}</td>

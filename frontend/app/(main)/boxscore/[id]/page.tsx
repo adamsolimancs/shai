@@ -13,6 +13,7 @@ import { advancedById, boxGame, boxSide, periods } from "@/lib/boxscore";
 import { formatDate } from "@/lib/dates";
 import { thousands } from "@/lib/format";
 import { currentSeason, getBoxScore } from "@/lib/queries";
+import { seasonForGameDate } from "@/lib/seasons";
 import type { BoxScore } from "@/lib/types";
 import { isGameId } from "@/lib/validate";
 
@@ -62,6 +63,7 @@ function BoxScoreView({ box }: { box: BoxScore }) {
   const away = boxSide(box, box.away_team);
   const home = boxSide(box, box.home_team);
   const byPeriod = periods(box);
+  const season = seasonForGameDate(game.date);
   const advanced = advancedById(box);
   const hasPlayers = away.starters.length + away.bench.length + home.starters.length + home.bench.length > 0;
   const score = game.hasScore ? `${game.away.name} ${game.away.score}, ${game.home.name} ${game.home.score}` : `${game.away.name} at ${game.home.name}`;
@@ -76,7 +78,7 @@ function BoxScoreView({ box }: { box: BoxScore }) {
     <div className="space-y-8">
       <div>
         <h1 className="sr-only">{score}</h1>
-        <Scoreboard game={game}>
+        <Scoreboard game={game} season={season === currentSeason() ? undefined : season}>
           <p className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
             <span className="font-semibold">
               {game.phase === "scheduled" ? <GameTime start={game.startTime} date={game.date} /> : game.statusText}

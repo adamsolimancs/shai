@@ -46,7 +46,7 @@ function Teams({ line }: { line: SeasonLine }) {
       <span key={`${entry.abbreviation}-${index}`}>
         {index ? ", " : ""}
         {linked ? (
-          <Link href={`${teamHref(team)}?season=${line.season}`} className="underline-offset-3 hover:underline">
+          <Link href={teamHref(team, line.season)} className="underline-offset-3 hover:underline">
             {entry.abbreviation}
           </Link>
         ) : (

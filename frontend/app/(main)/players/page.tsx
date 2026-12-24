@@ -114,7 +114,7 @@ async function OneStat({ view, stat }: { view: View; stat: LeaderStat }) {
   if (!rows.length) return <Note>{emptyNote(view)}</Note>;
   return (
     <>
-      <LeaderTable stat={stat} rows={rows} />
+      <LeaderTable stat={stat} rows={rows} season={view.season === currentSeason() ? undefined : view.season} />
       <p className="mt-3 text-sm text-muted">All figures are per game. {qualifierNote([result])}</p>
     </>
   );

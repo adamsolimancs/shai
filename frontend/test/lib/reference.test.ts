@@ -99,4 +99,12 @@ describe("teams", () => {
     expect(isCurrentIdentity(1610612760, "SuperSonics")).toBe(false);
     expect(isCurrentIdentity(1610612760, "Thunder")).toBe(true);
   });
+
+  it("tells a moved team from today's even when it kept its nickname", () => {
+    expect(isCurrentIdentity(1610612751, "Nets", "NJN")).toBe(false);
+    expect(isCurrentIdentity(1610612751, "Nets", "New Jersey")).toBe(false);
+    expect(isCurrentIdentity(1610612763, "Grizzlies", "VAN")).toBe(false);
+    expect(isCurrentIdentity(1610612751, "Nets", "BKN")).toBe(true);
+    expect(isCurrentIdentity(1610612763, "Grizzlies", "Memphis")).toBe(true);
+  });
 });
