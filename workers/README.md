@@ -73,7 +73,7 @@ python3 enrich_nba.py build CACHE
 
 ## Paused live worker (2026–27)
 
-Everything from here to the hoopR preview is about the paused worker, not the daily import.
+The rest of this page is about the paused worker, not the daily import.
 
 `bootstrap.js` reads stats.nba.com directly. It is paused because that site blocks cloud
 servers. It is the only path to scores during a game, and needs a machine at home. It
@@ -320,14 +320,3 @@ Redis. Existing stored rows retain their observation when reused. Cache writes
 also publish `:observation:v1` metadata with the same fresh/stale TTLs as the data;
 cache writes never use their own write time as an observation. Apply the
 `202609070002_source_observations.sql` migration before deploying this worker.
-
-## hoopR preview
-
-The isolated hoopR preview importer remains available for Stats Search. It
-uses ESPN IDs and can be run locally from CSV with `import-hoopr.py`.
-
-For a local scores preview, create a validated snapshot file and set
-`HOOPR_LOCAL_SNAPSHOT_PATH` to its absolute path in `frontend/.env.local` along
-with `HOOPR_POC_ENABLED=true`. Next.js uses this file only in development.
-A failed import should preserve the previous file. Redirect output to a
-temporary file and move it into place only after the command succeeds.
