@@ -31,7 +31,7 @@ def cluster():
         shutil.rmtree(directory, ignore_errors=True)
 
     atexit.register(stop)
-    subprocess.run(["initdb", "-D", data, "-A", "trust", "-U", "postgres", "--no-locale",
+    subprocess.run(["initdb", "-D", data, "-A", "trust", "-U", "postgres", "--locale=C.UTF-8",
                     "-E", "UTF8", "--no-sync"], check=True, capture_output=True)
     subprocess.run(["pg_ctl", "-D", data, "-w", "-l", f"{directory}/log",
                     "-o", f"-h '' -k {directory} -c fsync=off", "start"],
@@ -63,11 +63,10 @@ class DatabaseTest(unittest.TestCase):
 
     def empty(self):
         self.connection.execute(f"TRUNCATE {', '.join(self.tables)} CASCADE")
-        for team_id in TEAM_IDS:
-            city, name, tricode, _ = NAMES.get(team_id, ("City", "Team", str(team_id), ""))
-            self.connection.execute(
-                "INSERT INTO teams (team_id, city, name, abbreviation) VALUES (%s, %s, %s, %s)",
-                [team_id, city, name, tricode])
+        teams = [(team_id, *NAMES.get(team_id, ("City", "Team", str(team_id), ""))[:3])
+                 for team_id in TEAM_IDS]
+        self.connection.cursor().executemany(
+            "INSERT INTO teams (team_id, city, name, abbreviation) VALUES (%s, %s, %s, %s)", teams)
 
     def scalar(self, statement, *parameters):
         return self.connection.execute(statement, parameters).fetchone()[0]

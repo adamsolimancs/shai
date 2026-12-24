@@ -97,7 +97,7 @@ class DailyTest(CommandTest):
         self.assertEqual(self.contents(), stored)  # Not even a timestamp moves.
 
     def test_any_source_can_be_missing_or_unreadable(self):
-        self.daily()
+        self.assertEqual(self.daily()[0], 0)
         stored = self.contents()
         strange = self.directory / "strange.parquet"
         write_parquet(strange, [{"unexpected": 1}])
@@ -131,7 +131,7 @@ class DailyTest(CommandTest):
             with self.subTest(name):
                 self.empty()
                 self.server.replace(2027, yesterday, OBSERVED)
-                self.daily()
+                self.assertEqual(self.daily()[0], 0)
                 before = self.played()
                 self.server.replace(2027, today, morning)
                 if name:
@@ -152,7 +152,7 @@ class DailyTest(CommandTest):
                               for (row,) in rows) for table, rows in self.contents().items()}
 
     def test_espn_can_be_unreachable_or_change_its_answers(self):
-        self.daily()
+        self.assertEqual(self.daily()[0], 0)
         stored = self.contents()
         event = scoreboard_event("2026-12-23", LAKERS, CELTICS, (101, 99))
         payloads = [[], {}, {"events": None}, {"events": [{**event, "status": None}]},

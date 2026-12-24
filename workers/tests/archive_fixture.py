@@ -25,6 +25,7 @@ NAMES = {LAKERS: ("Los Angeles", "Lakers", "LAL", "West"),
          WARRIORS: ("Golden State", "Warriors", "GSW", "West"),
          CELTICS: ("Boston", "Celtics", "BOS", "East"),
          SPURS: ("San Antonio", "Spurs", "SAS", "West")}
+WRITER = duckdb.connect()  # Opening one for each file would take most of a test's time.
 ESPN_IDS = {LAKERS: 13, WARRIORS: 9, CELTICS: 2, SPURS: 24}
 
 
@@ -35,8 +36,7 @@ def write_parquet(path, rows):
     # Reading JSON is many times faster than inserting row by row.
     staged = path.with_suffix(".json")
     staged.write_text(json.dumps(rows))
-    with duckdb.connect() as connection:
-        connection.read_json(str(staged), columns=columns).write_parquet(str(path))
+    WRITER.read_json(str(staged), columns=columns).write_parquet(str(path))
     staged.unlink()
 
 
