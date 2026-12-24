@@ -25,7 +25,8 @@ function useRetry({ retryAfter }: RetryOptions) {
     const seconds = Math.max(WAITS[tries], Math.min(retryAfter ?? 0, 120));
     const timer = window.setTimeout(() => {
       setTries((count) => count + 1);
-      if (Date.now() - lastRefresh < SAME_ROUND_MS) return;
+      // The absolute value keeps retries going if the computer's clock is set back.
+      if (Math.abs(Date.now() - lastRefresh) < SAME_ROUND_MS) return;
       lastRefresh = Date.now();
       startTransition(() => router.refresh());
     }, seconds * 1000);
@@ -50,10 +51,10 @@ export default function WakingUp({ what, retryAfter }: WakingUpProps) {
   const { gaveUp, isPending, restart } = useRetry({ retryAfter });
   return (
     <div className="panel flex flex-col items-start gap-3 px-5 py-8 sm:px-8" role="status">
-      <p className="text-lg font-semibold">{gaveUp ? `We still can't load ${what}` : `Loading ${what}`}</p>
+      <p className="text-lg font-semibold">{gaveUp ? `We still can’t load ${what}` : `Loading ${what}`}</p>
       <p className="max-w-prose text-muted">
         {gaveUp
-          ? "The stats service isn't answering. Try again in a few minutes."
+          ? "The stats service isn’t answering. Try again in a few minutes."
           : retryAfter
             ? "There have been a lot of requests in the last minute. This page will try again on its own shortly."
             : "The stats service sleeps when nobody is using it and takes up to a minute to start. This page will fill in on its own."}
