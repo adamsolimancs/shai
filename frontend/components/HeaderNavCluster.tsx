@@ -28,12 +28,12 @@ export default function HeaderNavCluster({ className }: { className?: string }) 
   return (
     <nav
       className={cn(
-        "flex w-full flex-wrap items-center justify-center gap-6 text-sm text-[color:var(--color-app-foreground-muted)] md:absolute md:left-1/2 md:top-1/2 md:w-auto md:-translate-x-1/2 md:-translate-y-1/2 md:flex-nowrap",
+        "flex w-full flex-wrap items-center justify-center gap-x-7 gap-y-2 text-base font-medium text-[color:var(--color-app-foreground)] md:absolute md:left-1/2 md:top-1/2 md:w-auto md:-translate-x-1/2 md:-translate-y-1/2 md:flex-nowrap lg:gap-x-9",
         className,
       )}
     >
       {NAV_LINKS.map((link) => (
-        <Link key={link.href} href={link.href} className="transition hover:text-[var(--color-app-foreground)]">
+        <Link key={link.href} href={link.href} className="underline-offset-4 hover:underline focus-visible:underline">
           {link.label}
         </Link>
       ))}

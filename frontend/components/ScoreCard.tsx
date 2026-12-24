@@ -41,6 +41,8 @@ export default function ScoreCard({
   const isLanding = variant === "landing";
   const isCompact = density === "compact";
   const resolvedIsFinal = typeof isFinal === "boolean" ? isFinal : isFinalStatus(status);
+  const statusLabel = status?.trim().toLowerCase() === "scheduled" ? undefined : status;
+  const showScores = resolvedIsFinal || Boolean(statusLabel || home.score || away.score);
   const losingTeam = resolvedIsFinal && winner !== "even" ? (winner === "home" ? "away" : "home") : null;
   const losingTone = isLanding ? "opacity-60 text-[color:var(--color-app-foreground-muted)]" : "opacity-55 text-white/60";
   const outerClasses = isLanding
@@ -52,7 +54,7 @@ export default function ScoreCard({
       <span className={`${isCompact ? "text-xs sm:text-sm" : "text-sm sm:text-base"} font-semibold normal-case tracking-normal text-[color:var(--color-app-foreground)]`}>
         {timeLabel ?? "Tipoff TBA"}
       </span>
-      {status ? <span className="font-semibold text-[color:var(--color-app-foreground)]">{status}</span> : null}
+      {statusLabel ? <span className="font-semibold text-[color:var(--color-app-foreground)]">{statusLabel}</span> : null}
       {locationLabel ? (
         <p
           className={`${isCompact ? "text-[0.55rem] sm:text-[0.6rem]" : "text-[0.6rem] sm:text-[0.65rem]"} max-w-[12rem] truncate font-medium uppercase tracking-[0.2em] text-[color:var(--color-app-foreground-muted)] sm:max-w-[16rem]`}
@@ -65,7 +67,7 @@ export default function ScoreCard({
   ) : (
     <div className="flex items-center justify-between text-xs uppercase tracking-[0.3em] text-white/40">
       <span>{timeLabel ?? ""}</span>
-      {status ? <span className="text-white/70">{status}</span> : null}
+      {statusLabel ? <span className="text-white/70">{statusLabel}</span> : null}
     </div>
   );
 
@@ -77,7 +79,7 @@ export default function ScoreCard({
   const homeRowTone = `${rowBase} ${losingTeam === "home" ? losingTone : ""}`;
 
   const renderTeamRow = (team: TeamScore, tone: string, fallback: string) => {
-    const score = Number.isFinite(team.score ?? NaN) ? team.score : "—";
+    const score = showScores && Number.isFinite(team.score ?? NaN) ? team.score : "—";
     return (
       <div className={tone}>
         <span className="min-w-0 flex-1 truncate pr-3" title={team.name ?? fallback}>

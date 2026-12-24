@@ -69,8 +69,7 @@ function enhanceGame(game: Game): EnhancedGame {
   const status = game.status ?? undefined;
   const isFinal = isFinalGame(status, game.date, homeScore, awayScore);
   const showTime = !isFinal;
-  const statusLabel = status && /scheduled/i.test(status) ? undefined : status;
-  const timeValue = game.start_time ?? game.date;
+  const timeValue = isFinal ? game.date : game.start_time ?? game.date;
 
   return {
     id: game.game_id,
@@ -81,7 +80,7 @@ function enhanceGame(game: Game): EnhancedGame {
     dateLabel: DATE_FORMATTER.format(date),
     timeFallback: buildTimeFallback(game.date, showTime, DATE_ONLY_FORMATTER),
     showTime,
-    status: statusLabel,
+    status: status ?? (isFinal ? "Final" : undefined),
     isFinal,
     home: { name: game.home_team_name, score: homeScore },
     away: { name: game.away_team_name, score: awayScore },
@@ -120,7 +119,16 @@ export default async function ScoresPage() {
     hooprEnabled ? fetchRecentResults() : null,
   ]);
   const hoopr = hooprResult.status === "fulfilled" ? hooprResult.value : null;
-  const slates = hoopr?.data?.slates ?? [];
+  const games = gamesResult.status === "fulfilled" ? gamesResult.value.data.map(enhanceGame) : [];
+  const nbaFinalsByDate = new Map<string, number>();
+  for (const game of games) {
+    if (game.isFinal && game.home.score > 0 && game.away.score > 0) {
+      nbaFinalsByDate.set(game.dateKey, (nbaFinalsByDate.get(game.dateKey) ?? 0) + 1);
+    }
+  }
+  const slates = (hoopr?.data?.slates ?? []).filter(
+    (slate) => (nbaFinalsByDate.get(slate.date) ?? 0) < slate.games.length,
+  );
   const importedDates = new Set(slates.map(slate => slate.date));
   const importedGames = slates.flatMap(slate => slate.games.map((game): Game => ({
     game_id: `hoopr-${game.id}`,
@@ -132,9 +140,8 @@ export default async function ScoresPage() {
     status: "Final",
     boxscore_href: `/stats-search?date=${slate.date}#game-${game.id}`,
   })));
-  const games = gamesResult.status === "fulfilled" ? gamesResult.value.data : [];
   const tonightGames = tonightResult.status === "fulfilled" ? tonightResult.value.data : [];
-  const enhanced = [...games.map(enhanceGame).filter(game => !importedDates.has(game.dateKey)),
+  const enhanced = [...games.filter(game => !importedDates.has(game.dateKey)),
     ...importedGames.map(enhanceGame)];
   const tonightSlate = tonightGames
     .map(enhanceGame)

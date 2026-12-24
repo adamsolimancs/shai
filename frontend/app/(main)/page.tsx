@@ -134,7 +134,7 @@ async function fetchRecentGames(): Promise<ScoreCardData[]> {
     const status = game.status ?? "Scheduled";
     const isFinal = isFinalGame(status, game.date, game.home_team_score, game.away_team_score);
     const showTime = !isFinal;
-    const timeValue = game.start_time ?? game.date;
+    const timeValue = isFinal ? game.date : game.start_time ?? game.date;
     return {
       id: game.game_id,
       away: game.away_team_name ?? "Away",

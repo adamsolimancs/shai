@@ -25,6 +25,21 @@ vi.mock("next/link", () => ({
 }));
 
 describe("ScoreCard", () => {
+  it("shows tipoff without a Scheduled badge or zero scores", () => {
+    render(
+      <ScoreCard
+        timeLabel="7:00 PM"
+        status="Scheduled"
+        home={{ name: "Knicks", score: 0 }}
+        away={{ name: "Celtics", score: 0 }}
+      />,
+    );
+
+    expect(screen.getByText("7:00 PM")).toBeVisible();
+    expect(screen.queryByText("Scheduled")).not.toBeInTheDocument();
+    expect(screen.getAllByText("—")).toHaveLength(2);
+  });
+
   it("shows the live status in the default card layout", () => {
     render(<ScoreCard status="Q3 04:12" home={{ name: "Home", score: 90 }} away={{ name: "Away", score: 85 }} />);
     expect(screen.getByText("Q3 04:12")).toBeVisible();
