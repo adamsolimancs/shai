@@ -171,7 +171,7 @@ async def test_per_team_games_come_from_the_database(api):
 @pytest.mark.asyncio
 async def test_player_list_includes_history_and_ignores_accents(api):
     body = await api.get("players", season=SEASON, page_size=3)
-    assert body["meta"]["pagination"]["total"] == 11
+    assert body["meta"]["pagination"]["total"] == 12
     assert [row["full_name"] for row in body["data"]] == [
         "Gary Payton",
         "Kobe Bryant",
@@ -180,7 +180,7 @@ async def test_player_list_includes_history_and_ignores_accents(api):
     found = (await api.get("players", season=SEASON, search="jokic"))["data"]
     assert [row["id"] for row in found] == [203999]
     active = await api.get("players", season=SEASON, active=False)
-    assert active["meta"]["pagination"]["total"] == 8
+    assert active["meta"]["pagination"]["total"] == 9
     assert (await api.get("players", season=SEASON, search="%"))["data"] == []
 
 
@@ -192,11 +192,11 @@ async def test_a_search_is_never_served_as_the_full_player_list(api):
 
     # Same cache throughout, in both orders.
     assert await total(search="all") == 1  # Ray Allen
-    assert await total() == 11
+    assert await total() == 12
     assert await total(search="all") == 1
-    assert await total(search=" ") == 11
+    assert await total(search=" ") == 12
     for text in ("all:1x50", "a:b", "%", "100%", "%3A", "\0"):
-        assert await total(search=text) == (11 if text == "\0" else 0), text
+        assert await total(search=text) == (12 if text == "\0" else 0), text
     assert await total(active=False, search="payton") == 1
 
 
@@ -332,11 +332,48 @@ async def test_career_covers_seasons_without_box_scores(api):
     # 50.4 a game over 80 games would round to 4,032 points.
     assert (season["season_id"], season["points"], season["minutes"]) == ("1961-62", 4029, 3882)
     assert season["points_per_game"] == 50.4
+    assert season["games_started"] is None  # Unknown, which is not the same as none.
     assert (season["steals"], season["steals_per_game"], season["team_abbreviation"]) == (
         None,
         None,
         None,
     )
+
+
+@pytest.mark.asyncio
+async def test_statistics_the_league_did_not_record_stay_empty(api):
+    (season,) = (await api.get("players/203/career"))["data"]
+    assert (season["points"], season["minutes"], season["rebounds"]) == (1389, None, None)
+    for per_mode in ("PerGame", "Totals"):
+        rows = (await api.get("players/stats", season="1946-47", per_mode=per_mode))["data"]
+        assert [(row["player_id"], row["rebounds"], row["minutes"]) for row in rows] == [
+            (203, None, None)
+        ]
+
+
+@pytest.mark.asyncio
+async def test_recent_slates_compare_players_with_their_average_before_that_day(api):
+    data = (await api.get("slates/recent"))["data"]
+    # Newer games in the seed have no player lines yet, so they are not offered.
+    assert [slate["date"] for slate in data["slates"]] == ["2010-11-05", "2010-11-03", "2010-11-01"]
+    (game,) = data["slates"][0]["games"]
+    assert (game["away"], game["awayScore"], game["home"], game["homeScore"]) == (
+        "Lakers",
+        90,
+        "Celtics",
+        100,
+    )
+    (line,) = game["players"]
+    assert (line["name"], line["team"], line["minutes"], line["points"]) == (
+        "Zed Exact",
+        "LAL",
+        31,
+        11,
+    )
+    assert (line["previousGames"], line["previousPoints"]) == (2, 20)
+    (opener,) = data["slates"][2]["games"][0]["players"]
+    assert (opener["previousGames"], opener["previousPoints"]) == (0, None)
+    assert opener["minutes"] == 30  # 30:30 played
 
 
 @pytest.mark.asyncio

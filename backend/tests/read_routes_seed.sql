@@ -97,8 +97,10 @@ INSERT INTO team_advanced_stats (season, team_id, ppg, ppg_allowed, ortg, drtg, 
 
 -- 200 has official totals and every box score of a three-game season; 201 has only averages.
 -- 202 played before box scores were stored, and before the league counted steals.
+-- 203 played before it counted rebounds or minutes.
 INSERT INTO players (player_id, full_name) VALUES
-  ('200', 'Zed Exact'), ('201', 'Zed Rounded'), ('202', 'Zed Early');
+  ('200', 'Zed Exact'), ('201', 'Zed Rounded'), ('202', 'Zed Early'),
+  ('203', 'Zed First');
 INSERT INTO games (game_id, date, home_team_id, away_team_id, home_team_score, away_team_score, season) VALUES
   ('0021000001', '2010-11-01', 1610612747, 1610612738, 100, 90, 2010),
   ('0021000002', '2010-11-03', 1610612747, 1610612738, 100, 90, 2010),
@@ -115,3 +117,5 @@ UPDATE player_season_stats SET player_age = 27, minutes = 92, points = 31, rebou
   assists = 5, steals = 1, blocks = 0 WHERE player_id = '200';
 INSERT INTO player_season_stats (season, player_id, games_played, minutes_pg, points_pg, rebounds_pg, assists_pg, player_age, minutes, points, rebounds, assists, season_type) VALUES
   ('1961-62', '202', 80, 48.5, 50.4, 25.7, 2.4, 25, 3882, 4029, 2052, 192, 'Regular Season');
+INSERT INTO player_season_stats (season, player_id, games_played, points_pg, assists_pg, points, assists, season_type) VALUES
+  ('1946-47', '203', 60, 23.2, 0.4, 1389, 25, 'Regular Season');

@@ -15,6 +15,7 @@ from ..franchises import (
     former_team_id,
     nba_today,
     season_for_date,
+    season_label,
     season_year,
     team_identity,
 )
@@ -644,18 +645,16 @@ async def fetch_player_career(
         birthdate = _parse_game_date(row["birthdate"])
         averages = {f"{stat}_per_game": row[stat] for stat in _COUNTING_STATS}
         totals = _season_totals(row)
-        for stat in ("minutes", "points", "rebounds", "assists"):
-            totals[stat] = totals[stat] or 0.0
         results.append(
             {
                 **row,
                 **averages,
                 **totals,
+                "points": totals["points"] or 0.0,
                 "team_abbreviation": team_identity(row["team_id"], season, row)["abbreviation"],
                 "player_age": row["player_age"]
                 or _age_on(birthdate, date(season_year(season) + 1, 2, 1)),
                 "games_played": games,
-                "games_started": row["games_started"] or 0,
             }
         )
     return results
@@ -703,18 +702,101 @@ async def fetch_player_stats(
         if player_id is None:
             continue
         stats = _season_totals(row) if totals else {stat: row[stat] for stat in _COUNTING_STATS}
-        for stat in ("points", "rebounds", "assists"):
-            stats[stat] = stats[stat] or 0.0
         players.append(
             {
                 **row,
                 **stats,
+                "points": stats["points"] or 0.0,
                 "player_id": player_id,
                 "player_name": row["player_name"] or f"Player {player_id}",
                 "team_abbreviation": team_identity(row["team_id"], season, row)["abbreviation"],
             }
         )
     return {"rows": players, "total": rows[0]["total"]}
+
+
+async def fetch_recent_slates(supabase: SupabaseClient, days: int = 3) -> dict[str, Any]:
+    """The last days with box scores, each player beside their average before that day.
+
+    The average covers the regular season so far. A player has at most one game a day, so
+    the rows before a line are the games before its date.
+    """
+    rows = await supabase.fetch(
+        f"""
+        WITH days AS (
+          SELECT g.date, max(g.season) AS season FROM {{schema}}.games g
+          WHERE {SCORED} AND {GAME_TYPE} NOT IN ('1', '3') AND EXISTS (
+            SELECT 1 FROM {{schema}}.boxscore_players p WHERE p.game_id = g.game_id AND {PLAYED})
+          GROUP BY g.date ORDER BY g.date DESC LIMIT $1
+        ), lines AS (
+          SELECT g.date, g.season, g.home_team_id, g.away_team_id, g.home_team_name,
+            g.away_team_name, g.home_team_score, g.away_team_score, p.*,
+            {PLAYED} AS played, floor({BOX_MINUTES})::int AS whole_minutes,
+            count(*) FILTER (WHERE {GAME_TYPE} = '2' AND {PLAYED}) OVER before AS previous_games,
+            sum(p.points) FILTER (WHERE {GAME_TYPE} = '2' AND {PLAYED}) OVER before
+              AS previous_points
+          FROM {{schema}}.games g JOIN {{schema}}.boxscore_players p USING (game_id)
+          WHERE g.season IN (SELECT season FROM days) AND {SCORED}
+          WINDOW before AS (PARTITION BY g.season, p.player_id ORDER BY g.date
+            ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
+        )
+        SELECT l.*, COALESCE(NULLIF(l.player_name, ''), n.full_name) AS name,
+          t.abbreviation, h.name AS home_name, a.name AS away_name
+        FROM lines l
+        LEFT JOIN {{schema}}.players n USING (player_id)
+        LEFT JOIN {{schema}}.teams t ON t.team_id = l.team_id
+        LEFT JOIN {{schema}}.teams h ON h.team_id = l.home_team_id
+        LEFT JOIN {{schema}}.teams a ON a.team_id = l.away_team_id
+        WHERE l.date IN (SELECT date FROM days)
+        ORDER BY l.date DESC, l.game_id, l.points DESC NULLS LAST, l.player_id
+        """,
+        days,
+    )
+    slates: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        season = season_label(row["season"])
+        games = slates.setdefault(row["date"][:10], {})
+        if row["game_id"] not in games:
+            home, away = (
+                row[f"{side}_team_name"]
+                or team_identity(row[f"{side}_team_id"], season, {"name": row[f"{side}_name"]})[
+                    "name"
+                ]
+                for side in ("home", "away")
+            )
+            games[row["game_id"]] = {
+                "id": row["game_id"],
+                "away": away,
+                "awayScore": row["away_team_score"],
+                "home": home,
+                "homeScore": row["home_team_score"],
+                "players": [],
+                "didNotPlay": [],
+            }
+        game = games[row["game_id"]]
+        player = {
+            "id": row["player_id"],
+            "name": row["name"] or f"Player {row['player_id']}",
+            "team": team_identity(row["team_id"], season, row)["abbreviation"],
+        }
+        if not row["played"]:
+            game["didNotPlay"].append(player)
+            continue
+        game["players"].append(
+            {
+                **player,
+                "minutes": row["whole_minutes"],
+                **{stat: row[stat] for stat in _COUNTING_STATS if stat != "minutes"},
+                "fg": [row["field_goals_made"], row["field_goals_attempted"]],
+                "three": [row["three_point_made"], row["three_point_attempted"]],
+                "ft": [row["free_throws_made"], row["free_throws_attempted"]],
+                "previousGames": row["previous_games"],
+                "previousPoints": row["previous_points"],
+            }
+        )
+    return {
+        "slates": [{"date": day, "games": list(games.values())} for day, games in slates.items()]
+    }
 
 
 def _game_row(row: dict[str, Any], season: str) -> dict[str, Any]:

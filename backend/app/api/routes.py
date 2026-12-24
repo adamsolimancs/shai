@@ -91,6 +91,7 @@ from ..services.store import (
     fetch_player_info,
     fetch_player_stats,
     fetch_players,
+    fetch_recent_slates,
     fetch_supported_seasons,
     fetch_team_details,
     fetch_team_history,
@@ -115,6 +116,7 @@ from ..serving_cache import (
     player_shots_key,
     player_stats_key,
     players_key,
+    recent_slates_key,
     scoreboard_key,
     season_ttl,
     standings_key,
@@ -522,15 +524,23 @@ def _boxscore_not_found() -> HTTPException:
     )
 
 
-@router.get("/poc/last-night", response_model=Envelope[dict[str, Any] | None])
-async def last_night_snapshot(
-    request: Request, supabase: SupabaseDep
-) -> Envelope[dict[str, Any] | None]:
-    client = _require_supabase_client(supabase)
-    snapshot = await fetch_observed_api_snapshot(client, "hoopr:last-night")
-    _log_data_source(request, "database")
-    request.state.data_as_of = snapshot.observed_at
-    return success(request, snapshot.data if isinstance(snapshot.data, dict) else None)
+@router.get("/slates/recent", response_model=Envelope[dict[str, Any]])
+async def recent_slates(
+    request: Request, cache: CacheDep, supabase: SupabaseDep, settings: SettingsDep
+) -> Envelope[dict[str, Any]]:
+    """Box scores of the last three days with games, with each player's average before them."""
+    stored = await _read_database(
+        request,
+        cache=cache,
+        supabase=supabase,
+        settings=settings,
+        key=recent_slates_key(settings),
+        ttl=TTLS.player_stats,
+        fetch=fetch_recent_slates,
+    )
+    return (
+        success(request, stored[0], cache=stored[1]) if stored else success(request, {"slates": []})
+    )
 
 
 @router.get("/meta", response_model=Envelope[MetaResponse])

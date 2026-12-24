@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { plural } from "@/lib/format";
 import { EXAMPLES, parseQuestion, rankScorers, type Game } from "@/lib/statsSearch";
-import { fetchRecentResults } from "@/lib/recentResults";
+import { getRecentSlates } from "@/lib/queries";
+import WakingUp from "@/components/ui/WakingUp";
 
 export const metadata: Metadata = {
   title: "Stats search",
@@ -10,9 +11,6 @@ export const metadata: Metadata = {
 };
 
 const dateLabel = new Intl.DateTimeFormat("en-US", { dateStyle: "full", timeZone: "UTC" });
-const updatedLabel = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium", timeStyle: "short", timeZone: "America/New_York",
-});
 
 function questionLink(date: string, q: string) {
   return `/stats-search?${new URLSearchParams({ date, q })}`;
@@ -56,12 +54,9 @@ export default async function StatsSearchPage({ searchParams }: {
 }) {
   if (process.env.HOOPR_POC_ENABLED !== "true") notFound();
 
-  const [params, response] = await Promise.all([
-    searchParams,
-    fetchRecentResults().catch(() => null),
-  ]);
-  const snapshot = response?.data;
-  const slate = snapshot?.slates.find(item => item.date === params.date) ?? snapshot?.slates[0];
+  const [params, loaded] = await Promise.all([searchParams, getRecentSlates()]);
+  const slates = loaded.state === "ok" ? loaded.data.slates : [];
+  const slate = slates.find(item => item.date === params.date) ?? slates[0];
   const question = typeof params.q === "string" ? params.q.trim().slice(0, 250) : EXAMPLES[0].question;
   const intent = parseQuestion(question);
   const results = slate && intent && intent.kind !== "scores"
@@ -77,8 +72,10 @@ export default async function StatsSearchPage({ searchParams }: {
         </p>}
       </header>
 
-      {!slate || !snapshot ? (
-        <p>Recent results are currently unavailable. Check back after the next morning update.</p>
+      {loaded.state === "down" ? (
+        <WakingUp what="box scores" retryAfter={loaded.retryAfter} />
+      ) : !slate ? (
+        <p>There are no box scores yet.</p>
       ) : (
         <>
           <form action="/stats-search" method="get" className="space-y-3">
@@ -100,7 +97,7 @@ export default async function StatsSearchPage({ searchParams }: {
           </form>
 
           <nav aria-label="Available slates" className="flex flex-wrap gap-3 text-sm">
-            {snapshot.slates.map(item => (
+            {slates.map(item => (
               <a key={item.date} aria-current={item.date === slate.date ? "page" : undefined}
                 href={questionLink(item.date, question)}
                 className={item.date === slate.date ? "font-semibold underline" : "hover:underline"}>
@@ -139,10 +136,6 @@ export default async function StatsSearchPage({ searchParams }: {
             <h2 id="overnight-box-scores" className="text-xl font-bold">Final scores and player box scores</h2>
             {slate.games.map(game => <BoxScore key={game.id} game={game} />)}
           </section>
-          <p className="text-sm text-muted">
-            Data from <a className="link" href="https://github.com/sportsdataverse/hoopR-nba-data">hoopR</a>
-            {", loaded "}{updatedLabel.format(new Date(snapshot.observed_at))} ET
-          </p>
         </>
       )}
     </div>

@@ -104,6 +104,10 @@ def scoreboard_key(settings: Settings, game_date: date | str) -> str:
     return cache_key(settings, "scoreboard", date_str)
 
 
+def recent_slates_key(settings: Settings) -> str:
+    return cache_key(settings, "scoreboard", "recent-slates")
+
+
 def boxscore_key(settings: Settings, game_id: str) -> str:
     return cache_key(settings, "boxscore", "v2", game_id)
 
