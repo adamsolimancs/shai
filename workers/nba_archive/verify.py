@@ -63,6 +63,11 @@ FACTS = [
                 OR blocks IS NOT NULL OR blocks_pg IS NOT NULL)
            OR season < '1979-80' AND (three_point_attempted IS NOT NULL
                 OR three_point_pct_pg IS NOT NULL)"""),
+    ("season totals with more shots made than tried", (0,), """
+        SELECT count(*)::int FROM player_season_stats
+        WHERE field_goals_made > field_goals_attempted
+           OR three_point_made > three_point_attempted
+           OR free_throws_made > free_throws_attempted"""),
     ("2015-16 champion", ("Cavaliers",), """
         SELECT team_name FROM team_season_history WHERE season = '2015-16'
           AND per_mode = 'Totals' AND finals_result = 'LEAGUE CHAMPION'"""),
