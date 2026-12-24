@@ -20,7 +20,7 @@ from ..franchises import (
     team_identity,
 )
 from ..serving_cache import is_tipoff_time
-from ..utils import fold_name
+from ..utils import fold_name, round_half_up
 
 # SQL twin of utils.fold_name.
 FOLDED_NAME = (
@@ -1015,7 +1015,11 @@ def _starter_bench(
                     "minutes": f"{seconds // 60}:{seconds % 60:02d}",
                     **sums,
                     **{
-                        name: round(sums[made] / sums[attempted], 3) if sums[attempted] else None
+                        name: (
+                            round_half_up(sums[made] / sums[attempted], 3)
+                            if sums[attempted]
+                            else None
+                        )
                         for name, (made, attempted) in _BOX_PERCENTAGES.items()
                     },
                 }

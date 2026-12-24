@@ -7,11 +7,12 @@ from pathlib import Path
 from unittest import mock
 from urllib.error import HTTPError, URLError
 
+import duckdb
 from archive_fixture import CELTICS, LAKERS, OBSERVED, SPURS, WARRIORS, SeasonFiles
 
 import import_archive
 from nba_archive import directory, sources
-from nba_archive.mapping import ArchiveError, line_score, map_season
+from nba_archive.mapping import ArchiveError, line_score, map_season, rounded
 
 TODAY = date(2026, 12, 24)
 
@@ -167,6 +168,15 @@ class MappingTest(unittest.TestCase):
         [row] = self.table(season, "player_season_stats", starts=[(893, "Regular Season", 80)])
         self.assertEqual(row["games_started"], 80)
 
+    def test_exact_halves_round_up_as_the_nba_prints_them(self):
+        # Joe Fulks scored 1,389 points in 60 games in 1946-47: 23.15, stored as 23.149...
+        for top, bottom, digits, expected in ((1389, 60, 1, 23.2), (2052, 80, 1, 25.7),
+                                              (3, 80, 3, 0.038), (100, 3, 1, 33.3),
+                                              (0, 5, 1, 0.0)):
+            (shown,) = duckdb.execute(f"SELECT {rounded('?', '?', digits)}",
+                                      [top, bottom]).fetchone()
+            self.assertEqual(shown, expected)
+
     def test_leader_rule_follows_the_season(self):
         # 60 games of 82 passes the 70% rule. Before 2013-14 it took 70 games or 1,400 points.
         def leaders(year, label):
@@ -208,7 +218,7 @@ class SourceTest(unittest.TestCase):
                 for row in directory.careers_before_archive().dicts()}
         chamberlain = rows["76375", "1961-62", "Regular Season"]
         self.assertEqual((chamberlain["points"], chamberlain["points_pg"],
-                          chamberlain["rebounds_pg"]), (4029, 50.4, 25.6))
+                          chamberlain["rebounds_pg"]), (4029, 50.4, 25.7))
         for column in ("steals", "blocks_pg", "turnovers", "three_point_made",
                        "three_point_pct_pg", "games_started"):
             self.assertIsNone(chamberlain[column], column)

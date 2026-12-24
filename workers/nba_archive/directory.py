@@ -6,7 +6,7 @@ from pathlib import Path
 
 import duckdb
 
-from .mapping import PLAYER_SEASONS, Rows, query
+from .mapping import PLAYER_SEASONS, Rows, query, rounded
 from .sources import season_label
 
 SEEDS = Path(__file__).with_name("seeds")
@@ -58,15 +58,15 @@ def careers_before_archive():
     `teams`, so their seasons carry no team.
     """
     connection = duckdb.connect()
-    connection.execute("""
+    connection.execute(f"""
         CREATE TABLE season_totals AS
         SELECT * EXCLUDE (team_id),
                CASE WHEN team_id BETWEEN 1610612737 AND 1610612766 THEN team_id END AS team_id,
-               round(fgm / nullif(fga, 0), 3) AS fg_pct,
-               round(fg3m / nullif(fg3a, 0), 3) AS fg3_pct,
-               round(ftm / nullif(fta, 0), 3) AS ft_pct,
-               round(pts / nullif(2 * (fga + 0.44 * fta), 0), 3) AS ts_pct
-        FROM read_csv(?, header = true, types = {'season': 'TEXT', 'season_type': 'TEXT'},
+               {rounded("fgm", "nullif(fga, 0)", 3)} AS fg_pct,
+               {rounded("fg3m", "nullif(fg3a, 0)", 3)} AS fg3_pct,
+               {rounded("ftm", "nullif(fta, 0)", 3)} AS ft_pct,
+               {rounded("pts", "nullif(2 * (fga + 0.44 * fta), 0)", 3)} AS ts_pct
+        FROM read_csv(?, header = true, types = {{'season': 'TEXT', 'season_type': 'TEXT'}},
                       sample_size = -1)""", [str(SEEDS / "careers.csv")])
     rows = query(connection, PLAYER_SEASONS)
     connection.close()

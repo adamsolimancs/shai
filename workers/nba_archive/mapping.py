@@ -29,14 +29,23 @@ ESPN_TEAMS = {
 }
 
 
+def rounded(top, bottom, digits=1):
+    """SQL for top / bottom as the NBA prints it, with an exact half rounded up.
+
+    Multiplying first keeps the half exact. 1389 / 60 is stored as 23.149..., so rounding the
+    quotient would give 23.1 for an average of 23.15.
+    """
+    return f"floor({10 ** digits} * {top} / {bottom} + 0.5) / {10 ** digits}"
+
+
 # One row per player, season and season type, from a table of totals. A traded player has one
 # row for the whole season, under his last team.
-PLAYER_SEASONS = """
+PLAYER_SEASONS = f"""
     SELECT season, CAST(player_id AS TEXT) AS player_id, team_id, gp AS games_played,
            gs AS games_started,
-           round(min / gp, 1) AS minutes_pg, round(pts / gp, 1) AS points_pg,
-           round(reb / gp, 1) AS rebounds_pg, round(ast / gp, 1) AS assists_pg,
-           round(stl / gp, 1) AS steals_pg, round(blk / gp, 1) AS blocks_pg,
+           {rounded("min", "gp")} AS minutes_pg, {rounded("pts", "gp")} AS points_pg,
+           {rounded("reb", "gp")} AS rebounds_pg, {rounded("ast", "gp")} AS assists_pg,
+           {rounded("stl", "gp")} AS steals_pg, {rounded("blk", "gp")} AS blocks_pg,
            fg_pct AS field_goal_pct_pg, fg3_pct AS three_point_pct_pg,
            ft_pct AS free_throw_pct_pg, ts_pct AS true_shooting_pct_pg, season_type,
            age AS player_age, CAST(round(min) AS INTEGER) AS minutes,
@@ -500,13 +509,13 @@ def map_leaders(connection, season):
     for category, (column, minimum) in per_game.items():
         total = f"OR {column} >= {minimum} * g.games / 82" if older_rule and minimum else ""
         parts.append(f"""SELECT p.*, '{category}' AS stat_category, {column} / gp AS exact,
-            round({column} / gp, 1) AS stat_value
+            {rounded(column, "gp")} AS stat_value
             FROM scored p JOIN team_games g USING (team_id, season_type)
             WHERE CASE p.season_type WHEN 'Playoffs' THEN gp >= 0.7 * g.games
                   ELSE gp >= {share} * g.games {total} END""")
     for category, (made, tried, regular, playoffs) in shooting.items():
         parts.append(f"""SELECT p.*, '{category}' AS stat_category, {made} / {tried} AS exact,
-            round({made} / {tried}, 3) AS stat_value
+            {rounded(made, tried, 3)} AS stat_value
             FROM scored p JOIN team_games g USING (team_id, season_type)
             WHERE {tried} > 0 AND {made} >= g.games * CASE p.season_type
               WHEN 'Playoffs' THEN {playoffs} ELSE {regular} / 82 END""")
@@ -518,10 +527,11 @@ def map_leaders(connection, season):
                                           ORDER BY exact DESC) AS place FROM qualified)
         SELECT ? AS season, season_type, 'PerGame' AS per_mode, stat_category, place AS rank,
                CAST(player_id AS TEXT) AS player_id, player_name, team_id, team_abbreviation,
-               gp AS games_played, round(min / gp, 1) AS minutes, round(pts / gp, 1) AS points,
-               round(reb / gp, 1) AS rebounds, round(ast / gp, 1) AS assists,
-               round(stl / gp, 1) AS steals, round(blk / gp, 1) AS blocks,
-               round(tov / gp, 1) AS turnovers, round(eff / gp, 1) AS efficiency, stat_value
+               gp AS games_played, {rounded("min", "gp")} AS minutes,
+               {rounded("pts", "gp")} AS points, {rounded("reb", "gp")} AS rebounds,
+               {rounded("ast", "gp")} AS assists, {rounded("stl", "gp")} AS steals,
+               {rounded("blk", "gp")} AS blocks, {rounded("tov", "gp")} AS turnovers,
+               {rounded("eff", "gp")} AS efficiency, stat_value
         FROM ranked WHERE place <= {LEADER_LIMIT}
         ORDER BY season_type, stat_category, place, player_id""", [season_label(season.year)])
 

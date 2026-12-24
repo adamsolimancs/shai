@@ -6,6 +6,7 @@ import re
 import unicodedata
 from collections.abc import Sequence
 from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
 from typing import TypeVar
 
 from fastapi import HTTPException, status
@@ -26,6 +27,12 @@ def fold_name(value: str) -> str:
     decomposed = unicodedata.normalize("NFKD", value.replace("\0", "")).lower()
     plain = "".join(char for char in decomposed if not unicodedata.combining(char))
     return plain.translate(_PLAIN_LETTERS).strip()
+
+
+def round_half_up(value: float, digits: int) -> float:
+    """Round as the NBA prints a number: 23.15 is 23.2, which round() makes 23.1."""
+    # repr() gives the short decimal a float stands for, without its binary error.
+    return float(Decimal(repr(float(value))).quantize(Decimal(1).scaleb(-digits), ROUND_HALF_UP))
 
 
 def like_literal(value: str) -> str:

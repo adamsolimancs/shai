@@ -7,6 +7,7 @@ from typing import Any
 from ..database import DatabaseClient
 from ..franchises import GAME_TYPE_DIGITS, season_year, team_identity
 from ..serving_cache import team_stats_key
+from ..utils import round_half_up
 from .store import BOX_MINUTES, GAME_TYPE, PLAYED, SCORED, fetch_observed_api_snapshot
 
 # NBA leader minimums: 70% of the team's games, or a total over an 82-game season.
@@ -154,7 +155,7 @@ async def _derive_leaders(
         games = int(row["games"])
         scale, digits = (games, 0) if totals else (1, 1)
         stats = {
-            stat: None if row[stat] is None else round(row[stat] * scale, digits)
+            stat: None if row[stat] is None else round_half_up(row[stat] * scale, digits)
             for stat in _STAT_COLUMNS.values()
         }
         leaders.append(
@@ -166,7 +167,9 @@ async def _derive_leaders(
                 "team_id": row["team_id"],
                 "team_abbreviation": team_identity(row["team_id"], season, row)["abbreviation"],
                 "games_played": games,
-                "stat_value": round(row["stat_value"], 3 if category in _SHOT_COLUMNS else digits),
+                "stat_value": round_half_up(
+                    row["stat_value"], 3 if category in _SHOT_COLUMNS else digits
+                ),
                 "stat_category": category,
             }
         )
@@ -286,7 +289,7 @@ def _ratio(numerator: float | None, denominator: float | None) -> float | None:
 
 
 def _rounded(value: float | None, digits: int) -> float | None:
-    return None if value is None else round(value, digits)
+    return None if value is None else round_half_up(value, digits)
 
 
 async def fetch_team_stats(
@@ -341,7 +344,7 @@ def _team_stats_row(row: dict[str, Any], season: str, *, totals: bool) -> dict[s
         "games_played": int(games),
         "wins": row["wins"],
         "losses": int(games) - row["wins"],
-        "win_pct": round(row["wins"] / games, 3),
+        "win_pct": round_half_up(row["wins"] / games, 3),
         "points": shown(row["points"], games),
         "points_allowed": shown(row["allowed"], games),
         "plus_minus": shown(row["points"] - row["allowed"], games),
