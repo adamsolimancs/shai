@@ -1,7 +1,7 @@
 import { expect, test as base, type Page } from '@playwright/test';
 
 type State = Record<string, string | number>;
-type Recorded = { path: string; query: string; visitor: string | null; shared: string | null };
+type Recorded = { method: string; path: string; query: string; body: unknown; visitor: string | null; shared: string | null };
 type Fixtures = {
   backendUrl: string;
   backend: { set: (state: State) => Promise<void>; requests: () => Promise<Recorded[]> };
@@ -51,6 +51,11 @@ export async function checkPage(page: Page) {
   await expect(page.locator('h1')).toHaveCount(1);
   await expect(page.locator('main')).not.toContainText(/undefined|\bNaN\b|\bnull\b|\[object/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  // The data's licence asks for this wherever the data is shown.
+  const footer = page.getByRole('contentinfo');
+  await expect(footer).toContainText('Data: SportsDataverse (sportsdataverse.org), CC BY 4.0, adapted by ShAI');
+  await expect(footer.getByRole('link', { name: 'SportsDataverse' })).toHaveAttribute('href', 'https://github.com/sportsdataverse/sportsdataverse-data');
+  await expect(footer.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
 }
 
 export const WAKING = /The stats service sleeps when nobody is using it/;

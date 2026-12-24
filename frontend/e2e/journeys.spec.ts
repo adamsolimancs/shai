@@ -284,7 +284,7 @@ test('profile: sign-in is required, and changes are saved', async ({ page, conte
   await expect(page.getByLabel('Display name')).toHaveValue('Fixture Fan');
   await page.getByLabel(/Username/).fill('taken');
   await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByText('That username is already taken.')).toBeVisible();
+  await expect(page.getByText('That username is already in use.')).toBeVisible();
   await expect(page.getByLabel(/Username/)).toHaveValue('taken');
   await page.getByLabel(/Username/).fill('fixture_fan');
   await page.getByRole('button', { name: 'Save changes' }).click();
