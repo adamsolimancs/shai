@@ -1,18 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import {
-  FormEvent,
-  KeyboardEvent,
-  ReactNode,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 
-import { cn } from "@/lib/utils";
+import TeamLogo from "@/components/ui/TeamLogo";
+import { teamById, teamFromSlug, teamHref } from "@/lib/teams";
+import { cn, slugifySegment } from "@/lib/utils";
 
 export type SearchSuggestion = {
   type: "player" | "team";
@@ -24,47 +17,8 @@ export type SearchSuggestion = {
 
 type SearchStatus = "idle" | "loading" | "success" | "error";
 
-type SearchComboboxProps = {
-  id?: string;
-  initialValue?: string;
-  ariaLabel?: string;
-  placeholder?: string;
-  idleContent?: ReactNode;
-  formClassName?: string;
-  fieldClassName?: string;
-  inputWrapperClassName?: string;
-  inputClassName?: string;
-  leadingButtonClassName?: string;
-  submitButtonClassName?: string;
-  showLeadingButton?: boolean;
-  submitLabel?: string;
-};
-
 const DEBOUNCE_MS = 175;
 const MIN_QUERY_LENGTH = 2;
-
-function slugify(input: string): string {
-  return input
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
-function rememberPlayerSearch(suggestion: SearchSuggestion | null, query: string) {
-  if (typeof window === "undefined") {
-    return;
-  }
-  const shouldRemember = suggestion?.type === "player" || suggestion === null;
-  if (!shouldRemember) {
-    return;
-  }
-  try {
-    window.sessionStorage.setItem("lastPlayerSearch", suggestion?.name ?? query.trim());
-  } catch {
-    // Storage can be disabled without affecting navigation.
-  }
-}
 
 function SearchIcon() {
   return (
@@ -86,49 +40,23 @@ function SearchIcon() {
   );
 }
 
-export default function SearchCombobox({
-  id,
-  initialValue = "",
-  ariaLabel = "Search players and teams",
-  placeholder,
-  idleContent,
-  formClassName,
-  fieldClassName,
-  inputWrapperClassName,
-  inputClassName,
-  leadingButtonClassName,
-  submitButtonClassName,
-  showLeadingButton = true,
-  submitLabel = "Search",
-}: SearchComboboxProps) {
+const INPUT_ID = "site-search";
+const LISTBOX_ID = `${INPUT_ID}-listbox`;
+const STATUS_ID = `${INPUT_ID}-status`;
+
+export default function SearchCombobox({ className }: { className?: string }) {
   const router = useRouter();
-  const generatedId = useId();
-  const inputId = id ?? `search-${generatedId}`;
-  const listboxId = `${inputId}-listbox`;
-  const statusId = `${inputId}-status`;
-  const [query, setQuery] = useState(initialValue);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
   const [status, setStatus] = useState<SearchStatus>("idle");
   const [activeIndex, setActiveIndex] = useState(-1);
   const [isFocused, setIsFocused] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
-  const [hasInteracted, setHasInteracted] = useState(false);
   const [isPending, startTransition] = useTransition();
-  const skipNextFetch = useRef(false);
-
-  useEffect(() => {
-    setQuery(initialValue);
-  }, [initialValue]);
 
   useEffect(() => {
     const trimmedQuery = query.trim();
-    if (skipNextFetch.current) {
-      skipNextFetch.current = false;
-      return;
-    }
-    if (!hasInteracted) {
-      return;
-    }
     if (trimmedQuery.length < MIN_QUERY_LENGTH) {
       setSuggestions([]);
       setActiveIndex(-1);
@@ -176,7 +104,7 @@ export default function SearchCombobox({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [hasInteracted, query]);
+  }, [query]);
 
   const trimmedQuery = query.trim();
   const meetsMinimum = trimmedQuery.length >= MIN_QUERY_LENGTH;
@@ -185,21 +113,16 @@ export default function SearchCombobox({
   const activeSuggestion = activeIndex >= 0 ? suggestions[activeIndex] : undefined;
 
   const navigate = (suggestion: SearchSuggestion | null) => {
-    const fallbackSlug = slugify(query);
-    const url =
-      suggestion?.url ?? (fallbackSlug ? `/players/${encodeURIComponent(fallbackSlug)}` : "");
-    if (!url) {
-      return;
-    }
-    rememberPlayerSearch(suggestion, query);
-    if (suggestion) {
-      skipNextFetch.current = true;
-      setQuery(suggestion.name);
-    }
+    // Enter before any suggestion arrives: a team name is known locally, anything else is
+    // tried as a player.
+    const slug = slugifySegment(query);
+    const team = teamFromSlug(slug);
+    const url = suggestion?.url ?? (team ? teamHref(team) : slug ? `/players/${slug}` : "");
+    if (!url) return;
+    setQuery("");
     setIsOpen(false);
-    startTransition(() => {
-      router.push(url);
-    });
+    inputRef.current?.blur();
+    startTransition(() => router.push(url));
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -257,127 +180,107 @@ export default function SearchCombobox({
             : "No matching players or teams.";
 
   return (
-    <form role="search" className={cn("relative", formClassName)} onSubmit={handleSubmit}>
-      <label htmlFor={inputId} className="sr-only">
-        {ariaLabel}
+    <form role="search" className={cn("relative", className)} onSubmit={handleSubmit}>
+      <label htmlFor={INPUT_ID} className="sr-only">
+        Search players and teams
       </label>
-      <div className={fieldClassName}>
-        {showLeadingButton ? (
-          <button type="submit" aria-label="Submit search" className={leadingButtonClassName}>
-            <SearchIcon />
-          </button>
-        ) : null}
-        <div className={cn("relative", inputWrapperClassName)}>
-          <input
-            id={inputId}
-            type="search"
-            role="combobox"
-            aria-label={ariaLabel}
-            aria-autocomplete="list"
-            aria-controls={listboxOpen ? listboxId : undefined}
-            aria-describedby={statusId}
-            aria-expanded={listboxOpen}
-            aria-activedescendant={
-              listboxOpen && activeSuggestion ? `${listboxId}-option-${activeIndex}` : undefined
-            }
-            autoComplete="off"
-            placeholder={placeholder}
-            value={query}
-            onFocus={() => {
-              setHasInteracted(true);
-              setIsFocused(true);
-              if (meetsMinimum) {
-                setIsOpen(true);
-              }
-            }}
-            onBlur={() => {
-              setIsFocused(false);
-              setIsOpen(false);
-            }}
-            onChange={(event) => {
-              setHasInteracted(true);
-              setQuery(event.target.value);
-              setIsOpen(true);
-            }}
-            onKeyDown={handleKeyDown}
-            className={inputClassName}
-          />
-          {!hasInteracted && query.length === 0 ? idleContent : null}
-        </div>
-        <button type="submit" className={submitButtonClassName}>
-          {isPending ? (
-            <span
-              className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white motion-reduce:animate-none"
-              aria-hidden="true"
-            />
-          ) : null}
-          <span className="text-background">{isPending ? "Loading" : submitLabel}</span>
-        </button>
-      </div>
+      <button
+        type="submit"
+        aria-label="Search"
+        aria-busy={isPending}
+        className="absolute left-0 top-0 flex size-10 items-center justify-center text-muted hover:text-ink"
+      >
+        {isPending ? (
+          <span className="size-4 animate-spin rounded-full border-2 border-line-strong border-t-primary" aria-hidden="true" />
+        ) : (
+          <SearchIcon />
+        )}
+      </button>
+      <input
+        ref={inputRef}
+        id={INPUT_ID}
+        type="search"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-controls={listboxOpen ? LISTBOX_ID : undefined}
+        aria-describedby={STATUS_ID}
+        aria-expanded={listboxOpen}
+        aria-activedescendant={listboxOpen && activeSuggestion ? `${LISTBOX_ID}-option-${activeIndex}` : undefined}
+        autoComplete="off"
+        placeholder="Search players, teams"
+        value={query}
+        onFocus={() => {
+          setIsFocused(true);
+          if (meetsMinimum) setIsOpen(true);
+        }}
+        onBlur={() => {
+          setIsFocused(false);
+          setIsOpen(false);
+        }}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setIsOpen(true);
+        }}
+        onKeyDown={handleKeyDown}
+        // 16px on phones: iOS zooms the page into any smaller field.
+        className="field h-10 pl-10 text-base sm:text-sm"
+      />
 
-      <span id={statusId} className="sr-only" aria-live="polite">
+      <span id={STATUS_ID} className="sr-only" aria-live="polite">
         {statusText}
       </span>
 
       {isFocused && isOpen && trimmedQuery.length === 1 ? (
-        <div className="surface-card absolute left-0 right-0 top-[calc(100%+0.5rem)] z-50 rounded-2xl px-4 py-3 text-sm text-[color:var(--color-app-foreground-muted)] shadow-2xl">
-          Type one more character to search.
-        </div>
+        <SearchPanel>
+          <p className="px-4 py-3 text-sm text-muted">Type one more character to search.</p>
+        </SearchPanel>
       ) : null}
 
       {panelOpen ? (
-        <div className="surface-card absolute left-0 right-0 top-[calc(100%+0.5rem)] z-50 overflow-hidden rounded-2xl shadow-2xl">
+        <SearchPanel>
           {status === "loading" ? (
-            <p className="px-4 py-3 text-sm text-[color:var(--color-app-foreground-muted)]">
-              Searching…
-            </p>
+            <p className="px-4 py-3 text-sm text-muted">Searching…</p>
           ) : status === "error" ? (
-            <p className="px-4 py-3 text-sm text-[color:var(--color-app-foreground-muted)]">
-              Suggestions are unavailable. Press Enter to search players.
-            </p>
+            <p className="px-4 py-3 text-sm text-muted">Suggestions are unavailable. Press Enter to search players.</p>
           ) : suggestions.length === 0 ? (
-            <p className="px-4 py-3 text-sm text-[color:var(--color-app-foreground-muted)]">
-              No matching players or teams.
-            </p>
+            <p className="px-4 py-3 text-sm text-muted">No matching players or teams.</p>
           ) : (
-            <ul id={listboxId} role="listbox" aria-label="Search suggestions" className="py-2">
-              {suggestions.map((suggestion, index) => (
-                <li
-                  id={`${listboxId}-option-${index}`}
-                  key={`${suggestion.type}-${suggestion.id}`}
-                  role="option"
-                  aria-selected={activeIndex === index}
-                  onMouseDown={(event) => {
-                    event.preventDefault();
-                    navigate(suggestion);
-                  }}
-                  onMouseEnter={() => setActiveIndex(index)}
-                  className={cn(
-                    "flex cursor-pointer items-center justify-between gap-4 px-4 py-3 text-left transition",
-                    activeIndex === index
-                      ? "bg-[color:var(--color-app-primary-soft)]"
-                      : "hover:bg-[color:rgba(var(--color-app-foreground-rgb),0.06)]",
-                  )}
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-[var(--color-app-foreground)]">
-                      {suggestion.name}
+            <ul id={LISTBOX_ID} role="listbox" aria-label="Search suggestions" className="py-1.5">
+              {suggestions.map((suggestion, index) => {
+                const team = suggestion.type === "team" ? teamById(suggestion.id) : undefined;
+                return (
+                  <li
+                    id={`${LISTBOX_ID}-option-${index}`}
+                    key={`${suggestion.type}-${suggestion.id}`}
+                    role="option"
+                    aria-selected={activeIndex === index}
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      navigate(suggestion);
+                    }}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    className="flex cursor-pointer items-center gap-3 px-4 py-2 text-sm aria-selected:bg-sunken"
+                  >
+                    {team ? <TeamLogo team={team} size={22} /> : null}
+                    <span className="min-w-0 flex-1 truncate font-semibold">{suggestion.name}</span>
+                    <span className="shrink-0 text-xs text-muted">
+                      {suggestion.type === "team" ? "Team" : suggestion.subtitle || "Player"}
                     </span>
-                    {suggestion.subtitle ? (
-                      <span className="block truncate text-xs text-[color:var(--color-app-foreground-muted)]">
-                        {suggestion.subtitle}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="shrink-0 rounded-full border border-[color:var(--color-app-border)] px-2 py-1 text-[0.65rem] font-semibold uppercase tracking-wider text-[color:var(--color-app-foreground-muted)]">
-                    {suggestion.type}
-                  </span>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           )}
-        </div>
+        </SearchPanel>
       ) : null}
     </form>
+  );
+}
+
+function SearchPanel({ children }: { children: ReactNode }) {
+  return (
+    <div className="panel absolute right-0 top-[calc(100%+0.375rem)] z-50 max-h-[70vh] w-full min-w-72 overflow-y-auto shadow-popover">
+      {children}
+    </div>
   );
 }

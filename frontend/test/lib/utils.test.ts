@@ -12,6 +12,8 @@ describe("utils", () => {
   it("slugifies segments", () => {
     expect(slugifySegment("  Jalen Brunson ")).toBe("jalen-brunson");
     expect(slugifySegment("LeBron James!!!")).toBe("lebron-james");
+    expect(slugifySegment("Luka Dončić")).toBe("luka-doncic");
+    expect(slugifySegment("Nikola Jokić")).toBe("nikola-jokic");
     expect(slugifySegment(undefined)).toBe("");
   });
 

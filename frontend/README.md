@@ -30,8 +30,12 @@ by default), including response body reads. Search uses its own 5-second deadlin
 Timed-out profile saves show an error; sign-in retains its existing fallback when
 account synchronization is unavailable.
 
-Visitor limits use a server-generated HMAC of the trusted client IP for both
-server-rendered stats and account calls. On Vercel, `x-vercel-forwarded-for` is the
+Each backend call says whose rate limit it uses. Reads the app itself chooses (today's
+scores, standings, leaders, news, the 30 teams) send `x-shai-shared-read: 1`. Reads a
+visitor chooses (a player, a box score, a date, a past season, search, accounts) send
+`x-shai-visitor-id`, a server-generated HMAC of the trusted client IP, so one person
+cannot use up everyone's budget. The two are never sent together, and the identity is
+never part of a cached value or its key. On Vercel, `x-vercel-forwarded-for` is the
 source. Other hosts must explicitly set `TRUSTED_CLIENT_IP_HEADER` **only** when
 their ingress overwrites that header and clients cannot reach the origin directly.
 No header is trusted by default on other hosts; those calls use backend peer and
@@ -80,8 +84,45 @@ versus unavailable states, observation times, missing optional content, overflow
 and runtime health. Screenshots/traces are written under `/tmp`, outside source.
 CI installs Chromium and runs these journeys as well as component tests/build.
 
-Use `nbaFetchEnvelope` when a view needs provenance and freshness; `nbaFetch` is
-an explicit data-only adapter. Composed profiles collect response observations
-per request. Stale views label the source observation time in UTC or state that
-it is unknown. Scores use the backend's freshness decision without a second
-Next fetch cache. Failed score requests do not become empty successful slates.
+## Stats, caching and the daily refresh
+
+Stats change once a day and the backend may be asleep, so pages never depend on it
+being awake. The rules live in `lib/statsCache.ts`:
+
+- Pages read through `lib/queries.ts`. Every result is one of `ok`, `missing` (the
+  backend answered 404) or `down` (anything else). Only `missing` may be shown as
+  "not found".
+- Good answers are kept in Next's persistent data cache. After an hour they are still
+  served straight away while a fresh copy loads in the background, and they stay if
+  that fails.
+- Failures and empty lists are never stored. A confirmed "no such player or box score"
+  is remembered for ten minutes.
+- Names, ids, dates and seasons from the URL are checked in `lib/validate.ts` before any
+  request is made.
+- A page with nothing to show renders `WakingUp`, which retries by itself.
+- `next dev` skips this cache, so new data shows on the next reload.
+
+### `POST /api/revalidate`
+
+The daily data job calls this after it finishes writing, once the backend is awake:
+
+```bash
+curl -fsS -X POST "https://<frontend-host>/api/revalidate" \
+  -H "Authorization: Bearer $REVALIDATE_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"tags":["scores","standings"]}'
+```
+
+Set the same `REVALIDATE_SECRET` in the frontend's environment and in the job. The
+body is optional; without it every tag is refreshed. Tags: `scores`, `standings`,
+`leaders`, `players`, `teams`, `news`.
+
+| Status | Meaning |
+| --- | --- |
+| 200 | `{"ok":true,"revalidated":["scores","standings"]}` |
+| 400 | The body is not a JSON object, or a tag is unknown |
+| 401 | Missing or wrong secret |
+| 503 | `REVALIDATE_SECRET` is not set on the frontend |
+
+Refreshing marks entries as out of date. Visitors keep getting the previous copy until
+the new one has loaded, so calling it while the backend is down does no harm.
