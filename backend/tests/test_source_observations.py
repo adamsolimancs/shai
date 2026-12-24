@@ -17,6 +17,7 @@ from app.dependencies import (
     get_rate_limiter,
     get_service_rate_limiter,
     get_settings_dependency,
+    get_shared_rate_limiter,
 )
 from app.rate_limit import RateLimiter
 from app.schemas import CacheMeta
@@ -133,6 +134,9 @@ async def test_games_http_distinguishes_empty_stale_and_unavailable(monkeypatch,
     app.dependency_overrides[get_service_rate_limiter] = lambda: RateLimiter(
         requests_per_minute=1000
     )
+    app.dependency_overrides[get_shared_rate_limiter] = lambda: RateLimiter(
+        requests_per_minute=1000
+    )
     app.dependency_overrides[get_settings_dependency] = lambda: settings
     app.dependency_overrides[get_cache_backend] = lambda: cache
     app.dependency_overrides[get_database_client] = lambda: None if mode == "missing" else object()
@@ -141,7 +145,7 @@ async def test_games_http_distinguishes_empty_stale_and_unavailable(monkeypatch,
     async def fetch_games(*_args, **_kwargs):
         if mode == "failed":
             raise RuntimeError("database unavailable")
-        return (
+        rows = (
             []
             if mode == "empty"
             else [
@@ -159,6 +163,7 @@ async def test_games_http_distinguishes_empty_stale_and_unavailable(monkeypatch,
                 }
             ]
         )
+        return {"rows": rows, "total": len(rows)}
 
     monkeypatch.setattr(routes, "fetch_games", fetch_games)
     path = "/v1/games?season=2025-26"
@@ -185,7 +190,9 @@ async def test_games_http_distinguishes_empty_stale_and_unavailable(monkeypatch,
 
 @pytest.mark.asyncio
 async def test_player_gamelog_keeps_upstream_stale_observation():
-    settings = Settings(_env_file=None, environment="development")
+    settings = Settings(
+        _env_file=None, environment="development", allow_nba_api_in_development=True
+    )
     cache = InMemoryCacheBackend(settings)
     request = SimpleNamespace(
         app=SimpleNamespace(state=SimpleNamespace(redis=None)),

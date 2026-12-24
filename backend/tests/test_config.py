@@ -55,9 +55,15 @@ def test_nba_api_calls_disabled_in_production_by_default():
     assert settings.nba_api_calls_allowed is False
 
 
-def test_nba_api_calls_allowed_in_development():
-    settings = Settings(environment="development")
-    assert settings.nba_api_calls_allowed is True
+def test_nba_api_calls_are_opt_in_during_development(monkeypatch: pytest.MonkeyPatch):
+    # A silent live fallback would hide the gaps that production shows.
+    settings = Settings(_env_file=None, environment="development")
+    assert settings.nba_api_calls_allowed is False
+    monkeypatch.setenv("ALLOW_NBA_API_IN_DEVELOPMENT", "true")
+    assert Settings(_env_file=None, environment="development").nba_api_calls_allowed is True
+    production = {"api_key": "a" * 32, "database_url": "postgresql://localhost/test"}
+    settings = Settings(_env_file=None, environment="production", **production)
+    assert settings.nba_api_calls_allowed is False
 
 
 def test_get_settings_cached():

@@ -81,7 +81,7 @@ class DummyClient:
 
 @pytest.mark.asyncio
 async def test_full_boxscore_caches_database_and_upstream_enrichment(monkeypatch):
-    settings = Settings(_env_file=None)
+    settings = Settings(_env_file=None, allow_nba_api_in_development=True)
     cache = InMemoryCacheBackend(settings)
     database_calls = 0
 
@@ -123,7 +123,7 @@ async def test_full_boxscore_caches_database_and_upstream_enrichment(monkeypatch
 
 @pytest.mark.asyncio
 async def test_full_boxscore_serves_stale_redis_when_database_and_upstream_fail(monkeypatch):
-    settings = Settings(_env_file=None)
+    settings = Settings(_env_file=None, allow_nba_api_in_development=True)
     cache = InMemoryCacheBackend(settings)
     await cache.set(boxscore_key(settings, "001"), _payload(), ttl=0)
 

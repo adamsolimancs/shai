@@ -1,4 +1,4 @@
-import { backendHeaders } from "@/lib/backendHeaders";
+import { backendHeaders, readerHeaders, type Reader } from "@/lib/backendHeaders";
 
 const API_BASE_URL = process.env.BACKEND_API_BASE_URL || "http://localhost:8080";
 const API_KEY = process.env.BACKEND_API_KEY;
@@ -14,6 +14,8 @@ export type Envelope<T> = {
     source: string;
     as_of: string | null;
     stale: boolean;
+    // A rule readers should know about, such as the games needed to qualify as a leader.
+    note?: string | null;
   };
 };
 
@@ -25,6 +27,7 @@ type ErrorEnvelope = {
   };
 };
 
+// The backend answered with an error status.
 export class NbaApiError extends Error {
   constructor(message: string, public readonly status: number, public readonly retryAfter?: string | null) {
     super(message);
@@ -32,21 +35,24 @@ export class NbaApiError extends Error {
   }
 }
 
+// Only a real 404 means "this does not exist". A timeout, a refused connection or a
+// 5xx says nothing about the resource, so callers must treat it as unavailable.
+export function isNotFoundError(error: unknown): boolean {
+  return error instanceof NbaApiError && error.status === 404;
+}
+
 const DEFAULT_REVALIDATE_SECONDS = 300;
 const DEFAULT_CACHE: RequestCache = "no-store";
 const DEFAULT_TIMEOUT_MS =
   Number.isFinite(ENV_TIMEOUT_MS) && ENV_TIMEOUT_MS > 0 ? ENV_TIMEOUT_MS : 10_000;
 
-export function seasonForDate(value: Date = new Date()): string {
-  const year = value.getUTCFullYear();
-  const month = value.getUTCMonth();
-  const startYear = month >= 9 ? year : year - 1;
-  return `${startYear}-${String((startYear + 1) % 100).padStart(2, "0")}`;
-}
-
-export const DEFAULT_SEASON = process.env.NBA_DEFAULT_SEASON?.trim() || seasonForDate();
-
-type NbaFetchInit = RequestInit & { next?: { revalidate?: number }; timeoutMs?: number };
+type NbaFetchInit = RequestInit & {
+  next?: { revalidate?: number };
+  timeoutMs?: number;
+  // Cached reads pass this in, because request headers cannot be read inside a cache
+  // scope. Without it the current visitor is looked up from the request.
+  reader?: Reader;
+};
 
 export async function nbaFetchEnvelope<T>(
   path: string,
@@ -56,13 +62,11 @@ export async function nbaFetchEnvelope<T>(
     throw new Error("BACKEND_API_KEY must be set to call the backend.");
   }
 
-  const { timeoutMs, ...initRest } = init ?? {};
-  const requestHeaders = await backendHeaders(initRest.headers);
+  const { timeoutMs, reader, ...initRest } = init ?? {};
+  const requestHeaders = reader
+    ? readerHeaders(reader, initRest.headers)
+    : await backendHeaders(initRest.headers);
   const url = path.startsWith("http") ? path : `${API_BASE_URL}${path}`;
-  if (process.env.NODE_ENV !== "production") {
-    console.log("NBA Fetch:", url);
-  }
-
   const hasRevalidate = typeof initRest?.next?.revalidate === "number";
   const cache = initRest?.cache ?? (hasRevalidate ? "force-cache" : DEFAULT_CACHE);
   const timeoutValue =
@@ -143,26 +147,4 @@ async function safeJson(response: Response): Promise<Record<string, unknown> | n
 // Data-only adapter for consumers that do not display freshness.
 export async function nbaFetch<T>(path: string, init?: NbaFetchInit): Promise<T> {
   return (await nbaFetchEnvelope<T>(path, init)).data;
-}
-
-export function combineFreshness(metas: Envelope<unknown>["meta"][]): Envelope<unknown>["meta"] {
-  const times = metas.map((meta) => meta.as_of ? Date.parse(meta.as_of) : NaN);
-  return {
-    source: [...new Set(metas.map((meta) => meta.source))].join(", "),
-    stale: metas.some((meta) => meta.stale),
-    as_of: times.length && times.every(Number.isFinite) ? new Date(Math.min(...times)).toISOString() : null,
-  };
-}
-
-// Keep observations local to a composed server view (never shared across requests).
-export function createObservedFetcher() {
-  const metas: Envelope<unknown>["meta"][] = [];
-  return {
-    metas,
-    async fetch<T>(path: string, init?: NbaFetchInit): Promise<T> {
-      const response = await nbaFetchEnvelope<T>(path, init);
-      metas.push(response.meta);
-      return response.data;
-    },
-  };
 }

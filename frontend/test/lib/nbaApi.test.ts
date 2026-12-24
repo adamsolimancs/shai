@@ -20,7 +20,6 @@ const makeResponse = (payload: unknown, ok = true, status = 200): FetchResponse 
 describe("nbaFetch", () => {
   beforeEach(() => {
     vi.resetModules();
-    delete process.env.NBA_DEFAULT_SEASON;
   });
 
   afterEach(() => {
@@ -113,21 +112,6 @@ describe("nbaFetch", () => {
 
     expect(requestSignal?.aborted).toBe(false);
   });
-
-  it("derives the NBA season from the calendar instead of a fixed default", async () => {
-    const { seasonForDate } = await import("@/lib/nbaApi");
-
-    expect(seasonForDate(new Date("2026-09-30T12:00:00Z"))).toBe("2025-26");
-    expect(seasonForDate(new Date("2026-10-01T00:00:00Z"))).toBe("2026-27");
-  });
-
-  it("allows an explicit season override", async () => {
-    process.env.NBA_DEFAULT_SEASON = "2030-31";
-
-    const { DEFAULT_SEASON } = await import("@/lib/nbaApi");
-
-    expect(DEFAULT_SEASON).toBe("2030-31");
-  });
 });
 
 describe("freshness metadata", () => {
@@ -138,13 +122,5 @@ describe("freshness metadata", () => {
     const { nbaFetchEnvelope } = await import("@/lib/nbaApi");
     expect(await nbaFetchEnvelope("/games")).toEqual(envelope);
     vi.unstubAllGlobals();
-  });
-
-  it("uses the oldest observation and preserves unknown constituents", async () => {
-    const { combineFreshness } = await import("@/lib/nbaApi");
-    const old = { source: "db", as_of: "2026-01-15T18:30:00Z", stale: true };
-    const fresh = { source: "redis", as_of: "2026-01-16T18:30:00Z", stale: false };
-    expect(combineFreshness([old, fresh])).toMatchObject({ as_of: "2026-01-15T18:30:00.000Z", stale: true });
-    expect(combineFreshness([old, { ...fresh, as_of: null }]).as_of).toBeNull();
   });
 });

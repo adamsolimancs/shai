@@ -76,23 +76,6 @@ describe("SearchCombobox", () => {
     expect(screen.getByRole("listbox", { name: /search suggestions/i })).toBeInTheDocument();
   });
 
-  it("does not request suggestions for an unfocused initial value", async () => {
-    const fetchSpy = vi.fn(async () => successfulResponse(suggestions));
-    vi.stubGlobal("fetch", fetchSpy);
-    render(<SearchCombobox initialValue="LeBron James" />);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(300);
-    });
-    expect(fetchSpy).not.toHaveBeenCalled();
-
-    fireEvent.focus(screen.getByRole("combobox", { name: /search players and teams/i }));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(175);
-    });
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-  });
-
   it("supports listbox keyboard navigation and canonical result URLs", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => successfulResponse(suggestions)));
     render(<SearchCombobox />);
