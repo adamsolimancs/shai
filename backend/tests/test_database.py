@@ -26,11 +26,40 @@ def test_identifier_rejects_injection():
         _identifier("players; drop table players")
 
 
-def test_where_parameterizes_filters():
+def test_where_parameterizes_filters_without_casts_that_defeat_indexes():
     args = []
-    where = DatabaseClient._where({"season": "eq.2025", "full_name": "ilike.*james*"}, args)
-    assert where == ' WHERE "season"::text = $1 AND "full_name"::text ILIKE $2'
-    assert args == ["2025", "%james%"]
+    where = DatabaseClient._where({"season": "eq.2025-26", "player_id": "eq.2544"}, args)
+    assert where == ' WHERE "season" = $1 AND "player_id" = $2'
+    assert args == ["2025-26", "2544"]
+    with pytest.raises(ValueError, match="Unsupported filter"):
+        DatabaseClient._where({"season": "ilike.*20*"}, [])
+
+
+@pytest.mark.asyncio
+async def test_fetch_retries_a_lost_connection_once_but_not_a_failed_query(monkeypatch):
+    client = DatabaseClient(Settings(_env_file=None, database_url="postgresql://user:pass@host/db"))
+
+    class Pool:
+        def __init__(self, *errors):
+            self.errors, self.calls = list(errors), []
+
+        async def fetch(self, statement, *args):
+            self.calls.append((statement, args))
+            if self.errors:
+                raise self.errors.pop(0)
+            return [{"team_id": 1}]
+
+    lost = asyncpg.ConnectionDoesNotExistError("server closed the connection")
+    pool = client._pool = Pool(lost)
+    assert await client.fetch("SELECT * FROM {schema}.teams WHERE team_id = $1", 1) == [
+        {"team_id": 1}
+    ]
+    assert pool.calls == [('SELECT * FROM "public".teams WHERE team_id = $1', (1,))] * 2
+
+    pool = client._pool = Pool(asyncpg.UndefinedTableError("no such table"))
+    with pytest.raises(asyncpg.UndefinedTableError):
+        await client.fetch("SELECT 1")
+    assert len(pool.calls) == 1
 
 
 def _closed_local_port() -> int:

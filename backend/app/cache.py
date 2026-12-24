@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import time
+from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -189,49 +189,36 @@ class RedisCacheBackend:
 
 
 class InMemoryCacheBackend:
-    """Simple asyncio-safe in-process cache."""
+    """Bounded in-process cache: least recently written entries leave first."""
+
+    MAX_ENTRIES = 1000
 
     def __init__(self, settings: Settings):
         self.settings = settings
-        self._data: dict[str, tuple[Any, float]] = {}
-        self._stale: dict[str, tuple[Any, float]] = {}
-        self._lock = asyncio.Lock()
+        # key -> (value, fresh until, usable as a stale copy until)
+        self._data: OrderedDict[str, tuple[Any, float, float]] = OrderedDict()
 
     async def get(self, key: str) -> Any | None:
-        async with self._lock:
-            value, expires_at = self._data.get(key, (None, 0.0))
-            if value is None:
-                return None
-            if expires_at < time.time():
-                self._data.pop(key, None)
-                return None
-            return value
+        value, fresh_until, _ = self._data.get(key, (None, 0.0, 0.0))
+        return value if fresh_until > time.time() else None
 
     async def set(self, key: str, value: Any, ttl: int) -> None:
-        expires_at = time.time() + ttl
-        stale_expires = time.time() + max(ttl, self.settings.cache_stale_ttl_seconds)
-        async with self._lock:
-            self._data[key] = (jsonable_encoder(value), expires_at)
-            self._stale[key] = (jsonable_encoder(value), stale_expires)
+        now = time.time()
+        stale_ttl = max(ttl, self.settings.cache_stale_ttl_seconds)
+        self._data[key] = (jsonable_encoder(value), now + ttl, now + stale_ttl)
+        self._data.move_to_end(key)
+        while len(self._data) > self.MAX_ENTRIES:
+            self._data.popitem(last=False)
 
     async def get_stale(self, key: str) -> Any | None:
-        async with self._lock:
-            value, expires_at = self._stale.get(key, (None, 0.0))
-            if value is None:
-                return None
-            if expires_at < time.time():
-                self._stale.pop(key, None)
-                return None
-            return value
+        value, _, stale_until = self._data.get(key, (None, 0.0, 0.0))
+        return value if stale_until > time.time() else None
 
     async def delete(self, key: str) -> None:
-        async with self._lock:
-            self._data.pop(key, None)
-            self._stale.pop(key, None)
+        self._data.pop(key, None)
 
-    async def close(self) -> None:  # pragma: no cover - nothing to close
+    async def close(self) -> None:
         self._data.clear()
-        self._stale.clear()
 
 
 async def init_cache(settings: Settings) -> tuple[CacheBackend, Any | None]:

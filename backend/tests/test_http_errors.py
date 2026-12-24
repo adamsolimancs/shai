@@ -4,6 +4,7 @@ import httpx
 import pytest
 
 from app.api import routes
+from app.cache import InMemoryCacheBackend
 from app.config import Settings, get_settings
 from app.dependencies import (
     get_cache_backend,
@@ -32,8 +33,11 @@ def budgets(monkeypatch):
             "supported_seasons": ["2025-26"],
         }
 
+    settings = Settings(_env_file=None, api_key="test-key")
+    monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
+    monkeypatch.setitem(app.dependency_overrides, get_database_client, lambda: None)
     monkeypatch.setitem(
-        app.dependency_overrides, get_settings, lambda: Settings(_env_file=None, api_key="test-key")
+        app.dependency_overrides, get_cache_backend, lambda: InMemoryCacheBackend(settings)
     )
     monkeypatch.setitem(app.dependency_overrides, get_rate_limiter, lambda: visitor)
     monkeypatch.setitem(app.dependency_overrides, get_shared_rate_limiter, lambda: shared)

@@ -78,6 +78,10 @@ class Settings(BaseSettings):
         ),
         description="When false, production avoids direct NBA API calls unless cached.",
     )
+    allow_nba_api_in_development: bool = Field(
+        False,
+        description="Opt in to live NBA API fallbacks locally; off shows what production shows.",
+    )
     cors_allow_credentials: bool = False
     cors_allow_methods: Sequence[str] = ("GET",)
     cors_allow_headers: Sequence[str] = ("*",)
@@ -86,10 +90,14 @@ class Settings(BaseSettings):
         ge=60,
         description="TTL for scraped news payloads.",
     )
+    news_fetch_enabled: bool = Field(
+        True,
+        description="Fetch publisher news feeds; independent of NBA Stats access.",
+    )
     news_http_timeout_seconds: float = Field(
-        8.0,
+        4.0,
         ge=0.5,
-        description="Per-request timeout for news scrapers.",
+        description="Total time allowed for each publisher feed (feeds load in parallel).",
     )
     news_max_articles: int = Field(
         40,
@@ -130,10 +138,9 @@ class Settings(BaseSettings):
 
     @property
     def nba_api_calls_allowed(self) -> bool:
-        env = (self.environment or "").strip().lower()
-        if env in {"production", "prod"}:
+        if self.is_production:
             return self.allow_nba_api_in_production
-        return True
+        return self.allow_nba_api_in_development
 
     @property
     def cors_origins(self) -> list[str]:

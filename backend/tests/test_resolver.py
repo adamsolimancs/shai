@@ -10,15 +10,12 @@ async def test_resolver_uses_cache(monkeypatch):
     cache = InMemoryCacheBackend(Settings())
     resolver = NameResolver(cache)
     resolver.players = {"lebron james": {"id": 2544, "name": "LeBron James"}}
-    resolver.teams = {
-        "los angeles lakers": {
-            "id": 1610612747,
-            "name": "Los Angeles Lakers",
-            "abbreviation": "LAL",
-        }
-    }
+    lakers = {"id": 1610612747, "name": "Los Angeles Lakers", "abbreviation": "LAL"}
+    resolver.teams = {"los angeles lakers": lakers, "lakers": lakers, "lal": lakers}
     assert resolver.resolve_player("LeBron James").id == 2544
     assert resolver.resolve_team("lal").abbreviation == "LAL"
+    assert resolver.resolve_team("los angeles laker").abbreviation == "LAL"
+    assert resolver.resolve_team("nowhere") is None
 
 
 @pytest.mark.asyncio

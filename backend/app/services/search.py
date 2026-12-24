@@ -9,8 +9,11 @@ from typing import Any, Literal
 from rapidfuzz import fuzz
 
 from ..database import DatabaseClient
+from ..franchises import nba_today, season_for_date
 from ..resolvers import NameResolver
-from ..schemas import SearchSuggestion
+from ..schemas import ResolutionPayload, SearchSuggestion
+from ..utils import fold_name, like_literal
+from .store import FOLDED_NAME
 
 SearchEntity = Literal["player", "team"]
 
@@ -57,35 +60,103 @@ async def fetch_search_suggestions(
     query: str,
     limit: int,
 ) -> list[SearchSuggestion]:
-    """Call the indexed search RPC and normalize its rows for the public API."""
-
-    payload = await supabase.rpc(
-        "search_suggestions",
-        {"p_query": query, "p_limit": limit},
+    """Players and teams whose name contains the query, accents ignored, best match first."""
+    rows = await supabase.fetch(
+        f"""
+        WITH candidates AS (
+          SELECT 'player' AS type, player_id AS id, full_name AS name,
+            {FOLDED_NAME.format("full_name")} AS folded, current_team_id AS team_id,
+            CASE WHEN lower(is_active) = 'true' THEN 0.05 ELSE 0 END AS bonus
+          FROM {{schema}}.players WHERE {FOLDED_NAME.format("full_name")} LIKE '%' || $2 || '%'
+          UNION ALL
+          SELECT 'team', team_id::text, concat_ws(' ', city, name),
+            lower(concat_ws(' ', city, name)), team_id,
+            CASE WHEN lower(abbreviation) = $1 THEN 2 ELSE 0 END
+          FROM {{schema}}.teams
+          WHERE lower(concat_ws(' ', city, name)) LIKE '%' || $2 || '%'
+            OR lower(abbreviation) LIKE '%' || $2 || '%'
+        ), best AS (
+          SELECT *, bonus + length($1)::float8 / length(folded)
+            + CASE WHEN folded = $1 THEN 3 WHEN folded LIKE $2 || '%' THEN 1.5
+              WHEN folded LIKE '% ' || $2 || '%' THEN 0.75 ELSE 0 END AS relevance
+          FROM candidates WHERE folded <> ''
+          ORDER BY relevance DESC, name, id LIMIT $3
+        )
+        SELECT best.type, best.id, best.name, t.abbreviation AS subtitle
+        FROM best
+        LEFT JOIN {{schema}}.player_season_stats s ON best.type = 'player'
+          AND s.player_id = best.id AND s.season = $4 AND s.season_type = 'Regular Season'
+        LEFT JOIN {{schema}}.teams t ON t.team_id = COALESCE(best.team_id, s.team_id)
+        ORDER BY best.relevance DESC, best.name, best.id
+        """,
+        fold_name(query),
+        like_literal(fold_name(query)),
+        limit,
+        season_for_date(nba_today()),
     )
-    if not isinstance(payload, list):
-        return []
+    return [
+        _suggestion(row["type"], entity_id, row["name"], row["subtitle"])
+        for row in rows
+        if (entity_id := _coerce_id(row["id"])) is not None
+    ]
 
-    suggestions: list[SearchSuggestion] = []
-    for row in payload:
-        if not isinstance(row, dict):
-            continue
-        raw_entity_type = row.get("entity_type")
-        if raw_entity_type == "player":
-            entity_type: SearchEntity = "player"
-        elif raw_entity_type == "team":
-            entity_type = "team"
-        else:
-            continue
-        entity_id = _coerce_id(row.get("entity_id"))
-        if entity_id is None:
-            continue
-        name = str(row.get("display_name") or "").strip()
-        if not name:
-            continue
-        subtitle = str(row.get("secondary_text") or "").strip() or None
-        suggestions.append(_suggestion(entity_type, entity_id, name, subtitle))
-    return suggestions[:limit]
+
+# Below this, a trigram match is a different name rather than a misspelled one.
+MINIMUM_SIMILARITY = 0.5
+
+
+async def resolve_player(supabase: DatabaseClient, query: str) -> ResolutionPayload | None:
+    """Find one player by ID or name; misspellings match with a lower confidence."""
+    text = query.strip()
+    if text.isdecimal():
+        rows = await supabase.fetch(
+            "SELECT player_id AS id, full_name AS name, 1.0::float8 AS confidence "
+            "FROM {schema}.players WHERE player_id = $1",
+            str(int(text)),
+        )
+    else:
+        folded = FOLDED_NAME.format("p.full_name")
+        rows = await supabase.fetch(
+            f"""
+            SELECT id, name, confidence FROM (
+              SELECT p.player_id AS id, p.full_name AS name, lower(p.is_active) = 'true' AS active,
+                CASE WHEN {folded} = $1 THEN 1.0
+                  WHEN ' ' || {folded} || ' ' LIKE '% ' || $2 || ' %' THEN 0.95
+                  WHEN {folded} LIKE $2 || '%' THEN 0.85
+                  WHEN {folded} LIKE '%' || $2 || '%' THEN 0.75
+                  ELSE round(extensions.similarity({folded}, $1)::numeric, 3)
+                END::float8 AS confidence
+              FROM {{schema}}.players p
+              WHERE {folded} LIKE '%' || $2 || '%' OR {folded} OPERATOR(extensions.%) $1
+            ) matches
+            WHERE confidence >= $3
+            ORDER BY confidence DESC, active DESC NULLS LAST, name, id LIMIT 1
+            """,
+            fold_name(text),
+            like_literal(fold_name(text)),
+            MINIMUM_SIMILARITY,
+        )
+    return ResolutionPayload(**rows[0]) if rows else None
+
+
+async def resolve_team(supabase: DatabaseClient, query: str) -> ResolutionPayload | None:
+    """Find one team by ID, abbreviation, nickname, or full name."""
+    rows = await supabase.fetch(
+        """
+        SELECT id, name, abbreviation, confidence FROM (
+          SELECT team_id AS id, concat_ws(' ', city, name) AS name, abbreviation,
+            CASE WHEN $1 IN (team_id::text, lower(abbreviation), lower(name),
+                lower(concat_ws(' ', city, name))) THEN 1.0
+              ELSE round(GREATEST(extensions.similarity(lower(concat_ws(' ', city, name)), $1),
+                extensions.similarity(lower(name), $1))::numeric, 3) END::float8 AS confidence
+          FROM {schema}.teams
+        ) matches
+        WHERE confidence >= $2 ORDER BY confidence DESC, name LIMIT 1
+        """,
+        fold_name(query),
+        MINIMUM_SIMILARITY,
+    )
+    return ResolutionPayload(**rows[0]) if rows else None
 
 
 def _match_score(query: str, candidate: str) -> float:

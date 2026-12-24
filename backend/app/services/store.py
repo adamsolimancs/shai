@@ -4,20 +4,32 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import UTC, date, datetime
-from typing import Any
+from datetime import UTC, date, datetime, timedelta
+from typing import Any, Literal
 
 from ..cache_helpers import ObservedData, source_observed_at
 from ..database import DatabaseClient as SupabaseClient
+from ..franchises import (
+    GAME_TYPE_DIGITS,
+    SEASON_TYPE_BY_DIGIT,
+    former_team_id,
+    nba_today,
+    season_for_date,
+    season_year,
+    team_identity,
+)
+from ..serving_cache import is_tipoff_time
+from ..utils import fold_name
 
-
-def _season_year(season: str) -> int | None:
-    if not season:
-        return None
-    try:
-        return int(str(season).split("-", maxsplit=1)[0])
-    except (TypeError, ValueError):
-        return None
+# SQL twin of utils.fold_name.
+FOLDED_NAME = (
+    "translate(lower(regexp_replace(normalize({}, NFD), '[\\u0300-\\u036f]', '', 'g')), "
+    "'đøłı', 'doli')"
+)
+# A row without minutes is a player who dressed but did not enter the game.
+PLAYED = "NULLIF(p.minutes, '') IS NOT NULL"
+GAME_TYPE = "substr(g.game_id, 3, 1)"
+SCORED = "COALESCE(g.home_team_score, 0) + COALESCE(g.away_team_score, 0) > 0"
 
 
 def _parse_json(value: Any, default: Any) -> Any:
@@ -82,13 +94,10 @@ def _parse_game_date(value: Any) -> date | None:
     return None
 
 
-def _derive_age_from_birthdate(birthdate: date | None) -> int | None:
+def _age_on(birthdate: date | None, day: date) -> int | None:
     if birthdate is None:
         return None
-    today = datetime.now(UTC).date()
-    years = today.year - birthdate.year
-    if (today.month, today.day) < (birthdate.month, birthdate.day):
-        years -= 1
+    years = day.year - birthdate.year - ((day.month, day.day) < (birthdate.month, birthdate.day))
     return years if years >= 0 else None
 
 
@@ -111,13 +120,6 @@ def _coerce_int(value: Any) -> int | None:
         return int(value)
     except (TypeError, ValueError):
         return None
-
-
-def _coerce_key(value: Any) -> str | None:
-    if value is None:
-        return None
-    text = str(value).strip()
-    return text or None
 
 
 def _first_non_empty_text(*values: Any) -> str | None:
@@ -162,88 +164,80 @@ def _parse_minutes(value: Any) -> float:
     return 0.0
 
 
+async def fetch_supported_seasons(supabase: SupabaseClient) -> list[int]:
+    """Start years of the seasons with games, oldest first, without future schedules."""
+    rows = await supabase.fetch(
+        "SELECT DISTINCT season FROM {schema}.games WHERE season <= $1 ORDER BY season",
+        season_year(season_for_date(nba_today())),
+    )
+    return [row["season"] for row in rows]
+
+
 async def fetch_teams(supabase: SupabaseClient) -> list[dict[str, Any]]:
-    rows = await supabase.select("teams")
-    return [
-        {
-            "id": row.get("team_id"),
-            "abbreviation": row.get("abbreviation"),
-            "city": row.get("city"),
-            "name": row.get("name"),
-            "conference": row.get("conference"),
-            "division": row.get("division"),
-        }
-        for row in rows
-    ]
+    return await supabase.fetch(
+        "SELECT team_id AS id, abbreviation, city, name, conference, division "
+        "FROM {schema}.teams ORDER BY city, name"
+    )
 
 
 async def fetch_league_standings(supabase: SupabaseClient, season: str) -> list[dict[str, Any]]:
-    standings = await supabase.select(
-        "league_standings",
-        filters={"season": f"eq.{season}"},
-        order="conference_rank.asc",
+    rows = await supabase.fetch(
+        """
+        SELECT s.*, t.abbreviation, t.city, t.name
+        FROM {schema}.league_standings s LEFT JOIN {schema}.teams t USING (team_id)
+        WHERE s.season = $1
+        ORDER BY s.conference_rank, s.win_pct DESC, s.team_id
+        """,
+        season,
     )
-    teams = await supabase.select("teams")
-    teams_by_id = {row.get("team_id"): row for row in teams if row.get("team_id") is not None}
-    results: list[dict[str, Any]] = []
-    for row in standings:
-        team = teams_by_id.get(row.get("team_id")) or {}
+    results = []
+    for row in rows:
+        team = team_identity(row["team_id"], season, row)
         results.append(
             {
-                "team_id": row.get("team_id"),
-                "team_name": team.get("name") or "",
-                "team_city": team.get("city") or "",
-                "team_slug": None,
-                "team_abbreviation": team.get("abbreviation"),
-                "conference": row.get("conference"),
-                "conference_rank": row.get("conference_rank"),
-                "division": row.get("division"),
-                "division_rank": row.get("division_rank"),
-                "wins": row.get("wins"),
-                "losses": row.get("losses"),
-                "win_pct": row.get("win_pct"),
-                "games_back": row.get("games_back"),
-                "division_games_back": row.get("division_games_back"),
-                "record": row.get("record"),
-                "home_record": row.get("home_record"),
-                "road_record": row.get("road_record"),
-                "last_ten": row.get("last_ten"),
-                "streak": row.get("streak"),
+                **row,
+                "team_name": team["name"] or "",
+                "team_city": team["city"] or "",
+                "team_abbreviation": team["abbreviation"],
+                "wins": row["wins"] or 0,
+                "losses": row["losses"] or 0,
+                "win_pct": row["win_pct"] or 0.0,
             }
         )
     return results
 
 
 async def fetch_team_details(supabase: SupabaseClient, team_id: int) -> dict[str, Any] | None:
-    team = await supabase.select_one("teams", filters={"team_id": f"eq.{team_id}"})
-    if not team:
+    rows = await supabase.fetch(
+        """
+        SELECT d.*, t.team_id, t.abbreviation, t.name, t.city
+        FROM {schema}.teams t LEFT JOIN {schema}.team_details d USING (team_id)
+        WHERE t.team_id = $1
+        """,
+        team_id,
+    )
+    if not rows:
         return None
-    detail = await supabase.select_one("team_details", filters={"team_id": f"eq.{team_id}"})
-    detail = detail or {}
+    row = rows[0]
     return {
         "team_id": team_id,
-        "abbreviation": team.get("abbreviation"),
-        "nickname": team.get("name"),
-        "city": team.get("city"),
-        "year_founded": _coerce_int(detail.get("year_founded")),
-        "arena": detail.get("arena"),
-        "arena_capacity": _coerce_int(detail.get("arena_capacity")),
-        "owner": detail.get("owner"),
-        "general_manager": detail.get("general_manager"),
-        "head_coach": detail.get("head_coach"),
-        "dleague_affiliation": detail.get("dleague_affiliation"),
-        "championships": _parse_list(detail.get("championships")),
-        "conference_titles": _parse_list(detail.get("conference_titles")),
-        "division_titles": _parse_list(detail.get("division_titles")),
-        "hall_of_famers": _parse_list(detail.get("hall_of_famers")),
-        "retired_numbers": _parse_list(detail.get("retired_numbers")),
-        "social_sites": _parse_dict(detail.get("social_sites")),
+        "abbreviation": row["abbreviation"],
+        "nickname": row["name"],
+        "city": row["city"],
+        "year_founded": _coerce_int(row["year_founded"]),
+        "arena": row["arena"],
+        "arena_capacity": row["arena_capacity"],
+        "owner": row["owner"],
+        "general_manager": row["general_manager"],
+        "head_coach": row["head_coach"],
+        "dleague_affiliation": row["dleague_affiliation"],
+        "championships": _parse_list(row["championships"]),
+        "conference_titles": _parse_list(row["conference_titles"]),
+        "division_titles": _parse_list(row["division_titles"]),
+        "hall_of_famers": _parse_list(row["hall_of_famers"]),
+        "retired_numbers": _parse_list(row["retired_numbers"]),
+        "social_sites": _parse_dict(row["social_sites"]),
     }
-
-
-async def fetch_team_by_abbr(supabase: SupabaseClient, abbreviation: str) -> dict[str, Any] | None:
-    abbr = abbreviation.strip().upper()
-    return await supabase.select_one("teams", filters={"abbreviation": f"eq.{abbr}"})
 
 
 async def fetch_observed_api_snapshot(supabase: SupabaseClient, cache_key: str) -> ObservedData:
@@ -259,32 +253,14 @@ async def fetch_observed_api_snapshot(supabase: SupabaseClient, cache_key: str) 
     return ObservedData(payload, source_observed_at(row))
 
 
-async def fetch_api_snapshot(supabase: SupabaseClient, cache_key: str) -> Any | None:
-    row = await supabase.select_one("api_snapshots", filters={"cache_key": f"eq.{cache_key}"})
-    if not row:
-        return None
-    payload = row.get("payload")
-    if payload is None:
-        return None
-    if isinstance(payload, (dict, list)):
-        return payload
-    if isinstance(payload, str):
-        try:
-            return json.loads(payload)
-        except ValueError:
-            return None
-    return None
-
-
 async def fetch_news_articles(
     supabase: SupabaseClient,
     *,
     limit: int,
 ) -> list[dict[str, Any]]:
-    rows = await supabase.select(
-        "news_articles",
-        order="published_at.desc",
-        limit=limit,
+    rows = await supabase.fetch(
+        "SELECT * FROM {schema}.news_articles ORDER BY published_at DESC NULLS LAST LIMIT $1",
+        limit,
     )
     return [
         {
@@ -462,37 +438,55 @@ async def fetch_players(
     *,
     active: bool | None = None,
     search: str | None = None,
-) -> list[dict[str, Any]]:
-    filters: dict[str, str] = {}
-    if active is not None:
-        filters["is_active"] = f"eq.{str(active).lower()}"
-    if search:
-        filters["full_name"] = f"ilike.*{search.strip()}*"
-    rows = await supabase.select_all("players", filters=filters, order="full_name.asc")
-    teams = await supabase.select("teams")
-    teams_by_id = {row.get("team_id"): row for row in teams if row.get("team_id") is not None}
-    results: list[dict[str, Any]] = []
+    page: int = 1,
+    page_size: int = 50,
+) -> dict[str, Any]:
+    """One page of the player directory as ``rows`` and ``total``."""
+    rows = await supabase.fetch(
+        f"""
+        WITH filtered AS (
+          SELECT p.player_id, p.full_name, p.current_team_id, lower(p.is_active) = 'true' AS active
+          FROM {{schema}}.players p
+          WHERE p.full_name <> ''
+            AND ($1::boolean IS NULL OR (lower(COALESCE(p.is_active, '')) = 'true') = $1)
+            AND ($2 = '' OR strpos({FOLDED_NAME.format("p.full_name")}, $2) > 0)
+        ), page AS (
+          SELECT * FROM filtered ORDER BY full_name, player_id LIMIT $4 OFFSET $5
+        )
+        SELECT n.total, page.*, t.team_id, t.abbreviation
+        FROM (SELECT count(*) AS total FROM filtered) n
+        LEFT JOIN page ON true
+        LEFT JOIN {{schema}}.player_info i ON i.player_id = page.player_id
+        LEFT JOIN {{schema}}.player_season_stats s ON s.player_id = page.player_id
+          AND s.season = $3 AND s.season_type = 'Regular Season'
+        LEFT JOIN {{schema}}.teams t ON page.active
+          AND t.team_id = COALESCE(page.current_team_id, s.team_id, i.team_id)
+        ORDER BY page.full_name, page.player_id
+        """,
+        active,
+        fold_name(search or ""),
+        season_for_date(nba_today()),
+        page_size,
+        (page - 1) * page_size,
+    )
+    players = []
     for row in rows:
-        player_id = _coerce_int(row.get("player_id"))
+        player_id = _coerce_int(row["player_id"])
         if player_id is None:
             continue
-        full_name = row.get("full_name") or ""
-        first_name, last_name = _split_name(full_name)
-        team_id = _coerce_int(row.get("current_team_id"))
-        team = (teams_by_id.get(team_id) or {}) if team_id is not None else {}
-        is_active = str(row.get("is_active") or "").strip().lower() == "true"
-        results.append(
+        first_name, last_name = _split_name(row["full_name"])
+        players.append(
             {
                 "id": player_id,
                 "first_name": first_name,
                 "last_name": last_name,
-                "full_name": full_name,
-                "team_id": team_id,
-                "team_abbreviation": team.get("abbreviation"),
-                "is_active": is_active,
+                "full_name": row["full_name"],
+                "team_id": row["team_id"],
+                "team_abbreviation": row["abbreviation"],
+                "is_active": bool(row["active"]),
             }
         )
-    return results
+    return {"rows": players, "total": rows[0]["total"]}
 
 
 async def fetch_player_bio(
@@ -500,17 +494,17 @@ async def fetch_player_bio(
     *,
     player_id: int,
 ) -> dict[str, Any] | None:
-    row = await supabase.select_one("players", filters={"player_id": f"eq.{player_id}"})
-    if not row:
-        return None
-    return {
-        "height": row.get("height"),
-        "weight": _coerce_int(row.get("weight")),
-        "draft_year": _coerce_int(row.get("draft_year")),
-        "draft_pick": row.get("draft_pick"),
-        "college": row.get("college"),
-        "country": row.get("country"),
-    }
+    rows = await supabase.fetch(
+        """
+        SELECT p.height, p.weight, p.draft_year, NULLIF(p.draft_pick, '') AS draft_pick,
+          COALESCE(NULLIF(p.college, ''), NULLIF(i.school, '')) AS college,
+          COALESCE(NULLIF(p.country, ''), NULLIF(i.country, '')) AS country
+        FROM {schema}.players p LEFT JOIN {schema}.player_info i USING (player_id)
+        WHERE p.player_id = $1
+        """,
+        str(player_id),
+    )
+    return rows[0] if rows else None
 
 
 async def fetch_player_info(
@@ -518,49 +512,64 @@ async def fetch_player_info(
     *,
     player_id: int,
 ) -> dict[str, Any] | None:
-    row = await supabase.select_one("player_info", filters={"player_id": f"eq.{player_id}"})
-    if not row:
+    """Biography first, then the player directory and season stats for whatever it lacks."""
+    rows = await supabase.fetch(
+        """
+        SELECT i.*, p.player_id, p.full_name, p.draft_year,
+          lower(p.is_active) = 'true' AS active,
+          COALESCE(NULLIF(i.school, ''), NULLIF(p.college, '')) AS school,
+          COALESCE(NULLIF(i.country, ''), NULLIF(p.country, '')) AS country,
+          t.team_id, t.name AS team_name, t.abbreviation AS team_abbreviation,
+          played.first_season, played.last_season,
+          (SELECT min(season) FROM {schema}.player_season_stats) AS earliest_season
+        FROM {schema}.players p
+        LEFT JOIN {schema}.player_info i USING (player_id)
+        LEFT JOIN LATERAL (
+          SELECT min(season) AS first_season, max(season) AS last_season,
+            max(team_id) FILTER (WHERE season = $2) AS team_id
+          FROM {schema}.player_season_stats
+          WHERE player_id = p.player_id AND season_type = 'Regular Season'
+        ) played ON true
+        LEFT JOIN {schema}.teams t ON lower(p.is_active) = 'true'
+          AND t.team_id = COALESCE(p.current_team_id, played.team_id, i.team_id)
+        WHERE p.player_id = $1
+        """,
+        str(player_id),
+        season_for_date(nba_today()),
+    )
+    if not rows:
         return None
-    birthdate = None
-    raw_birthdate = _first_non_empty_text(row.get("birthdate"))
-    if raw_birthdate:
-        normalized_birthdate = raw_birthdate.split("T", maxsplit=1)[0]
-        try:
-            birthdate = date.fromisoformat(normalized_birthdate)
-        except ValueError:
-            birthdate = None
-    age = _coerce_int(row.get("age"))
-    if age is None:
-        age = _derive_age_from_birthdate(birthdate)
+    row = rows[0]
+    first_name, last_name = _split_name(row["full_name"])
+    birthdate = _parse_game_date(row["birthdate"])
+    first_year, last_year = (
+        season_year(value) if value else None for value in (row["first_season"], row["last_season"])
+    )
+    # Stats start at some season for everyone, so that season only proves a debut for a
+    # player who was drafted then.
+    if row["first_season"] == row["earliest_season"] and first_year != row["draft_year"]:
+        first_year = None
+    active = row["active"]
     return {
-        "player_id": _coerce_int(row.get("player_id")),
-        "display_name": _first_non_empty_text(
-            row.get("display_name"),
-            " ".join(
-                part
-                for part in [
-                    _first_non_empty_text(row.get("first_name")),
-                    _first_non_empty_text(row.get("last_name")),
-                ]
-                if part
-            ).strip(),
-        )
-        or "Unknown",
-        "first_name": _first_non_empty_text(row.get("first_name")),
-        "last_name": _first_non_empty_text(row.get("last_name")),
-        "position": _first_non_empty_text(row.get("position")),
-        "jersey": _first_non_empty_text(row.get("jersey")),
+        "player_id": player_id,
+        "display_name": _first_non_empty_text(row["display_name"], row["full_name"]) or "Unknown",
+        "first_name": _first_non_empty_text(row["first_name"], first_name),
+        "last_name": _first_non_empty_text(row["last_name"], last_name),
+        "position": _first_non_empty_text(row["position"]),
+        "jersey": _first_non_empty_text(row["jersey"]),
         "birthdate": birthdate,
-        "age": age,
-        "school": _first_non_empty_text(row.get("school")),
-        "country": _first_non_empty_text(row.get("country")),
-        "season_experience": _coerce_int(row.get("season_experience")),
-        "roster_status": _first_non_empty_text(row.get("roster_status")),
-        "from_year": _coerce_int(row.get("from_year")),
-        "to_year": _coerce_int(row.get("to_year")),
-        "team_id": _coerce_int(row.get("team_id")),
-        "team_name": _first_non_empty_text(row.get("team_name")),
-        "team_abbreviation": _first_non_empty_text(row.get("team_abbreviation")),
+        "age": _age_on(birthdate, nba_today()) if birthdate else row["age"],
+        "school": row["school"],
+        "country": row["country"],
+        "season_experience": row["season_experience"],
+        "roster_status": _first_non_empty_text(
+            row["roster_status"], None if active is None else "Active" if active else "Inactive"
+        ),
+        "from_year": _coerce_int(row["from_year"]) or first_year,
+        "to_year": max(filter(None, (row["to_year"], last_year)), default=None),
+        "team_id": row["team_id"],
+        "team_name": row["team_name"],
+        "team_abbreviation": row["team_abbreviation"],
     }
 
 
@@ -569,29 +578,57 @@ async def fetch_player_awards(
     *,
     player_id: int,
 ) -> list[dict[str, Any]]:
-    rows = await supabase.select(
-        "player_awards",
-        filters={"player_id": f"eq.{player_id}"},
-        order="season.desc",
+    return await supabase.fetch(
+        """
+        SELECT season, description, subtype1, month, all_nba_team_number
+        FROM {schema}.player_awards WHERE player_id = $1 ORDER BY season DESC, description
+        """,
+        str(player_id),
     )
-    results: list[dict[str, Any]] = []
-    for row in rows:
-        results.append(
-            {
-                "season": row.get("season"),
-                "description": row.get("description"),
-                "team": row.get("team"),
-                "conference": row.get("conference"),
-                "award_type": row.get("award_type"),
-                "subtype1": row.get("subtype1"),
-                "subtype2": row.get("subtype2"),
-                "subtype3": row.get("subtype3"),
-                "month": row.get("month"),
-                "week": row.get("week"),
-                "all_nba_team_number": _coerce_int(row.get("all_nba_team_number")),
-            }
-        )
-    return results
+
+
+_SEASON_STAT_COLUMNS = """
+  s.games_played, s.games_started, s.minutes_pg AS minutes, s.points_pg AS points,
+  s.rebounds_pg AS rebounds, s.assists_pg AS assists, s.steals_pg AS steals,
+  s.blocks_pg AS blocks, s.field_goal_pct_pg AS field_goal_pct,
+  s.three_point_pct_pg AS three_point_pct, s.free_throw_pct_pg AS free_throw_pct,
+  s.true_shooting_pct_pg AS true_shooting_pct
+"""
+_COUNTING_STATS = ("minutes", "points", "rebounds", "assists", "steals", "blocks")
+
+
+# Minutes are "MM:SS" or whole minutes.
+BOX_MINUTES = """
+  CASE WHEN p.minutes ~ '^[0-9]+(:[0-9]+)?$' THEN split_part(p.minutes, ':', 1)::float8
+    + COALESCE(NULLIF(split_part(p.minutes, ':', 2), '')::float8, 0) / 60 END
+"""
+
+
+def _box_totals(group: str, where: str) -> str:
+    """SQL for exact season totals from box scores, one row per `group`."""
+    sums = ", ".join(
+        f"COALESCE(sum(p.{stat}), 0)::float8 AS total_{stat}" for stat in _COUNTING_STATS[1:]
+    )
+    return f"""
+      SELECT {group}, count(*) AS games, sum({BOX_MINUTES}) AS total_minutes, {sums}
+      FROM {{schema}}.games g JOIN {{schema}}.boxscore_players p USING (game_id)
+      WHERE {where} AND {PLAYED} GROUP BY {group}
+    """
+
+
+_TOTAL_COLUMNS = ", ".join(f"box.total_{stat}" for stat in _COUNTING_STATS)
+
+
+def _season_totals(row: dict[str, Any]) -> dict[str, float | None]:
+    """Season totals from box scores, or from one-decimal averages if a game is missing."""
+
+    def total(stat: str) -> float | None:
+        exact, average = row[f"total_{stat}"], row[stat]
+        if exact is None and average is None:
+            return None
+        return float(round(average * (row["games_played"] or 0) if exact is None else exact))
+
+    return {stat: total(stat) for stat in _COUNTING_STATS}
 
 
 async def fetch_player_career(
@@ -600,48 +637,43 @@ async def fetch_player_career(
     player_id: int,
     season_type: str,
 ) -> list[dict[str, Any]]:
-    rows = await supabase.select_all(
-        "player_season_stats",
-        filters={
-            "player_id": f"eq.{player_id}",
-            "season_type": f"eq.{season_type}",
-        },
-        order="season.desc",
+    rows = await supabase.fetch(
+        f"""
+        SELECT s.season AS season_id, s.team_id, t.abbreviation, i.birthdate,
+          {_SEASON_STAT_COLUMNS}, {_TOTAL_COLUMNS}
+        FROM {{schema}}.player_season_stats s
+        LEFT JOIN ({_box_totals("g.season", f"p.player_id = $1 AND {GAME_TYPE} = $3")}) box
+          ON box.season = left(s.season, 4)::int AND box.games = s.games_played
+        LEFT JOIN {{schema}}.teams t USING (team_id)
+        LEFT JOIN {{schema}}.player_info i ON i.player_id = s.player_id
+        WHERE s.player_id = $1 AND s.season_type = $2
+        ORDER BY s.season DESC
+        """,
+        str(player_id),
+        season_type,
+        GAME_TYPE_DIGITS[season_type],
     )
-    teams = await supabase.select_all("teams")
-    teams_by_id: dict[int, dict[str, Any]] = {}
-    for row in teams:
-        team_key = _coerce_int(row.get("team_id"))
-        if team_key is not None:
-            teams_by_id[team_key] = row
-    results: list[dict[str, Any]] = []
+    results = []
     for row in rows:
-        team_id = _coerce_int(row.get("team_id"))
-        team = (teams_by_id.get(team_id) or {}) if team_id is not None else {}
+        season, games = row["season_id"], row["games_played"] or 0
+        birthdate = _parse_game_date(row["birthdate"])
+        averages = {f"{stat}_per_game": row[stat] for stat in _COUNTING_STATS}
+        totals = _season_totals(row)
+        for stat in ("minutes", "points", "rebounds", "assists"):
+            totals[stat] = totals[stat] or 0.0
         results.append(
             {
-                "season_id": _first_non_empty_text(row.get("season")),
-                "team_id": team_id,
-                "team_abbreviation": _first_non_empty_text(
-                    team.get("abbreviation"),
-                    row.get("team_abbreviation"),
-                ),
-                "player_age": _coerce_float(row.get("player_age")),
-                "games_played": _coerce_int(row.get("games_played")) or 0,
-                "games_started": _coerce_int(row.get("games_started")) or 0,
-                "minutes": _coerce_float(row.get("minutes_pg")) or 0.0,
-                "points": _coerce_float(row.get("points_pg")) or 0.0,
-                "rebounds": _coerce_float(row.get("rebounds_pg")) or 0.0,
-                "assists": _coerce_float(row.get("assists_pg")) or 0.0,
-                "steals": _coerce_float(row.get("steals_pg")),
-                "blocks": _coerce_float(row.get("blocks_pg")),
-                "field_goal_pct": _coerce_float(row.get("field_goal_pct_pg")),
-                "three_point_pct": _coerce_float(row.get("three_point_pct_pg")),
-                "free_throw_pct": _coerce_float(row.get("free_throw_pct_pg")),
-                "true_shooting_pct": _coerce_float(row.get("true_shooting_pct_pg")),
+                **row,
+                **averages,
+                **totals,
+                "team_abbreviation": team_identity(row["team_id"], season, row)["abbreviation"],
+                # The league lists a player's age on February 1 of the season.
+                "player_age": _age_on(birthdate, date(season_year(season) + 1, 2, 1)),
+                "games_played": games,
+                "games_started": row["games_started"] or 0,
             }
         )
-    return [row for row in results if row.get("season_id")]
+    return results
 
 
 async def fetch_player_stats(
@@ -650,218 +682,285 @@ async def fetch_player_stats(
     season: str,
     season_type: str,
     team_id: int | None,
-) -> list[dict[str, Any]]:
-    filters: dict[str, str] = {"season": f"eq.{season}", "season_type": f"eq.{season_type}"}
-    if team_id is not None:
-        filters["team_id"] = f"eq.{team_id}"
-    rows = await supabase.select_all("player_season_stats", filters=filters, order="points_pg.desc")
-    players = await supabase.select_all("players")
-    try:
-        player_info_rows = await supabase.select_all("player_info")
-    except Exception:
-        player_info_rows = []
-    teams = await supabase.select_all("teams")
-    players_by_id: dict[str, dict[str, Any]] = {}
-    for row in players:
-        key = _coerce_key(row.get("player_id") or row.get("id"))
-        if key:
-            players_by_id[key] = row
-    player_info_by_id: dict[str, dict[str, Any]] = {}
-    for row in player_info_rows:
-        key = _coerce_key(row.get("player_id") or row.get("id"))
-        if key:
-            player_info_by_id[key] = row
-    teams_by_id: dict[int, dict[str, Any]] = {}
-    for row in teams:
-        team_key = _coerce_int(row.get("team_id"))
-        if team_key is not None:
-            teams_by_id[team_key] = row
-    results: list[dict[str, Any]] = []
+    per_mode: str = "PerGame",
+    page: int = 1,
+    page_size: int = 50,
+) -> dict[str, Any]:
+    """One page of season averages (or totals), top scorers first, as rows and total."""
+    totals = per_mode == "Totals"
+    args = [season, season_type, team_id, page_size, (page - 1) * page_size]
+    value, columns, box = "s.points_pg", "", ""
+    if totals:
+        args += [season_year(season), GAME_TYPE_DIGITS[season_type]]
+        value = "COALESCE(box.total_points, s.points_pg * s.games_played)"
+        columns = f", {_TOTAL_COLUMNS}"
+        season_games = f"g.season = $6 AND {GAME_TYPE} = $7"
+        box = f"""LEFT JOIN ({_box_totals("p.player_id", season_games)}) box
+          ON box.player_id = s.player_id AND box.games = s.games_played"""
+    rows = await supabase.fetch(
+        f"""
+        WITH filtered AS (
+          SELECT s.*, {value} AS rank_value{columns}
+          FROM {{schema}}.player_season_stats s {box}
+          WHERE s.season = $1 AND s.season_type = $2 AND ($3::bigint IS NULL OR s.team_id = $3)
+        ), page AS (
+          SELECT * FROM filtered ORDER BY rank_value DESC NULLS LAST, player_id
+          LIMIT $4 OFFSET $5
+        )
+        SELECT n.total, s.player_id, s.team_id, t.abbreviation, {_SEASON_STAT_COLUMNS},
+          {columns.replace("box.", "s.").lstrip(", ") + "," if totals else ""}
+          COALESCE(NULLIF(p.full_name, ''), NULLIF(i.display_name, '')) AS player_name
+        FROM (SELECT count(*) AS total FROM filtered) n
+        LEFT JOIN page s ON true
+        LEFT JOIN {{schema}}.players p ON p.player_id = s.player_id
+        LEFT JOIN {{schema}}.player_info i ON i.player_id = s.player_id
+        LEFT JOIN {{schema}}.teams t ON t.team_id = s.team_id
+        ORDER BY s.rank_value DESC NULLS LAST, s.player_id
+        """,
+        *args,
+    )
+    players = []
     for row in rows:
-        player_key = _coerce_key(row.get("player_id"))
-        if player_key is None:
-            continue
-        player_id = _coerce_int(player_key)
+        player_id = _coerce_int(row["player_id"])
         if player_id is None:
             continue
-        player = players_by_id.get(player_key) or {}
-        player_info = player_info_by_id.get(player_key) or {}
-        team_id_value = _coerce_int(row.get("team_id"))
-        team = (teams_by_id.get(team_id_value) or {}) if team_id_value is not None else {}
-        points = _coerce_float(row.get("points_pg"))
-        if points is None:
-            points = _coerce_float(row.get("points"))
-        rebounds = _coerce_float(row.get("rebounds_pg"))
-        if rebounds is None:
-            rebounds = _coerce_float(row.get("rebounds"))
-        assists = _coerce_float(row.get("assists_pg"))
-        if assists is None:
-            assists = _coerce_float(row.get("assists"))
-        minutes = _coerce_float(row.get("minutes_pg"))
-        if minutes is None:
-            minutes = _coerce_float(row.get("minutes"))
-        info_first_name = _first_non_empty_text(player_info.get("first_name"))
-        info_last_name = _first_non_empty_text(player_info.get("last_name"))
-        info_full_name = " ".join(
-            part for part in [info_first_name, info_last_name] if part
-        ).strip()
-        player_name = _first_non_empty_text(
-            player.get("full_name"),
-            row.get("player_name"),
-            player_info.get("display_name"),
-            info_full_name,
-        )
-        results.append(
+        stats = _season_totals(row) if totals else {stat: row[stat] for stat in _COUNTING_STATS}
+        for stat in ("points", "rebounds", "assists"):
+            stats[stat] = stats[stat] or 0.0
+        players.append(
             {
+                **row,
+                **stats,
                 "player_id": player_id,
-                "player_name": player_name or f"Player {player_id}",
-                "team_id": team_id_value,
-                "team_abbreviation": team.get("abbreviation") or row.get("team_abbreviation"),
-                "points": points if points is not None else 0.0,
-                "rebounds": rebounds if rebounds is not None else 0.0,
-                "assists": assists if assists is not None else 0.0,
-                "minutes": minutes,
+                "player_name": row["player_name"] or f"Player {player_id}",
+                "team_abbreviation": team_identity(row["team_id"], season, row)["abbreviation"],
             }
         )
-    return results
+    return {"rows": players, "total": rows[0]["total"]}
+
+
+def _game_row(row: dict[str, Any], season: str) -> dict[str, Any]:
+    home_score, away_score, status = (
+        row["home_team_score"],
+        row["away_team_score"],
+        row["status"],
+    )
+    played = bool((home_score or 0) + (away_score or 0))
+    if not played and (not status or is_tipoff_time(status)):
+        # The schedule stores 0-0 before tipoff; an unplayed game has no score.
+        home_score = away_score = None
+    if not status:
+        upcoming = row["date"] >= nba_today().isoformat()
+        status = "Final" if played else "Scheduled" if upcoming else None
+    home, away = (
+        team_identity(
+            row[f"{side}_team_id"],
+            season,
+            {"abbreviation": row[f"{side}_abbreviation"], "name": row[f"{side}_name"]},
+        )
+        for side in ("home", "away")
+    )
+    return {
+        "game_id": row["game_id"],
+        "date": row["date"][:10],
+        "start_time": row["start_time"],
+        "home_team_id": row["home_team_id"],
+        "home_team_name": row["home_team_name"] or home["name"] or "",
+        "home_team_abbreviation": home["abbreviation"],
+        "home_team_score": home_score,
+        "away_team_id": row["away_team_id"],
+        "away_team_name": row["away_team_name"] or away["name"] or "",
+        "away_team_abbreviation": away["abbreviation"],
+        "away_team_score": away_score,
+        "season": season,
+        "season_type": SEASON_TYPE_BY_DIGIT.get(row["game_id"][2:3]),
+        "location": row["location"],
+        "status": status,
+        "observed_at": row["observed_at"],
+    }
+
+
+def _result(points: int | None, opponent_points: int | None) -> str | None:
+    if points is None or opponent_points is None or points == opponent_points:
+        return None
+    return "W" if points > opponent_points else "L"
+
+
+def _team_game_row(row: dict[str, Any], season: str) -> dict[str, Any]:
+    game = _game_row(row, season)
+    is_home = row["team_id"] == row["home_team_id"]
+    own, other = ("home", "away") if is_home else ("away", "home")
+    team = game[f"{own}_team_abbreviation"] or game[f"{own}_team_name"]
+    opponent = game[f"{other}_team_abbreviation"] or game[f"{other}_team_name"]
+    points = game[f"{own}_team_score"]
+    return {
+        "game_id": game["game_id"],
+        "date": game["date"],
+        "team_id": row["team_id"],
+        "team_abbreviation": team,
+        "opponent_team_id": game[f"{other}_team_id"],
+        "matchup": f"{team} {'vs.' if is_home else '@'} {opponent}",
+        "result": _result(points, game[f"{other}_team_score"]),
+        "points": points,
+        "observed_at": game["observed_at"],
+    }
 
 
 async def fetch_games(
     supabase: SupabaseClient,
     *,
     season: str,
-    date_from: date | None,
-    date_to: date | None,
-    team_id: int | None,
-    team_abbr: str | None,
-    per_team: bool,
-) -> list[dict[str, Any]]:
-    season_year = _season_year(season)
-    filters: dict[str, str] = {}
-    if season_year is not None:
-        filters["season"] = f"eq.{season_year}"
-    if date_from and date_to:
-        filters["and"] = f"(date.gte.{date_from.isoformat()},date.lte.{date_to.isoformat()})"
-    elif date_from:
-        filters["date"] = f"gte.{date_from.isoformat()}"
-    elif date_to:
-        filters["date"] = f"lte.{date_to.isoformat()}"
-    rows = await supabase.select_games(filters=filters)
-    if date_from or date_to:
-        filtered_rows: list[dict[str, Any]] = []
-        for row in rows:
-            game_date = _parse_game_date(row.get("date") or row.get("game_date"))
-            if not game_date:
-                continue
-            if date_from and game_date < date_from:
-                continue
-            if date_to and game_date > date_to:
-                continue
-            filtered_rows.append(row)
-        rows = filtered_rows
-    if team_abbr and not team_id:
-        team = await fetch_team_by_abbr(supabase, team_abbr)
-        team_id = team.get("team_id") if team else None
-    if team_id:
-        rows = [
-            row
-            for row in rows
-            if _coerce_int(row.get("home_team_id")) == team_id
-            or _coerce_int(row.get("away_team_id")) == team_id
-        ]
+    date_from: date | None = None,
+    date_to: date | None = None,
+    team_id: int | None = None,
+    team_abbr: str | None = None,
+    per_team: bool = False,
+    status: Literal["final", "upcoming"] | None = None,
+    ascending: bool = False,
+    page: int = 1,
+    page_size: int = 200,
+) -> dict[str, Any]:
+    """One page of a season's games (or one row per team and game) as rows and total.
+
+    Without dates or a status the list ends today, so a published schedule does not bury
+    the latest results, and it leaves out preseason games. Matchups that are not decided
+    yet and all-star games, which have no NBA teams, are never listed.
+    """
+    args: list[Any] = []
+
+    def arg(value: Any) -> str:
+        args.append(value)
+        return f"${len(args)}"
+
+    today = nba_today()
+    where = [
+        f"g.season = {arg(season_year(season))}",
+        "g.home_team_id IS NOT NULL AND g.away_team_id IS NOT NULL",
+        f"{GAME_TYPE} <> '{GAME_TYPE_DIGITS['All Star']}'",
+    ]
+    if date_from is None and date_to is None:
+        where.append(f"{GAME_TYPE} <> '{GAME_TYPE_DIGITS['Pre Season']}'")
+        if status != "upcoming":
+            date_to = today
+    if status == "upcoming":
+        where.append(f"NOT ({SCORED})")
+        date_from = max(date_from, today) if date_from else today
+    elif status == "final":
+        where.append(SCORED)
+        where.append(
+            "NOT EXISTS (SELECT 1 FROM {schema}.boxscores live WHERE live.game_id = g.game_id "
+            "AND live.status <> '' AND live.status NOT ILIKE '%final%')"
+        )
+    # Dates are ISO text, so a half-open range also covers values with a time of day.
+    if date_from:
+        where.append(f"g.date >= {arg(date_from.isoformat())}")
+    if date_to:
+        where.append(f"g.date < {arg((date_to + timedelta(days=1)).isoformat())}")
+    team = None
+    if team_id is not None:
+        team = arg(team_id)
+    elif team_abbr:
+        name = team_abbr.strip().upper()
+        if former := former_team_id(name, season):
+            team = arg(former)
+        else:
+            team = f"(SELECT team_id FROM {{schema}}.teams WHERE abbreviation = {arg(name)})"
+    sides, side_columns = "", ""
     if per_team:
-        team_ids: set[int] = set()
-        for row in rows:
-            home_team_id = _coerce_int(row.get("home_team_id"))
-            away_team_id = _coerce_int(row.get("away_team_id"))
-            if home_team_id is not None:
-                team_ids.add(home_team_id)
-            if away_team_id is not None:
-                team_ids.add(away_team_id)
-        teams_by_id: dict[int, dict[str, Any]] = {}
-        if team_ids:
-            team_ids_filter = ",".join(str(team_key) for team_key in sorted(team_ids))
-            teams = await supabase.select(
-                "teams",
-                filters={"team_id": f"in.({team_ids_filter})"},
+        sides = "CROSS JOIN LATERAL (VALUES (g.home_team_id), (g.away_team_id)) side(team_id)"
+        side_columns = ", side.team_id"
+    if team:
+        columns = "side.team_id" if per_team else "g.home_team_id, g.away_team_id"
+        where.append(f"{team} IN ({columns})")
+    direction = "ASC" if ascending else "DESC"
+    order = f"date {direction}, NULLIF(start_time, '') {direction}, game_id {direction}"
+    if per_team:
+        order += ", (team_id = home_team_id) DESC"
+    rows = await supabase.fetch(
+        f"""
+        WITH filtered AS (
+          SELECT g.*{side_columns} FROM {{schema}}.games g {sides}
+          WHERE {" AND ".join(where)}
+        ), page AS (
+          SELECT *, row_number() OVER (ORDER BY {order}) AS position
+          FROM filtered ORDER BY position
+          LIMIT {arg(page_size)} OFFSET {arg((page - 1) * page_size)}
+        )
+        SELECT n.total, page.*, NULLIF(page.start_time, '') AS start_time,
+          NULLIF(b.status, '') AS status, NULLIF(b.arena, '') AS location,
+          h.abbreviation AS home_abbreviation, h.name AS home_name,
+          a.abbreviation AS away_abbreviation, a.name AS away_name
+        FROM (SELECT count(*) AS total FROM filtered) n
+        LEFT JOIN page ON true
+        LEFT JOIN {{schema}}.boxscores b ON b.game_id = page.game_id
+        LEFT JOIN {{schema}}.teams h ON h.team_id = page.home_team_id
+        LEFT JOIN {{schema}}.teams a ON a.team_id = page.away_team_id
+        ORDER BY page.position
+        """,
+        *args,
+    )
+    build = _team_game_row if per_team else _game_row
+    return {
+        "rows": [build(row, season) for row in rows if row["game_id"]],
+        "total": rows[0]["total"],
+    }
+
+
+_BOX_COUNTS = (
+    "field_goals_made",
+    "field_goals_attempted",
+    "three_point_made",
+    "three_point_attempted",
+    "free_throws_made",
+    "free_throws_attempted",
+    "offensive_rebounds",
+    "defensive_rebounds",
+    "rebounds",
+    "assists",
+    "steals",
+    "blocks",
+    "turnovers",
+    "fouls",
+    "points",
+)
+_BOX_PERCENTAGES = {
+    "field_goal_pct": ("field_goals_made", "field_goals_attempted"),
+    "three_point_pct": ("three_point_made", "three_point_attempted"),
+    "free_throw_pct": ("free_throws_made", "free_throws_attempted"),
+}
+
+
+def _starter_bench(
+    teams: list[dict[str, Any]], players: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Add up starters and bench for each team that has its five starters marked."""
+    results = []
+    for team in teams:
+        lines = [row for row in players if row.get("team_id") == team.get("team_id")]
+        starters = [row for row in lines if row.get("start_position")]
+        if len(starters) != 5:
+            continue
+        for label, group in (
+            ("Starters", starters),
+            ("Bench", [row for row in lines if not row.get("start_position")]),
+        ):
+            sums = {stat: sum(row.get(stat) or 0 for row in group) for stat in _BOX_COUNTS}
+            seconds = round(sum(_parse_minutes(row.get("minutes")) for row in group) * 60)
+            results.append(
+                {
+                    "team_id": team["team_id"],
+                    "team_name": team.get("team_name"),
+                    "team_abbreviation": team.get("team_abbreviation"),
+                    "label": label,
+                    "minutes": f"{seconds // 60}:{seconds % 60:02d}",
+                    **sums,
+                    **{
+                        name: round(sums[made] / sums[attempted], 3) if sums[attempted] else None
+                        for name, (made, attempted) in _BOX_PERCENTAGES.items()
+                    },
+                }
             )
-            teams_by_id = {
-                team_key: row
-                for row in teams
-                if (team_key := _coerce_int(row.get("team_id"))) is not None
-            }
-        per_team_rows: list[dict[str, Any]] = []
-        for row in rows:
-            game_id = _first_non_empty_text(row.get("game_id"))
-            game_date = _parse_game_date(row.get("date") or row.get("game_date"))
-            home_team_id = _coerce_int(row.get("home_team_id"))
-            away_team_id = _coerce_int(row.get("away_team_id"))
-            home_team_name = _first_non_empty_text(row.get("home_team_name"))
-            away_team_name = _first_non_empty_text(row.get("away_team_name"))
-            home_team = teams_by_id.get(home_team_id) if home_team_id is not None else {}
-            away_team = teams_by_id.get(away_team_id) if away_team_id is not None else {}
-            home_team_abbr = _first_non_empty_text(
-                row.get("home_team_abbreviation"),
-                (home_team or {}).get("abbreviation"),
-            )
-            away_team_abbr = _first_non_empty_text(
-                row.get("away_team_abbreviation"),
-                (away_team or {}).get("abbreviation"),
-            )
-            home_score = _coerce_float(row.get("home_team_score"))
-            away_score = _coerce_float(row.get("away_team_score"))
-            if not game_id or game_date is None:
-                continue
-            home_label = home_team_abbr or home_team_name or str(home_team_id or "")
-            away_label = away_team_abbr or away_team_name or str(away_team_id or "")
-            home_result = (
-                "W"
-                if home_score is not None and away_score is not None and home_score > away_score
-                else (
-                    "L"
-                    if home_score is not None and away_score is not None and home_score < away_score
-                    else None
-                )
-            )
-            away_result = (
-                "W"
-                if home_score is not None and away_score is not None and away_score > home_score
-                else (
-                    "L"
-                    if home_score is not None and away_score is not None and away_score < home_score
-                    else None
-                )
-            )
-            if home_team_id is not None:
-                per_team_rows.append(
-                    {
-                        "game_id": game_id,
-                        "date": game_date,
-                        "team_id": home_team_id,
-                        "team_abbreviation": home_team_abbr or home_team_name or "",
-                        "opponent_team_id": away_team_id,
-                        "matchup": f"{home_label} vs. {away_label}",
-                        "result": home_result,
-                        "points": home_score or 0.0,
-                    }
-                )
-            if away_team_id is not None:
-                per_team_rows.append(
-                    {
-                        "game_id": game_id,
-                        "date": game_date,
-                        "team_id": away_team_id,
-                        "team_abbreviation": away_team_abbr or away_team_name or "",
-                        "opponent_team_id": home_team_id,
-                        "matchup": f"{away_label} @ {home_label}",
-                        "result": away_result,
-                        "points": away_score or 0.0,
-                    }
-                )
-        rows = per_team_rows
-    for row in rows:
-        row["season"] = season
-    return rows
+    return results
 
 
 def _build_boxscore_payload(
@@ -958,7 +1057,9 @@ def _build_boxscore_payload(
     )
     payload["line_score"] = _parse_json(payload.get("line_score"), [])
     payload["team_totals"] = _parse_json(payload.get("team_totals"), [])
-    payload.setdefault("starter_bench", [])
+    payload["starter_bench"] = payload.get("starter_bench") or _starter_bench(
+        [payload["home_team"], payload["away_team"]], players
+    )
     payload["traditional_players"] = traditional
     payload["advanced_players"] = advanced
     return payload
@@ -992,230 +1093,103 @@ async def fetch_team_history(
     season_type: str,
     per_mode: str,
 ) -> list[dict[str, Any]]:
-    rows = await supabase.select_all(
-        "team_season_history",
-        filters={
-            "team_id": f"eq.{team_id}",
-            "season_type": f"eq.{season_type}",
-            "per_mode": f"eq.{per_mode}",
-        },
-        order="season.desc",
+    """Season records, newest first; standings supply seasons the history lacks or lags."""
+    rows = await supabase.fetch(
+        """
+        SELECT h.*, COALESCE(h.season, s.season) AS season, t.city, t.name, t.abbreviation,
+          s.wins AS standing_wins, s.losses AS standing_losses, s.win_pct AS standing_pct,
+          s.conference_rank AS standing_rank, s.division_rank AS standing_division_rank
+        FROM (
+          SELECT * FROM {schema}.team_season_history
+          WHERE team_id = $1 AND season_type = $2 AND per_mode = $3
+        ) h
+        FULL JOIN (
+          SELECT * FROM {schema}.league_standings WHERE team_id = $1 AND $2 = 'Regular Season'
+        ) s ON s.season = h.season
+        LEFT JOIN {schema}.teams t ON t.team_id = $1
+        ORDER BY COALESCE(h.season, s.season) DESC
+        """,
+        team_id,
+        season_type,
+        per_mode,
     )
-    return [
-        {
-            "team_id": _coerce_int(row.get("team_id")),
-            "team_city": _first_non_empty_text(row.get("team_city")),
-            "team_name": _first_non_empty_text(row.get("team_name")),
-            "season": _first_non_empty_text(row.get("season")),
-            "games_played": _coerce_int(row.get("games_played")) or 0,
-            "wins": _coerce_int(row.get("wins")) or 0,
-            "losses": _coerce_int(row.get("losses")) or 0,
-            "win_pct": _coerce_float(row.get("win_pct")) or 0.0,
-            "conference_rank": _coerce_int(row.get("conference_rank")),
-            "division_rank": _coerce_int(row.get("division_rank")),
-            "playoff_wins": _coerce_int(row.get("playoff_wins")),
-            "playoff_losses": _coerce_int(row.get("playoff_losses")),
-            "finals_result": _first_non_empty_text(row.get("finals_result")),
-            "points": _coerce_float(row.get("points")),
-            "field_goal_pct": _coerce_float(row.get("field_goal_pct")),
-            "three_point_pct": _coerce_float(row.get("three_point_pct")),
+    results = []
+    for row in rows:
+        team = team_identity(team_id, row["season"], row)
+        record = {
+            **row,
+            "team_id": team_id,
+            "team_city": _first_non_empty_text(row["team_city"], team["city"]),
+            "team_name": _first_non_empty_text(row["team_name"], team["name"]),
+            "games_played": row["games_played"] or 0,
+            "wins": row["wins"] or 0,
+            "losses": row["losses"] or 0,
+            "win_pct": row["win_pct"] or 0.0,
         }
-        for row in rows
-        if _first_non_empty_text(row.get("season"))
-    ]
+        standing_games = (row["standing_wins"] or 0) + (row["standing_losses"] or 0)
+        if standing_games > record["games_played"]:
+            record.update(
+                games_played=standing_games,
+                wins=row["standing_wins"] or 0,
+                losses=row["standing_losses"] or 0,
+                win_pct=row["standing_pct"] or 0.0,
+                conference_rank=row["standing_rank"],
+                division_rank=row["standing_division_rank"],
+            )
+        results.append(record)
+    return results
 
 
-async def fetch_league_leaders(
-    supabase: SupabaseClient,
-    *,
-    season: str,
-    season_type: str,
-    per_mode: str,
-    stat_category: str,
-) -> list[dict[str, Any]]:
-    rows = await supabase.select_all(
-        "league_leader_rows",
-        filters={
-            "season": f"eq.{season}",
-            "season_type": f"eq.{season_type}",
-            "per_mode": f"eq.{per_mode}",
-            "stat_category": f"eq.{stat_category}",
-        },
-        order="rank.asc",
-    )
-    return [
-        {
-            "player_id": _coerce_int(row.get("player_id")),
-            "rank": _coerce_int(row.get("rank")) or 0,
-            "player_name": _first_non_empty_text(row.get("player_name")) or "Unknown",
-            "team_id": _coerce_int(row.get("team_id")),
-            "team_abbreviation": _first_non_empty_text(row.get("team_abbreviation")),
-            "games_played": _coerce_int(row.get("games_played")) or 0,
-            "minutes": _coerce_float(row.get("minutes")),
-            "points": _coerce_float(row.get("points")),
-            "rebounds": _coerce_float(row.get("rebounds")),
-            "assists": _coerce_float(row.get("assists")),
-            "steals": _coerce_float(row.get("steals")),
-            "blocks": _coerce_float(row.get("blocks")),
-            "turnovers": _coerce_float(row.get("turnovers")),
-            "efficiency": _coerce_float(row.get("efficiency")),
-            "stat_value": _coerce_float(row.get("stat_value")) or 0.0,
-            "stat_category": _first_non_empty_text(row.get("stat_category")) or stat_category,
-        }
-        for row in rows
-        if _coerce_int(row.get("player_id")) is not None
-    ]
-
-
-async def fetch_player_gamelog_from_boxscores(
+async def fetch_player_gamelog(
     supabase: SupabaseClient,
     *,
     player_id: int,
     season: str,
-    date_from: date | None,
-    date_to: date | None,
+    season_type: str,
 ) -> list[dict[str, Any]]:
-    rows = await supabase.select(
-        "boxscore_players",
-        filters={"player_id": f"eq.{player_id}"},
+    """Games the player appeared in, newest first."""
+    rows = await supabase.fetch(
+        f"""
+        SELECT p.*, g.date, g.home_team_id, g.away_team_id, g.home_team_score, g.away_team_score,
+          h.abbreviation AS home_abbreviation, a.abbreviation AS away_abbreviation
+        FROM {{schema}}.boxscore_players p
+        JOIN {{schema}}.games g USING (game_id)
+        LEFT JOIN {{schema}}.teams h ON h.team_id = g.home_team_id
+        LEFT JOIN {{schema}}.teams a ON a.team_id = g.away_team_id
+        WHERE p.player_id = $1 AND g.season = $2 AND {GAME_TYPE} = $3 AND {PLAYED}
+        ORDER BY g.date DESC, g.game_id DESC
+        """,
+        str(player_id),
+        season_year(season),
+        GAME_TYPE_DIGITS[season_type],
     )
-    if not rows:
-        return []
-
-    game_ids: list[str] = []
-    seen_ids: set[str] = set()
+    logs = []
     for row in rows:
-        game_id = row.get("game_id")
-        if not game_id or game_id in seen_ids:
-            continue
-        seen_ids.add(game_id)
-        game_ids.append(game_id)
-    if not game_ids:
-        return []
-
-    filters: dict[str, str] = {"game_id": f"in.({','.join(game_ids)})"}
-    season_year = _season_year(season)
-    if season_year is not None:
-        filters["season"] = f"eq.{season_year}"
-    games = await supabase.select("games", filters=filters)
-    if not games:
-        return []
-    games_by_id = {game.get("game_id"): game for game in games if game.get("game_id") is not None}
-
-    team_ids: set[int] = set()
-    for game in games:
-        home_id = _coerce_int(game.get("home_team_id"))
-        away_id = _coerce_int(game.get("away_team_id"))
-        if home_id is not None:
-            team_ids.add(home_id)
-        if away_id is not None:
-            team_ids.add(away_id)
-    teams_by_id: dict[int, dict[str, Any]] = {}
-    if team_ids:
-        team_filters = {"team_id": f"in.({','.join(str(team_id) for team_id in team_ids)})"}
-        teams = await supabase.select("teams", filters=team_filters)
-        teams_by_id = {
-            team_key: team
-            for team in teams
-            if (team_key := _coerce_int(team.get("team_id"))) is not None
-        }
-
-    logs: list[dict[str, Any]] = []
-    used_games: set[str] = set()
-    for row in rows:
-        game_id = row.get("game_id")
-        if not game_id or game_id in used_games:
-            continue
-        if game_id not in games_by_id:
-            continue
-        game = games_by_id[game_id]
-        game_date = _parse_game_date(game.get("date") or game.get("game_date"))
-        if not game_date:
-            continue
-        if date_from and game_date < date_from:
-            continue
-        if date_to and game_date > date_to:
-            continue
-
-        team_id = _coerce_int(row.get("team_id"))
-        home_id = _coerce_int(game.get("home_team_id"))
-        away_id = _coerce_int(game.get("away_team_id"))
-        team_abbr = row.get("team_abbreviation")
-        if not team_abbr and team_id is not None:
-            team_abbr = (teams_by_id.get(team_id) or {}).get("abbreviation")
-        home_abbr = (
-            (teams_by_id.get(home_id) or {}).get("abbreviation") if home_id is not None else None
+        is_home = row["team_id"] == row["home_team_id"]
+        own, other = ("home", "away") if is_home else ("away", "home")
+        team, opponent = (
+            team_identity(
+                row[f"{side}_team_id"], season, {"abbreviation": row[f"{side}_abbreviation"]}
+            )["abbreviation"]
+            or ""
+            for side in (own, other)
         )
-        away_abbr = (
-            (teams_by_id.get(away_id) or {}).get("abbreviation") if away_id is not None else None
-        )
-
-        is_home: bool | None = None
-        if team_id is not None and home_id is not None and team_id == home_id:
-            is_home = True
-        elif team_id is not None and away_id is not None and team_id == away_id:
-            is_home = False
-        elif team_abbr and home_abbr and str(team_abbr).upper() == str(home_abbr).upper():
-            is_home = True
-        elif team_abbr and away_abbr and str(team_abbr).upper() == str(away_abbr).upper():
-            is_home = False
-
-        opponent = None
-        if is_home is True:
-            opponent = away_abbr
-        elif is_home is False:
-            opponent = home_abbr
-        else:
-            opponent = away_abbr or home_abbr
-
-        prefix = team_abbr or home_abbr or away_abbr or ""
-        if prefix and opponent:
-            separator = "vs." if is_home is not False else "@"
-            matchup = f"{prefix} {separator} {opponent}"
-        else:
-            matchup = prefix or opponent or ""
-
-        minutes = _parse_minutes(row.get("minutes"))
-        points = _coerce_float(row.get("points"))
-        rebounds = _coerce_float(row.get("rebounds"))
-        assists = _coerce_float(row.get("assists"))
-        steals = _coerce_float(row.get("steals"))
-        blocks = _coerce_float(row.get("blocks"))
-        turnovers = _coerce_float(row.get("turnovers"))
-        plus_minus = _coerce_float(row.get("plus_minus"))
-        field_goals_made = _coerce_float(row.get("field_goals_made"))
-        field_goals_attempted = _coerce_float(row.get("field_goals_attempted"))
-        three_point_made = _coerce_float(row.get("three_point_made"))
-        three_point_attempted = _coerce_float(row.get("three_point_attempted"))
-        field_goal_pct = _coerce_float(row.get("field_goal_pct"))
-        three_point_pct = _coerce_float(row.get("three_point_pct"))
-
+        team_score, opponent_score = row[f"{own}_team_score"], row[f"{other}_team_score"]
         logs.append(
             {
-                "game_id": game_id,
-                "game_date": game_date,
-                "matchup": matchup,
-                "team_abbreviation": team_abbr or prefix or "",
-                "minutes": minutes,
-                "points": points if points is not None else 0.0,
-                "rebounds": rebounds if rebounds is not None else 0.0,
-                "assists": assists if assists is not None else 0.0,
-                "steals": steals,
-                "blocks": blocks,
-                "turnovers": turnovers,
-                "plus_minus": plus_minus,
-                "field_goals_made": field_goals_made,
-                "field_goals_attempted": field_goals_attempted,
-                "three_point_made": three_point_made,
-                "three_point_attempted": three_point_attempted,
-                "field_goal_pct": field_goal_pct,
-                "three_point_pct": three_point_pct,
+                **row,
+                "game_date": row["date"][:10],
+                "matchup": f"{team} {'vs.' if is_home else '@'} {opponent}",
+                "team_abbreviation": team,
+                "opponent_abbreviation": opponent,
+                "is_home": is_home,
+                "result": _result(team_score, opponent_score),
+                "team_score": team_score,
+                "opponent_score": opponent_score,
+                "minutes": _parse_minutes(row["minutes"]),
+                "points": row["points"] or 0,
+                "rebounds": row["rebounds"] or 0,
+                "assists": row["assists"] or 0,
             }
         )
-        used_games.add(game_id)
-
-    logs.sort(
-        key=lambda item: item.get("game_date") or date.min,
-        reverse=True,
-    )
     return logs

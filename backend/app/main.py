@@ -34,7 +34,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     cache, redis_client = await init_cache(settings)
     database = DatabaseClient(settings) if settings.database_url else None
     resolver = NameResolver(cache, database, allow_upstream=settings.nba_api_calls_allowed)
-    await resolver.initialize()
     nba_client = NBAStatsClient(settings, cache, resolver)
     news_client = NewsService(settings, cache, database)
     rate_limiter = RateLimiter(
@@ -64,7 +63,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.shared_rate_limiter = shared_rate_limiter
     app.state.service_rate_limiter = service_rate_limiter
 
-    app.state.background_tasks = []
+    # Name lookups query the database; this list only backs them up during an outage, so
+    # startup does not wait for it.
+    app.state.background_tasks = [asyncio.create_task(resolver.initialize())]
     if settings.enable_hot_cache_refresh and settings.nba_api_calls_allowed:
         refresh_task = asyncio.create_task(_refresh_loop(nba_client))
         app.state.background_tasks.append(refresh_task)
