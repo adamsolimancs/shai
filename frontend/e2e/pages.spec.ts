@@ -282,6 +282,15 @@ test.describe('scores', () => {
   });
 });
 
+test('the season recap rounds like every other page and does not call a tie a lead', async ({ page, backend }) => {
+  await backend.set({ leaders: 'playoffs over', games: 'finals tied' });
+  await open(page, '/?offseason=1');
+  await expect(page.getByText(/(Knicks|Nuggets) are tied with the (Knicks|Nuggets) 1-1/)).toBeVisible();
+  const scorers = page.locator('section', { has: page.getByRole('heading', { name: 'Playoff scoring' }) }).getByRole('listitem');
+  await expect(scorers.first()).toHaveText(/30\.2$/);
+  await checkPage(page);
+});
+
 test.describe('box score', () => {
   test('a result without its players says so', async ({ page }) => {
     await open(page, '/boxscore/0020500101');

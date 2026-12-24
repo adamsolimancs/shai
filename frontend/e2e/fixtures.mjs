@@ -126,6 +126,8 @@ export function leaders(stat, season, type, playoffsOver) {
       leaderRow(stat, 1, 1713, 'Vince Carter', 'TOR', past - 1, { points: past - 1, rebounds: null, assists: 3.9, steals: 1.5, blocks: null }),
     ];
   }
+  // Binary fractions hold 28.15 a little too low, so careless rounding shows 28.1.
+  if (type === 'Playoffs') return NAMES.map((name, index) => leaderRow(stat, index, IDS[index], name, 'LAL', 30.15 - index));
   return NAMES.map((name, index) => leaderRow(stat, index, IDS[index], name, 'LAL', { PTS: 30.4, REB: 13.1, AST: 10.2, STL: 2.4, BLK: 3.3 }[stat] - index / 10, {
     points: 30.4 - index, rebounds: 8, assists: 7, steals: 1.2, blocks: 0.6,
   }));

@@ -118,13 +118,27 @@ test.describe('a backend that never answers', () => {
     await page.goto('/players/lebron-james');
     await expect(page.getByText('Loading this player’s stats')).toBeVisible({ timeout: 15_000 });
   });
-
-  test('a rate limit is waited out instead of hammered', async ({ page, backend }) => {
-    await backend.set({ all: 'limited' });
-    await open(page, '/players/2544');
-    await expect(page.getByText('There have been a lot of requests in the last minute.')).toBeVisible();
-    const asked = (await backend.requests()).length;
-    await page.waitForTimeout(5000); // Without a requested wait, two retries would have gone out by now.
-    expect((await backend.requests()).length).toBe(asked);
-  });
 });
+
+// The backend asks for 30 seconds. Left to itself a page would try again after 2, 6 and 12.
+for (const { path, part, notice, endpoint } of [
+  { path: '/players/2544', part: 'all', notice: 'There have been a lot of requests in the last minute.', endpoint: '/v1/players/2544/info' },
+  { path: '/scores', part: 'games', notice: 'There have been a lot of requests in the last minute.', endpoint: '/v1/games' },
+  { path: '/?offseason=0', part: 'leaders', notice: 'Leaders are still loading.', endpoint: '/v1/league/leaders' },
+  { path: '/?offseason=0', part: 'standings', notice: 'Standings are still loading.', endpoint: '/v1/league_standings' },
+]) {
+  test(`${path}: a limit on ${part} is waited out instead of hammered`, async ({ page, backend }) => {
+    const asked = async () => (await backend.requests()).filter((request) => request.path === endpoint).length;
+    await backend.set({ [part]: 'limited' });
+    await page.clock.install();
+    await open(page, path);
+    await expect(page.getByText(notice)).toBeVisible();
+    const first = await asked();
+    expect(first).toBeGreaterThan(0);
+    await page.clock.runFor(25_000);
+    await page.waitForLoadState('networkidle');
+    expect(await asked()).toBe(first);
+    await page.clock.runFor(10_000);
+    await expect.poll(asked).toBeGreaterThan(first);
+  });
+}
