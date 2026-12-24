@@ -171,7 +171,7 @@ async def test_per_team_games_come_from_the_database(api):
 @pytest.mark.asyncio
 async def test_player_list_includes_history_and_ignores_accents(api):
     body = await api.get("players", season=SEASON, page_size=3)
-    assert body["meta"]["pagination"]["total"] == 10
+    assert body["meta"]["pagination"]["total"] == 11
     assert [row["full_name"] for row in body["data"]] == [
         "Gary Payton",
         "Kobe Bryant",
@@ -180,7 +180,7 @@ async def test_player_list_includes_history_and_ignores_accents(api):
     found = (await api.get("players", season=SEASON, search="jokic"))["data"]
     assert [row["id"] for row in found] == [203999]
     active = await api.get("players", season=SEASON, active=False)
-    assert active["meta"]["pagination"]["total"] == 7
+    assert active["meta"]["pagination"]["total"] == 8
     assert (await api.get("players", season=SEASON, search="%"))["data"] == []
 
 
@@ -192,11 +192,11 @@ async def test_a_search_is_never_served_as_the_full_player_list(api):
 
     # Same cache throughout, in both orders.
     assert await total(search="all") == 1  # Ray Allen
-    assert await total() == 10
+    assert await total() == 11
     assert await total(search="all") == 1
-    assert await total(search=" ") == 10
+    assert await total(search=" ") == 11
     for text in ("all:1x50", "a:b", "%", "100%", "%3A", "\0"):
-        assert await total(search=text) == (10 if text == "\0" else 0), text
+        assert await total(search=text) == (11 if text == "\0" else 0), text
     assert await total(active=False, search="payton") == 1
 
 
@@ -316,6 +316,27 @@ async def test_career_returns_season_totals_with_per_game_values(api):
     assert rookie["team_abbreviation"] == "LAL"
     playoffs = (await api.get("players/977/career", season_type="playoffs"))["data"]
     assert [(row["season_id"], row["points"]) for row in playoffs] == [("2003-04", 539.0)]
+
+
+@pytest.mark.asyncio
+async def test_career_uses_the_league_totals_and_age(api):
+    (season,) = (await api.get("players/200/career"))["data"]
+    assert (season["rebounds"], season["player_age"]) == (10, 27)
+    totals = (await api.get("players/stats", season="2010-11", per_mode="Totals"))["data"]
+    assert totals[0]["rebounds"] == 10
+
+
+@pytest.mark.asyncio
+async def test_career_covers_seasons_without_box_scores(api):
+    (season,) = (await api.get("players/202/career"))["data"]
+    # 50.4 a game over 80 games would round to 4,032 points.
+    assert (season["season_id"], season["points"], season["minutes"]) == ("1961-62", 4029, 3882)
+    assert season["points_per_game"] == 50.4
+    assert (season["steals"], season["steals_per_game"], season["team_abbreviation"]) == (
+        None,
+        None,
+        None,
+    )
 
 
 @pytest.mark.asyncio
