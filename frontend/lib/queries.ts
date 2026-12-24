@@ -41,7 +41,7 @@ import { isGameDate, isGameId, isNameSlug, isSupportedSeason } from "@/lib/valid
 const MAX_PAGE = 200;
 
 export function currentSeason(): string {
-  return process.env.NBA_DEFAULT_SEASON?.trim() || seasonForDate(new Date(`${easternDate()}T00:00:00Z`));
+  return seasonForDate(new Date(`${easternDate()}T00:00:00Z`));
 }
 
 function query(path: string, params: Record<string, string | number | undefined>): string {

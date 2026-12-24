@@ -112,7 +112,6 @@ jobs:
           BACKEND_API_BASE_URL: http://localhost:8080
           BACKEND_API_KEY: test-key
           BACKEND_API_TIMEOUT_MS: 10000
-          NBA_DEFAULT_SEASON: 2026-27
           AUTH_SECRET: test-auth-secret
         run: npm run build
 

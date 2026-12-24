@@ -44,8 +44,7 @@ Build/background calls without request context use the same safe fallback. Searc
 preserves backend HTTP 429 and `Retry-After` and can recover on a subsequent query.
 See [Vercel request-header documentation](https://vercel.com/docs/headers/request-headers).
 
-The frontend derives the current NBA season automatically. Set `NBA_DEFAULT_SEASON`
-only when you intentionally want to pin every season-aware view to an override.
+The frontend works out the current NBA season from today's date in New York.
 
 Optional (for Google OAuth):
 ```
