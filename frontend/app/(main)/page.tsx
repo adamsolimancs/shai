@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 
 import FreshnessLine from "@/components/games/FreshnessLine";
@@ -9,6 +9,7 @@ import Headlines from "@/components/news/Headlines";
 import LeaderBoards from "@/components/players/LeaderBoards";
 import MyTeam from "@/components/teams/MyTeam";
 import StandingsTable, { byConference } from "@/components/teams/StandingsTable";
+import Link from "@/components/ui/Link";
 import Section, { Note } from "@/components/ui/Section";
 import WakingUp, { RetryQuietly } from "@/components/ui/WakingUp";
 import { formatDate, relativeDay } from "@/lib/dates";
@@ -26,6 +27,9 @@ export const metadata: Metadata = { alternates: { canonical: "/" } };
 type HomeProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export default async function HomePage({ searchParams }: HomeProps) {
+  // The page says "today" and "last night", so it is put together on every visit. A saved
+  // copy would greet the first morning visitor with yesterday's. The numbers are cached.
+  await connection();
   // `?offseason=1` previews the summer page during development. Production goes by the date.
   const preview = process.env.NODE_ENV === "production" ? undefined : (await searchParams).offseason;
   const mode = resolveSeasonalMode(new Date(), typeof preview === "string" ? preview : undefined);
