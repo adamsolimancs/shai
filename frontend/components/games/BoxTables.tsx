@@ -105,7 +105,7 @@ function PlayerTable<Row>({ caption, side, columns, rowFor, totals }: TableProps
             <tr>
               <th scope="row">Total</th>
               {shown.map((column) => (
-                <td key={column.head}>{column.head === "MIN" ? "" : column.cell(totals)}</td>
+                <td key={column.head}>{column.head === "MIN" || column.cell(totals) === MISSING ? "" : column.cell(totals)}</td>
               ))}
             </tr>
           </tfoot>
