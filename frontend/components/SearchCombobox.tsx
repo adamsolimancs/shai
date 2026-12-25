@@ -161,7 +161,12 @@ export default function SearchCombobox({ size, assistant, onNavigated, className
 
   const submit = async () => {
     if (longEnough && activeIndex >= 0) return go(rows[activeIndex].href);
-    if (!longEnough || !isLoading) return setIsOpen(true);
+    // A press on the button takes the focus out of the field, and the list goes with it.
+    const explain = () => {
+      inputRef.current?.focus();
+      setIsOpen(true);
+    };
+    if (!longEnough || !isLoading) return explain();
     const ticket = ++waitTicket.current;
     setIsWaiting(true);
     const found: Matches = await settle(ENTER_WAIT_MS);
@@ -170,7 +175,7 @@ export default function SearchCombobox({ size, assistant, onNavigated, className
     setIsWaiting(false);
     const row = rowFor(choose(reading, found), reading, assistant);
     if (row) go(row.href);
-    else setIsOpen(true);
+    else explain();
   };
 
   const isAtEnd = (input: HTMLInputElement) => input.selectionStart === input.value.length && input.selectionEnd === input.value.length;

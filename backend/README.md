@@ -193,8 +193,9 @@ money on it, and returns `remaining_today`. The limits are
 over at midnight US Eastern. A refusal is a 429 with `Retry-After` and the code
 `ASSISTANT_VISITOR_LIMIT` or `ASSISTANT_DAILY_LIMIT`, and a question refused by a visitor limit
 does not count toward the site's day. Requests without a visitor ID share one visitor's budget.
-The daily cap is only firm with shared Redis: the in-memory fallback counts per process and
-starts again on a restart.
+When the configured Redis cannot be reached the answer is a 503 and no question is allowed,
+because a count kept in memory would start again from zero. Without a configured Redis, as in
+local development, questions are counted per process.
 
 Authenticated service callers may supply `x-shai-visitor-id` as a 64-character
 lowercase hex digest. The Next frontend derives it from a trusted ingress IP and

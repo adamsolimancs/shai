@@ -44,6 +44,20 @@ class RateLimitExceeded(HTTPException):
         )
 
 
+class AssistantLimitsUnavailable(HTTPException):
+    """Questions cannot be counted, so none may be asked."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "ASSISTANT_LIMITS_UNAVAILABLE",
+                "message": "The assistant is unavailable right now.",
+                "retryable": True,
+            },
+        )
+
+
 def seconds_until_midnight(now: datetime) -> int:
     """Seconds left in the day in New York, which is 23 or 25 hours long twice a year."""
     local = now.astimezone(NBA_TIMEZONE)
@@ -56,6 +70,7 @@ class RateLimiter:
     """Fixed-window budgets with atomic Redis updates and a local outage fallback.
 
     A window is a minute from the first request, or with ``daily`` a calendar day in New York.
+    With ``strict`` a Redis outage raises instead: a local count would start again from zero.
     """
 
     def __init__(
@@ -65,6 +80,7 @@ class RateLimiter:
         *,
         namespace: str = "nba:rl",
         daily: bool = False,
+        strict: bool = False,
     ):
         self.limit = limit
         self.redis = redis_client
@@ -72,6 +88,7 @@ class RateLimiter:
         self._lock = asyncio.Lock()
         self.namespace = namespace
         self.daily = daily
+        self.strict = strict
         self._last_cleanup = 0.0
 
     def _key(self, identifier: str) -> str:
@@ -93,7 +110,9 @@ class RateLimiter:
             try:
                 count, ttl = await self.redis.eval(WINDOW_SCRIPT, 1, key, str(seconds))
                 count, retry_after = int(count), max(int(ttl), 1)
-            except Exception:
+            except Exception as exc:
+                if self.strict:
+                    raise AssistantLimitsUnavailable() from exc
                 # fallback to in-memory tracking if redis hiccups
                 count, retry_after = await self._count_in_memory(key, seconds)
         else:
@@ -119,7 +138,10 @@ class RateLimiter:
 
 @dataclass(frozen=True)
 class AssistantLimits:
-    """How many assistant questions one visitor and the whole site may ask."""
+    """How many assistant questions one visitor and the whole site may ask.
+
+    These bound a bill, so when a configured Redis cannot count, no question is allowed.
+    """
 
     visitor_minute: RateLimiter
     visitor_day: RateLimiter
@@ -135,18 +157,21 @@ class AssistantLimits:
                 settings.assistant_visitor_questions_per_minute,
                 redis_client,
                 namespace=f"{prefix}:visitor-minute",
+                strict=True,
             ),
             RateLimiter(
                 settings.assistant_visitor_questions_per_day,
                 redis_client,
                 namespace=f"{prefix}:visitor-day",
                 daily=True,
+                strict=True,
             ),
             RateLimiter(
                 settings.assistant_questions_per_day,
                 redis_client,
                 namespace=f"{prefix}:site-day",
                 daily=True,
+                strict=True,
             ),
         )
 

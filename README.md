@@ -75,6 +75,16 @@ Vercel (`frontend/`) and Render (`backend/`) both deploy the `prod` branch. A pu
    - `API_KEY`: at least 32 characters, and the same value as `BACKEND_API_KEY` on Vercel
    - `DATABASE_URL`: the Neon connection string
    - `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`: the shared cache
+
+   Two features are off or weaker until they get a key:
+   - `ANTHROPIC_API_KEY` on Vercel turns on the chat, at the next deploy. Every question costs money, so
+     first set a monthly spend limit in the Claude Console. `ASSISTANT_MODEL` picks the model:
+     `claude-opus-5-6` unless set, and `claude-haiku-5-5` costs about 40 times less. On Render,
+     `ASSISTANT_QUESTIONS_PER_DAY` (200) caps the whole site and
+     `ASSISTANT_VISITOR_QUESTIONS_PER_DAY` (30) one visitor. Without the shared cache above, those
+     counts start again whenever the API restarts.
+   - `YOUTUBE_API_KEY` on Render makes the videos reliable. Without it they come from public feeds that
+     often fail.
 3. Merge to `main`, then bring `prod` up to `main` and push it.
 4. Check `/readiness` on the API, then the site.
 

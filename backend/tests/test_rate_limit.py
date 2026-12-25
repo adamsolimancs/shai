@@ -7,6 +7,7 @@ from app.config import Settings
 from app.rate_limit import (
     WINDOW_SCRIPT,
     AssistantLimits,
+    AssistantLimitsUnavailable,
     RateLimiter,
     RateLimitExceeded,
     seconds_until_midnight,
@@ -154,12 +155,16 @@ async def test_the_answer_says_how_many_questions_are_left():
 
 
 @pytest.mark.asyncio
-async def test_assistant_limits_hold_while_redis_is_down():
+async def test_no_question_is_allowed_while_redis_cannot_count_it():
     class BrokenRedis:
         async def eval(self, *_args):
             raise RuntimeError("unavailable")
 
-    limits = _limits(day=2, redis=BrokenRedis())
-    await limits.take_question("one")
-    await limits.take_question("one")
-    assert (await _refusal(limits, "one"))[0] == "ASSISTANT_VISITOR_LIMIT"
+    # Counting in memory instead would let every outage and restart begin the day again.
+    limits = _limits(redis=BrokenRedis())
+    with pytest.raises(AssistantLimitsUnavailable) as error:
+        await limits.take_question("one")
+    assert error.value.status_code == 503
+    assert error.value.detail["code"] == "ASSISTANT_LIMITS_UNAVAILABLE"
+    # Reading pages goes on.
+    assert await RateLimiter(2, BrokenRedis()).check("one") == 1

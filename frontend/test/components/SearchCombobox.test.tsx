@@ -284,6 +284,19 @@ describe("without the assistant", () => {
     press(screen.getByRole("option", { name: /Scores/ }));
     expect(push.mock.calls).toEqual([["/scores"]]);
   });
+
+  it("still says so when the button is pressed, which takes the focus out of the field", async () => {
+    names({});
+    const input = open(false);
+    input.focus();
+    await type(input, "who leads the league in scoring");
+    act(() => screen.getByRole("button", { name: /search/i }).focus());
+    expect(screen.queryByText(/No player or team matches that/, { selector: "p" })).not.toBeInTheDocument();
+    enter();
+    await wait(2_500);
+    expect(input).toHaveFocus();
+    expect(screen.getByText(/No player or team matches that/, { selector: "p" })).toBeInTheDocument();
+  });
 });
 
 it("can be on the page twice without sharing an id, and says when the chosen page has opened", () => {

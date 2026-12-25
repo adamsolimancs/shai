@@ -221,15 +221,21 @@ class InMemoryCacheBackend:
         self._data.clear()
 
 
+def create_redis_client(settings: Settings) -> UpstashRedisClient | None:
+    """A client for the shared Redis, or None when none is configured. It does not connect yet."""
+    if not (settings.upstash_redis_rest_url and settings.upstash_redis_rest_token):
+        return None
+    return UpstashRedisClient(
+        url=settings.upstash_redis_rest_url,
+        token=settings.upstash_redis_rest_token,
+        timeout=settings.cache_redis_timeout_seconds,
+    )
+
+
 async def init_cache(settings: Settings) -> tuple[CacheBackend, Any | None]:
     """Instantiate the preferred cache backend."""
 
-    if settings.upstash_redis_rest_url and settings.upstash_redis_rest_token:
-        redis_client = UpstashRedisClient(
-            url=settings.upstash_redis_rest_url,
-            token=settings.upstash_redis_rest_token,
-            timeout=settings.cache_redis_timeout_seconds,
-        )
+    if redis_client := create_redis_client(settings):
         try:
             await redis_client.ping()
             return RedisCacheBackend(redis_client, settings), redis_client

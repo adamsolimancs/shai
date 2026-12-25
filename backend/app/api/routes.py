@@ -1734,7 +1734,8 @@ async def awards(
     settings: SettingsDep,
     award: str | None = Query(None, description=f"One of {', '.join(AWARDS)}"),
     season: str | None = Query(None, description="Season like 2015-16"),
-    limit: int = Query(50, ge=1, le=200),
+    # A title goes to a whole roster, so 50 seasons of champions are about 750 rows.
+    limit: int = Query(50, ge=1, le=1000),
 ) -> Envelope[list[AwardRow]]:
     """Award winners, newest season first. ``detail`` holds the team for all-league awards."""
     slug = _one_of(award, AWARDS, "award") if award else None

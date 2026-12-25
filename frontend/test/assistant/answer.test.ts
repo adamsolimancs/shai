@@ -246,6 +246,27 @@ describe("limits", () => {
     expect(resultsOf(1).map((block: { is_error?: boolean }) => Boolean(block.is_error))).toEqual([false, false, true]);
   });
 
+  it("caps what one question may look up, and answers with what fitted", async () => {
+    const one = (await run([lookup(), { blocks: [text("Done.")] }])).log.lookup_chars;
+    expect(one).toBeGreaterThan(0);
+    services.asked.length = 0;
+    const result = await run([
+      { blocks: [toolCall("get_team_rankings", {}, "a"), toolCall("get_team_rankings", {}, "b")] },
+      { blocks: [text("Here is what I found.")] },
+    ], { limits: { lookupChars: one } });
+    const results = resultsOf(1);
+    expect(results.map((block: { is_error?: boolean }) => Boolean(block.is_error))).toEqual([false, true]);
+    expect(results[1].content).toMatch(/no room left/);
+    expect(services.asked[1].body.tool_choice).toEqual({ type: "none" });
+    expect(result.last).toEqual({ type: "done" });
+    expect(result.log.lookup_chars).toBe(one);
+  });
+
+  it("stops looking things up once a question has cost enough", async () => {
+    await run([lookup(), { blocks: [text("Quick answer.")] }], { limits: { lookupOutputTokens: 1 } });
+    expect(services.asked[1].body.tool_choice).toEqual({ type: "none" });
+  });
+
   it("caps the output of every request and the number of cards", async () => {
     const result = await run([
       { blocks: [toolCall("get_team_rankings", {})] },
@@ -335,7 +356,7 @@ describe("the log", () => {
     });
     expect(result.log).toEqual({
       model: "claude-opus-5-6", served_by: "claude-opus-5-6", rounds: 2, tools: 1,
-      input: 200, cache_read: 8000, cache_write: 0, output: 100, ms: expect.any(Number), outcome: "answered",
+      lookup_chars: expect.any(Number), input: 200, cache_read: 8000, cache_write: 0, output: 100, ms: expect.any(Number), outcome: "answered",
     });
     const logged = JSON.stringify([info.mock.calls, vi.mocked(console.warn).mock.calls, vi.mocked(console.error).mock.calls]);
     expect(logged).not.toMatch(/private|sk-test-key|backend-secret/i);

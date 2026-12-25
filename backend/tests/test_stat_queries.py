@@ -186,6 +186,8 @@ async def test_awards_newest_first_with_the_team_that_explains_them(api):
         ]
         champions = (await api.get("awards", award="champion", season="2003-04"))["data"]
         assert [row["detail"] for row in champions] == ["Los Angeles Lakers"]
+        # A title is a whole roster, so many seasons of them take many rows.
+        assert len((await api.get("awards", award="champion", limit=1000))["data"]) == 1
         everything = await api.get("awards", limit=2)
         assert [row["season"] for row in everything["data"]] == ["2011-12", "2003-04"]
         assert everything["meta"]["note"] == "Showing the 2 most recent of 5."

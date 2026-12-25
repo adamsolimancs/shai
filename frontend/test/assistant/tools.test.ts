@@ -171,6 +171,20 @@ describe("awards", () => {
     expect(note).not.toMatch(/900/);
   });
 
+  it("asks for enough rows: a whole roster per title, and everyone from one season", async () => {
+    services.backend("/v1/awards", () => envelope([]));
+    await run("get_awards", { award: "champion", limit: 20 });
+    await run("get_awards", { award: "all-nba", season: "2025-26" });
+    await run("get_awards", { award: "mvp", limit: 5 });
+    expect(called("/v1/awards").map((query) => Number(query.get("limit")))).toEqual([400, 50, 5]);
+  });
+
+  it("says the league had not begun, rather than that the data failed to load", async () => {
+    expect(await problem("get_awards", { award: "mvp", season: "1940-41" })).toMatch(/no NBA in 1940-41.*1946-47/);
+    expect(await problem("rank_player_seasons", { stat: "points", season_from: "1940-41" })).toMatch(/no NBA in 1940-41/);
+    expect(services.backendCalls).toEqual([]);
+  });
+
   it("does not call an award that has not been given out missing data", async () => {
     services.backend("/v1/awards", () => envelope([]));
     expect((await run("get_awards", { award: "mvp", season: "2026-27" })).none).toMatch(/may not have been given out yet/);
@@ -193,6 +207,13 @@ describe("news and videos", () => {
     const titles = async (about: string) => (await run("get_news_and_videos", { kind: "videos", about })).videos.map((entry: { title: string }) => entry.title);
     expect(await titles("Nets")).toEqual(["Nets at Heat"]);
     expect(await titles("jokic")).toEqual(["Nikola Jokić's 50"]);
+  });
+
+  it("dates things by the league's day, not the feed's", async () => {
+    const at = (id: string, published_at: string | null) => ({ id, title: id, channel: "NBA", url: `https://www.youtube.com/watch?v=${id}`, published_at });
+    services.backend("/v1/videos", () => envelope([at("evening", "2026-12-25T01:10:00Z"), at("morning", "2026-12-25T15:00:00Z"), at("odd", "soon"), at("none", null)]));
+    const { videos } = await run("get_news_and_videos", { kind: "videos" });
+    expect(videos.map((video: { published?: string }) => video.published)).toEqual(["2026-12-24", "2026-12-25", undefined, undefined]);
   });
 
   it("makes a card for a video", async () => {

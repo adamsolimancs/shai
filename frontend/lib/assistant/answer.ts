@@ -18,10 +18,14 @@ export const ANSWER_LIMITS = {
   toolsPerRound: 8,
   // Thinking counts toward this as well as the text.
   outputTokens: 4_000,
+  // What one question may read and write altogether. Visitors choose the questions, so without
+  // this one could be made to cost many times what an ordinary one does.
+  lookupChars: 48_000,
+  lookupOutputTokens: 6_000,
   cards: 8,
   // After this long, answer with what is already known.
   wrapUpMs: 30_000,
-  // The route may run for 60 seconds, so this leaves time to say what happened.
+  // The route may run for longer (see maxDuration), so there is time to say what happened.
   totalMs: 55_000,
 };
 
@@ -71,8 +75,9 @@ export async function answer(
   const options = modelOptions();
   const links = new LinkBook();
   const filter = new LinkFilter(links, (href) => emit({ type: "link", href }));
-  const log = { model: options.model, served_by: options.model, rounds: 0, tools: 0, input: 0, cache_read: 0, cache_write: 0, output: 0 };
+  const log = { model: options.model, served_by: options.model, rounds: 0, tools: 0, lookup_chars: 0, input: 0, cache_read: 0, cache_write: 0, output: 0 };
 
+  let isFull = false;
   let spoke = false;
   const say = (text: string) => {
     if (!text) return;
@@ -129,9 +134,13 @@ export async function answer(
           : { content: "Too many lookups at once. Ask for this one again if you still need it.", isError: true })),
       signal,
     );
-    return outcomes.map(({ content, isError }, index) => ({
-      type: "tool_result", tool_use_id: calls[index].id, content, ...(isError ? { is_error: true } : {}),
-    }));
+    return outcomes.map((outcome, index) => {
+      const fits = log.lookup_chars + outcome.content.length <= limits.lookupChars;
+      if (fits) log.lookup_chars += outcome.content.length;
+      else isFull = true;
+      const { content, isError } = fits ? outcome : { content: "There was no room left for this one. Answer without it.", isError: true };
+      return { type: "tool_result", tool_use_id: calls[index].id, content, ...(isError ? { is_error: true } : {}) };
+    });
   }
 
   async function converse(): Promise<AssistantError | null> {
@@ -145,7 +154,7 @@ export async function answer(
           const { content, calls } = afterHandover(message);
           if (last || !calls.length) return problem("unavailable");
           const results = await lookUp(calls);
-          last = log.rounds >= limits.toolRounds || Date.now() - started > limits.wrapUpMs;
+          last = isFull || log.rounds >= limits.toolRounds || log.output >= limits.lookupOutputTokens || Date.now() - started > limits.wrapUpMs;
           messages.push(
             { role: "assistant", content },
             { role: "user", content: last ? [...results, { type: "text", text: LAST_ROUND_NOTE }] : results },

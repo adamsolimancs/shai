@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .api.routes import router as v1_router
-from .cache import CacheBackend, InMemoryCacheBackend, init_cache
+from .cache import CacheBackend, InMemoryCacheBackend, create_redis_client, init_cache
 from .config import get_settings
 from .database import DatabaseClient
 from .logging import configure_logging
@@ -65,7 +65,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.rate_limiter = rate_limiter
     app.state.shared_rate_limiter = shared_rate_limiter
     app.state.service_rate_limiter = service_rate_limiter
-    app.state.assistant_limits = AssistantLimits.create(settings, redis_client)
+    # The cache gives up on a Redis that did not answer at startup. These limits keep asking, since
+    # counting in memory instead would let every restart begin the day again.
+    limits_redis = redis_client or create_redis_client(settings)
+    app.state.assistant_limits = AssistantLimits.create(settings, limits_redis)
 
     # Name lookups query the database; this list only backs them up during an outage, so
     # startup does not wait for it.
@@ -79,6 +82,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         for task in getattr(app.state, "background_tasks", []):
             task.cancel()
         await cache.close()
+        if limits_redis and limits_redis is not redis_client:
+            await limits_redis.close()
         if database:
             await database.close()
         await news_client.close()

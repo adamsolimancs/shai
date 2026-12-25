@@ -65,9 +65,19 @@ function checkSeason(value: string) {
   }
 }
 
-function checkNotFuture(...seasons: (string | undefined)[]) {
+const FIRST_NBA_SEASON = "1946-47";
+
+function checkPlayed(...seasons: (string | undefined)[]) {
+  const early = seasons.find((value) => value && value < FIRST_NBA_SEASON);
+  if (early) throw new ToolProblem(`There was no NBA in ${early}. Its first season was ${FIRST_NBA_SEASON}.`);
   const late = seasons.find((value) => value && seasonStartYear(value) > seasonStartYear(currentSeason()));
   if (late) throw new ToolProblem(`The ${late} season has not started. The current one is ${currentSeason()}.`);
+}
+
+// The league's calendar day: the feeds use UTC, where an evening here is already tomorrow.
+function publishedDay(published: string | null | undefined): string | undefined {
+  const at = new Date(published ?? NaN);
+  return Number.isNaN(at.getTime()) ? undefined : easternDate(at);
 }
 
 function checkOrder(from: string | undefined, to: string | undefined) {
@@ -342,7 +352,7 @@ const TOOLS: Record<string, Tool<z.ZodType>> = {
     }),
     status: () => "Ranking player seasons",
     async run(input, links) {
-      checkNotFuture(input.season, input.season_from, input.season_to);
+      checkPlayed(input.season, input.season_from, input.season_to);
       checkOrder(input.season_from, input.season_to);
       if (input.season && (input.season_from || input.season_to)) throw new ToolProblem("Give either season, or season_from and season_to.");
       const [club, who] = await Promise.all([input.team ? findTeam(input.team) : undefined, input.player ? findPlayer(input.player) : undefined]);
@@ -397,7 +407,7 @@ const TOOLS: Record<string, Tool<z.ZodType>> = {
     }),
     status: () => "Searching through games",
     async run(input, links) {
-      checkNotFuture(input.season);
+      checkPlayed(input.season);
       checkOrder(input.date_from, input.date_to);
       const [who, club, against] = await Promise.all([
         input.player ? findPlayer(input.player) : undefined,
@@ -642,9 +652,11 @@ const TOOLS: Record<string, Tool<z.ZodType>> = {
     }),
     status: () => "Checking the award winners",
     async run({ award, season: wanted, limit }, links) {
-      checkNotFuture(wanted);
-      // Every player on a title team has the award, so one season of champions is a whole roster.
-      const awards = need(await getLeagueAwards({ award, season: wanted, limit: award === "champion" ? Math.min(limit * 20, 200) : limit }), "Awards");
+      checkPlayed(wanted);
+      // One season is a short list, so all of it. Every player on a title team has the award, so
+      // one season of champions is a whole roster.
+      const players = wanted ? 50 : award === "champion" ? limit * 20 : limit;
+      const awards = need(await getLeagueAwards({ award, season: wanted, limit: players }), "Awards");
       const about = {
         award, ...source(awards.meta),
         none: awards.data.length ? undefined : wanted ? `No ${wanted} winner on record. It may not have been given out yet.` : "No winners on record.",
@@ -703,7 +715,7 @@ const TOOLS: Record<string, Tool<z.ZodType>> = {
             type: "video", href, videoId: video.id, title: video.title, channel: video.channel,
             publishedAt: video.published_at ?? null, thumbnailUrl: video.thumbnail_url ?? null,
           });
-          return [{ title: video.title, channel: video.channel, published: video.published_at?.slice(0, 10), url: href }];
+          return [{ title: video.title, channel: video.channel, published: publishedDay(video.published_at), url: href }];
         }).slice(0, limit));
       }
       const { data } = need(await getNews(), "The news");
@@ -713,7 +725,7 @@ const TOOLS: Record<string, Tool<z.ZodType>> = {
         if (!href) return [];
         const title = storyTitle(story.title);
         links.add({ type: "story", href, title, source: story.source, publishedAt: story.published_at ?? null, imageUrl: story.image_url ?? null });
-        return [{ title, source: story.source, published: story.published_at?.slice(0, 10), summary: story.summary?.slice(0, 240), url: href }];
+        return [{ title, source: story.source, published: publishedDay(story.published_at), summary: story.summary?.slice(0, 240), url: href }];
       }).slice(0, limit));
     },
   }),

@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 
-from app import dependencies, main
+from app import cache, dependencies, main
 from app.cache import InMemoryCacheBackend
 from app.config import Settings, get_settings
 from app.franchises import nba_today, season_for_date
@@ -116,3 +116,42 @@ async def test_an_unexpected_error_hides_its_details(production, monkeypatch):
     assert answer.status_code == 500
     assert answer.json()["error"]["code"] == "INTERNAL_ERROR"
     assert "hunter2" not in answer.text
+
+
+@pytest.mark.asyncio
+async def test_a_redis_that_is_down_at_startup_stops_questions_but_not_pages(
+    production, monkeypatch
+):
+    calls = []
+
+    class DownRedis:
+        def __init__(self, **_options):
+            pass
+
+        async def ping(self):
+            raise OSError("connection refused")
+
+        async def eval(self, *_args):
+            calls.append("eval")
+            if len(calls) == 1:
+                raise OSError("connection refused")
+            return [1, 60]
+
+        async def close(self):
+            calls.append("close")
+
+    monkeypatch.setattr(cache, "UpstashRedisClient", DownRedis)
+    production.upstash_redis_rest_url = "https://redis.example"
+    production.upstash_redis_rest_token = "token"
+    async with lifespan(app), _client(headers={"x-api-key": production.api_key}) as client:
+        assert isinstance(app.state.cache, InMemoryCacheBackend)
+        calls.clear()
+        assert (await client.get("/v1/teams", params={"season": "2003-04"})).status_code == 200
+        refused = await client.post("/v1/assistant/turns")
+        assert (refused.status_code, refused.json()["error"]["code"]) == (
+            503,
+            "ASSISTANT_LIMITS_UNAVAILABLE",
+        )
+        # It asks again each time, so questions come back with Redis and need no restart.
+        assert (await client.post("/v1/assistant/turns")).status_code == 200
+    assert calls[-1] == "close"

@@ -117,7 +117,9 @@ const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "frida
 const isoDate = (year: number, month: number, day: number) => [year, ...[month, day].map((part) => String(part).padStart(2, "0"))].join("-");
 
 // The day these words name, or null when they say anything else.
-function readDay(words: string[], today: string, ahead: boolean): string | null {
+function readDay(typed: string[], today: string, ahead: boolean): string | null {
+  // Its own day in the league. Dionte Christmas is still found by his full name.
+  const words = typed[0] === "christmas" ? ["dec", "25", ...typed.slice(typed[1] === "day" ? 2 : 1)] : typed;
   const said = words.join(" ").replace(/(day|night)s$/, "$1");
   if (said === "today" || said === "tonight") return today;
   if (said === "yesterday" || said === "last night") return addDays(today, -1);
@@ -178,7 +180,7 @@ const WISHES = new Map<string, Wish[]>([
   ...each([TEAM_STANDING], "standings", "standing"),
   ...each<Wish[]>([{ for: "either" }], "stats", "stat", "statistics", "season stats", "page", "profile", "info"),
   ...each<Wish[]>([{ for: "player" }], "bio", "career", "career stats", "averages", "awards", "player page"),
-  ...each<Wish[]>([{ for: "team" }], "roster", "squad", "players", "schedule", "results", "scores", "score", "record", "team", "team page"),
+  ...each<Wish[]>([{ for: "team" }], "roster", "squad", "players", "schedule", "game", "next game", "upcoming games", "results", "scores", "score", "record", "team", "team page"),
 ]);
 
 const LEAD_IN = /^(show me|show|give me|go to|take me to|open|find|search for|look up|pull up)\s+(?=\S)/i;

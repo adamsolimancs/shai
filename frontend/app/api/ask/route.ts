@@ -7,7 +7,10 @@ import { takeTurn } from "@/lib/assistant/turns";
 
 // Answers a question from the search bar or the chat. See lib/assistant/protocol.ts for what
 // goes in and what comes back.
-export const maxDuration = 60;
+//
+// Up to 10 seconds to count the question (turns.ts) and 55 to answer it (answer.ts), with some
+// to spare. vercel.json lets this route hear that a visitor has left, so it stops paying.
+export const maxDuration = 75;
 
 const STATUS: Record<AssistantErrorCode, number> = {
   invalid: 400,
