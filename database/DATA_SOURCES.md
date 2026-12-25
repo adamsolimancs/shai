@@ -16,7 +16,7 @@ The daily job is described in [PIPELINE.md](../PIPELINE.md), and the importer in
 | `team_advanced_stats` | 922 | Archive team stats. |
 | `league_leader_rows` | 33,630 | Derived from season totals with the rules in `workers/nba_archive/mapping.py`. |
 | `team_details` | 30 | NBA team pages, collected once. Head coaches refresh daily from the archive. |
-| `player_awards` | 5,779 | NBA player pages, collected once a year. |
+| `player_awards` | 5,778 | NBA player pages, collected once a year. |
 | `news_articles` | | Written by the [news service](../backend/app/services/news.py). Use only feeds that permit it, and link to the original. |
 | `api_snapshots` | | `team_stats:<season>:Base:PerGame` comes from the importer. Other entries come from the services that read them. |
 | `ingestion_state` | | Each importer records its attempts here. |
@@ -24,6 +24,10 @@ The daily job is described in [PIPELINE.md](../PIPELINE.md), and the importer in
 
 Games, box scores and standings start in 1996–97, because the archive has no schedule,
 standings or season totals before that.
+
+`202612240002_nba_record_errors.sql` corrects two mistakes in the NBA's records in a database
+that already has them. Apply it after the seed files that came with it are in use, because an
+import with the older ones puts the mistakes back. It can be applied again.
 
 ## Licenses and credit
 

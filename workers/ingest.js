@@ -33,6 +33,13 @@ const CACHED = {
 };
 const EVERYTHING = Object.fromEntries(Object.keys(CACHED).map(table => [table, 1]));
 
+// Error messages can quote the value they failed on, and this repository's run logs are public.
+function describe(error) {
+  const { DATABASE_URL, UPSTASH_REDIS_REST_TOKEN, REVALIDATE_SECRET } = process.env;
+  return [DATABASE_URL, UPSTASH_REDIS_REST_TOKEN, REVALIDATE_SECRET].filter(Boolean)
+    .reduce((text, secret) => text.replaceAll(secret, "***"), String(error.message));
+}
+
 function stalePatterns(changed, prefix) {
   const patterns = new Set();
   for (const [table, count] of Object.entries(changed)) {
@@ -69,7 +76,7 @@ async function refreshWebsite(url, secret) {
     });
     return response.ok ? null : `Website refresh returned ${response.status}`;
   } catch (error) {
-    return `Website refresh failed: ${error.message}`;
+    return `Website refresh failed: ${describe(error)}`;
   }
 }
 
@@ -99,6 +106,7 @@ async function main() {
     return;
   }
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required");
+  if (!URL.canParse(process.env.DATABASE_URL)) throw new Error("DATABASE_URL is not a valid URL");
   const target = new URL(process.env.DATABASE_URL);
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname);
   if (!cache && !local) throw new Error("Redis credentials are required to write to a shared database");
@@ -107,7 +115,7 @@ async function main() {
   const lease = cache && await acquireCronLease(cache,
     `nba:ingest:cron:${target.hostname}${target.pathname}:public`, {
       onLost(error) {
-        console.error(error);
+        console.error(describe(error));
         child?.kill("SIGKILL");
         process.exit(1);
       },
@@ -120,22 +128,33 @@ async function main() {
     const run = runImport(args);
     child = run.child;
     const { code, receipt } = await run.finished;
-    if (cache) receipt.cache_keys_removed = await invalidate(cache, receipt.changed, prefix);
+    process.exitCode = code ?? 1; // There is no code when a signal ended it.
+    if (cache) {
+      try {
+        receipt.cache_keys_removed = await invalidate(cache, receipt.changed, prefix);
+      } catch (error) {
+        // The next run finds nothing new and clears nothing, so this one has to be noticed.
+        receipt.ok = false;
+        receipt.errors = [...receipt.errors ?? [], "The API still has old responses cached. "
+          + `Run "node ingest.js clear-cache". ${describe(error)}`];
+        process.exitCode = 1;
+      }
+    }
     const { REVALIDATE_URL, REVALIDATE_SECRET } = process.env;
     if (REVALIDATE_URL && REVALIDATE_SECRET && Object.values(receipt.changed).some(Boolean)) {
       const problem = await refreshWebsite(REVALIDATE_URL, REVALIDATE_SECRET);
       if (problem) receipt.warnings = [...receipt.warnings ?? [], problem];
     }
     console.log(JSON.stringify(receipt));
-    process.exitCode = code;
   } finally {
-    if (lease) await lease.release();
+    // An unreleased lease ends by itself within two minutes.
+    await lease?.release().catch(error => console.error(`Lease not released: ${describe(error)}`));
   }
 }
 
 if (require.main === module) {
   main().catch(error => {
-    console.error(error.message);
+    console.error(describe(error));
     process.exitCode = 1;
   });
 }

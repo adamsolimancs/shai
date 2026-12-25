@@ -15,8 +15,9 @@ Seed files from NBA Stats (yearly)      ─┘
 - **What it covers:** games, box scores, standings and team stats from 1996–97 on, and player
   season averages from 1946–47 on. Scores during a game are not covered.
 - **When it fails:** a run turns red when a game that ended more than 36 hours ago has no
-  verified box score, when a file is damaged, or when the database cannot be written. The run
-  summary says which.
+  verified box score, when a file is damaged, when the database cannot be written, or when the
+  API's cached responses could not be cleared. The run summary says which. A source that is
+  only missing or late is a warning, and what is stored stays as it was.
 - **If it needs a hand:** run the workflow from the Actions tab, or run
   `node --env-file=worker.env ingest.js daily` from `workers/`. Every command can be run again.
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import duckdb
 
-from .mapping import PLAYER_SEASONS, Rows, query, rounded
+from .mapping import PLAYER_SEASONS, Rows, query, reason, rounded
 from .sources import season_label
 
 SEEDS = Path(__file__).with_name("seeds")
@@ -73,13 +73,26 @@ def careers_before_archive():
     return rows
 
 
-def map_directory(files_by_year, updated_at):
-    """Combine the NBA player index with every given roster. The current roster wins."""
+def map_directory(files_by_year, updated_at, errors):
+    """Combine the NBA player index with every given roster. The current roster wins.
+
+    A file that cannot be read is reported in `errors`, and counts as missing.
+    """
     current = max(files_by_year)
     connection = duckdb.connect()
 
-    def paths(name):
-        return [str(files[name].path) for files in files_by_year.values() if name in files]
+    def read(name, sql, years=files_by_year):
+        paths = [str(files_by_year[year][name].path) for year in years
+                 if name in files_by_year[year]]
+        if not paths:
+            return []
+        try:
+            return query(connection, sql, [paths]).dicts()
+        except duckdb.Error as error:
+            message = f"{name} cannot be read: {reason(error)}"
+            if message not in errors:  # The season's own mapping can report the same file.
+                errors.append(message)
+            return []
 
     bios = {row["player_id"]: {
         "full_name": f"{row['first_name'] or ''} {row['last_name'] or ''}".strip(),
@@ -93,8 +106,7 @@ def map_directory(files_by_year, updated_at):
     } for row in read_seed("players.csv")}
 
     rostered = {}
-    if paths("rosters"):
-        rosters = query(connection, """
+    for row in read("rosters", """
             SELECT CAST(player_id AS TEXT) AS player_id, trim(player) AS full_name, team_id,
                    nullif(trim(num), '') AS jersey, position, nullif(trim(height), '') AS height,
                    nullif(trim(weight), '') AS weight, nullif(trim(school), '') AS school,
@@ -102,44 +114,41 @@ def map_directory(files_by_year, updated_at):
                    exp, season
             FROM read_parquet(?, union_by_name = true)
             QUALIFY row_number() OVER (PARTITION BY player_id ORDER BY season DESC, team_id) = 1
-            ORDER BY player_id""", [paths("rosters")]).dicts()
-        for row in rosters:
-            bio = bios.setdefault(row["player_id"], {"full_name": row["full_name"]})
-            listed = {
-                "jersey": row["jersey"], "height": row["height"], "school": row["school"],
-                "position": spell_position(row["position"]), "weight": number(row["weight"]),
-                "birthdate": row["birthdate"].isoformat() if row["birthdate"] else None,
-            }
-            on_roster = row["season"] == current
-            for key, value in listed.items():
-                # The index is newer than an old roster, so an old roster only fills gaps.
-                bio[key] = (value or bio.get(key)) if on_roster else (bio.get(key) or value)
-            if on_roster:
-                rostered[row["player_id"]] = row["team_id"]
-                bio["season_experience"] = 0 if row["exp"] == "R" else number(row["exp"])
-                if row["exp"] == "R":
-                    bio["from_year"] = bio.get("from_year") or current - 1
-                bio["to_year"] = current - 1
+            ORDER BY player_id"""):
+        bio = bios.setdefault(row["player_id"], {"full_name": row["full_name"]})
+        listed = {
+            "jersey": row["jersey"], "height": row["height"], "school": row["school"],
+            "position": spell_position(row["position"]), "weight": number(row["weight"]),
+            "birthdate": row["birthdate"].isoformat() if row["birthdate"] else None,
+        }
+        on_roster = row["season"] == current
+        for key, value in listed.items():
+            # The index is newer than an old roster, so an old roster only fills gaps.
+            bio[key] = (value or bio.get(key)) if on_roster else (bio.get(key) or value)
+        if on_roster:
+            rostered[row["player_id"]] = row["team_id"]
+            bio["season_experience"] = 0 if row["exp"] == "R" else number(row["exp"])
+            if row["exp"] == "R":
+                bio["from_year"] = bio.get("from_year") or current - 1
+            bio["to_year"] = current - 1
 
-    if paths("draft"):
-        # A file is named for the season its draft class entered, one year after the draft.
-        for player_id, year, round_number, overall in connection.execute("""
-                SELECT CAST(person_id AS TEXT), season - 1, round_number, overall_pick
-                FROM read_parquet(?, union_by_name = true) WHERE person_id > 0
-                ORDER BY season""", [paths("draft")]).fetchall():
-            bio = bios.get(player_id)
-            if bio:
-                bio["draft_year"] = bio.get("draft_year") or year
-                bio["draft_pick"] = bio.get("draft_pick") or draft_pick(round_number, overall)
+    # A file is named for the season its draft class entered, one year after the draft.
+    for row in read("draft", """
+            SELECT CAST(person_id AS TEXT) AS player_id, season - 1 AS year, round_number,
+                   overall_pick
+            FROM read_parquet(?, union_by_name = true) WHERE person_id > 0 ORDER BY season"""):
+        bio = bios.get(row["player_id"])
+        if bio:
+            bio["draft_year"] = bio.get("draft_year") or row["year"]
+            bio["draft_pick"] = bio.get("draft_pick") or draft_pick(row["round_number"],
+                                                                    row["overall_pick"])
 
     teams = json.loads((SEEDS / "teams.json").read_text(encoding="utf-8"))
-    coaches = {}
-    if "coaches" in files_by_year[current]:
-        coaches = dict(connection.execute("""
-            SELECT team_id, arg_min(trim(coach_name), sort_sequence) FROM read_parquet(?)
-            WHERE coach_type IN ('Head Coach', 'Interim Head Coach') GROUP BY team_id""",
-            [str(files_by_year[current]["coaches"].path)]).fetchall())
+    coaches = {row["team_id"]: row["coach"] for row in read("coaches", """
+        SELECT team_id, arg_min(trim(coach_name), sort_sequence) AS coach FROM read_parquet(?)
+        WHERE coach_type IN ('Head Coach', 'Interim Head Coach') GROUP BY team_id""", [current])}
     connection.close()
+    complete = len(rostered) >= MIN_ROSTERED
 
     players = [{
         "player_id": player_id, "full_name": bio["full_name"],
@@ -154,7 +163,7 @@ def map_directory(files_by_year, updated_at):
         "position": bio.get("position"), "jersey": bio.get("jersey"),
         "birthdate": bio.get("birthdate"), "school": bio.get("school"),
         "country": bio.get("country"), "season_experience": bio.get("season_experience"),
-        "roster_status": "Active" if player_id in rostered else "Inactive",
+        "roster_status": "Active" if player_id in rostered else "Inactive" if complete else None,
         "from_year": bio.get("from_year"), "to_year": bio.get("to_year"),
         "team_id": rostered.get(player_id), "updated_at": updated_at,
     } for player_id, bio in bios.items()]
@@ -163,7 +172,7 @@ def map_directory(files_by_year, updated_at):
     details = [{
         "team_id": team["team_id"], "year_founded": str(team["year_founded"]),
         "arena": team["arena"].strip(), "owner": team["owner"],
-        "head_coach": coaches.get(team["team_id"]) or team["head_coach"],
+        "head_coach": coaches.get(team["team_id"]) if coaches else team["head_coach"],
         **{key: json.dumps(team[key], ensure_ascii=False) for key in lists},
     } for team in teams]
     awards = [{
@@ -174,5 +183,7 @@ def map_directory(files_by_year, updated_at):
               "team_details": as_rows(details)}
     if awards:
         tables["player_awards"] = as_rows(awards)
+    if not coaches:
+        tables["team_details"].fallback = frozenset({"head_coach"})  # Only as new as the seed.
     tables["player_season_stats"] = careers_before_archive()
-    return tables, set(rostered) if len(rostered) >= MIN_ROSTERED else set(), season_label(current)
+    return tables, set(rostered) if complete else set(), season_label(current)

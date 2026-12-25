@@ -30,10 +30,20 @@ The **Daily NBA data** workflow (`nba-data.yml`) runs `daily` four times a day, 
 GitHub often starts scheduled runs hours late. ESPN's public scoreboard supplies final
 scores until the archive has the box scores.
 
-A run fails when a game that ended more than 36 hours ago has no verified box score, when
-a file is damaged, or when the database cannot be written. A damaged file only holds back
-its own tables. Anything else, such as standings that are one night behind, is a warning in
-the run summary.
+A run fails when:
+
+- a game that ended more than 36 hours ago has no verified box score.
+- a file is damaged. It only holds back its own tables.
+- the database cannot be written. Seasons and bios saved before that stay, and the receipt
+  lists them under `changed`.
+- the cached API responses could not be cleared. The data is saved, but later runs find
+  nothing new and will not clear them, so run `ingest.js clear-cache`.
+
+Anything else is a warning in the run summary: a file that is missing or will not download, an
+ESPN answer that cannot be read, or standings that are one night behind. `daily` then keeps the
+stored values and imports the rest. Without the season's schedule it imports nothing, and in
+September it stays on the finished season until the new schedule is out. `backfill` stops at a
+file that will not download, because no later run would fill that gap.
 
 What to know about the data:
 
@@ -48,6 +58,9 @@ What to know about the data:
   games or standings for them. Statistics the NBA did not record yet are empty, never zero:
   minutes before 1951–52, steals and blocks before 1973–74, turnovers before 1977–78, threes
   before 1979–80. A season with a club that folded has no team.
+- For 25 player seasons before 1954–55, almost all in the 1949–50 playoffs, the NBA lists more
+  shots made than tried, usually 0 tried. Those attempts, and the percentages made from them,
+  are empty. `verify` fails if any come back.
 - A traded player has one row per season, under his last team.
 - Team turnovers in box scores include the ones charged to the team, which only ESPN
   publishes. For 2017–18 they are the players' turnovers only.
@@ -70,6 +83,16 @@ python3 -m pip install nba_api==1.11.4
 python3 enrich_nba.py fetch CACHE --season 2026-27
 python3 enrich_nba.py build CACHE
 ```
+
+### Tests
+
+```sh
+npm test                                 # ingest.js and the workflow's own script
+python3 -m unittest discover -s tests    # the importer; needs initdb and pg_ctl on PATH
+```
+
+The Python tests serve a small season from this machine and import it into a throwaway
+PostgreSQL. Neither suite uses the internet or a real database.
 
 ## Paused live worker (2026–27)
 

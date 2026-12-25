@@ -56,7 +56,7 @@ def stage(cursor, table, rows):
 
 
 def upsert(cursor, table, rows):
-    """Insert or update rows, never replacing a stored value with an empty one.
+    """Insert or update rows, never replacing a stored value with an empty or fallback one.
 
     Returns how many rows changed.
     """
@@ -73,7 +73,8 @@ def upsert(cursor, table, rows):
                 target=target, new=temporary, group=names(group),
                 in_group=equal("t", "g", group), matches=equal("n", "t", keys)))
     values = [column for column in rows.columns if column not in keys]
-    merged = {column: sql.SQL("COALESCE(EXCLUDED.{0}, t.{0})").format(sql.Identifier(column))
+    merged = {column: sql.SQL("COALESCE(t.{0}, EXCLUDED.{0})" if column in rows.fallback
+                              else "COALESCE(EXCLUDED.{0}, t.{0})").format(sql.Identifier(column))
               for column in values}
     compared = [column for column in values if table not in STAMPS.get(column, ())]
     cursor.execute(sql.SQL("""INSERT INTO {target} AS t ({columns})
@@ -117,11 +118,13 @@ def guard(cursor, season):
             season.errors.append(message)
             for name in (table, *together):
                 season.tables.pop(name, None)
-    for table, played, statement in (
-        ("league_standings", ("wins", "losses"),
+    for table, together, played, statement in (
+        ("league_standings", ("team_season_history",), ("wins", "losses"),
          "SELECT coalesce(sum(wins + losses), 0) FROM league_standings WHERE season = %s"),
-        ("player_season_stats", ("games_played",),
+        ("player_season_stats", ("league_leader_rows",), ("games_played",),
          "SELECT coalesce(sum(games_played), 0) FROM player_season_stats WHERE season = %s"),
+        ("team_season_history", ("team_advanced_stats", "api_snapshots"), ("games_played",),
+         "SELECT coalesce(sum(games_played), 0) FROM team_season_history WHERE season = %s"),
     ):
         rows = season.tables.get(table)
         if not rows:
@@ -129,7 +132,8 @@ def guard(cursor, season):
         incoming = sum(row[key] for row in rows.dicts() for key in played)
         stored = cursor.execute(statement, [label]).fetchone()[0]
         if incoming < stored:
-            del season.tables[table]
+            for name in (table, *together):
+                season.tables.pop(name, None)
             season.warnings.append(f"Kept stored {table}: the archive is behind "
                                    f"({incoming} games against {stored})")
 
@@ -197,6 +201,26 @@ def is_imported(connection, year, files):
         WHERE source = %s AND entity = %s AND status = 'ok'""",
         [SOURCE, season_label(year)]).fetchone()
     return bool(row and row[0]) and json.loads(row[0]) == version_of(files)
+
+
+def has_games(connection, year):
+    return connection.execute("SELECT EXISTS (SELECT 1 FROM games WHERE season = %s)",
+                              [year - 1]).fetchone()[0]
+
+
+def without_box(connection, games):
+    """The (game id, day) pairs that have no stored box score."""
+    stored = {row[0] for row in connection.execute(
+        "SELECT game_id FROM boxscores WHERE game_id = ANY(%s)",
+        [[game_id for game_id, _ in games]]).fetchall()}
+    return [game for game in games if game[0] not in stored]
+
+
+def past_games(connection, year, today):
+    """Stored games from before today, for a run that has no schedule to go by."""
+    return connection.execute("""SELECT game_id, date::date FROM games
+        WHERE season = %s AND date < %s ORDER BY game_id""",
+        [year - 1, today.isoformat()]).fetchall()
 
 
 def publish_directory(connection, tables, rostered, label):

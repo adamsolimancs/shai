@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from email.utils import format_datetime, parsedate_to_datetime
+from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -58,8 +59,13 @@ def request(url, headers=None, timeout=30):
                 body = response.read(MAX_BYTES + 1)
                 if len(body) > MAX_BYTES:
                     raise ValueError(f"{url} is larger than {MAX_BYTES} bytes")
+                # Python returns a cut-off body as if it were complete.
+                length = response.headers["Content-Length"]
+                if length and len(body) != int(length):
+                    raise ConnectionError(f"{url} ended after {len(body)} of {length} bytes")
                 return body, response.headers
         except HTTPError as error:
+            error.close()
             if error.code == 304:
                 return None, error.headers
             if error.code == 404:
@@ -67,7 +73,7 @@ def request(url, headers=None, timeout=30):
             if error.code < 500 and error.code not in (408, 429):
                 raise
             failure = error
-        except (URLError, TimeoutError, ConnectionError) as error:
+        except (URLError, TimeoutError, ConnectionError, HTTPException) as error:
             failure = error
         if attempt == ATTEMPTS:
             raise ConnectionError(f"{url} failed after {ATTEMPTS} attempts") from failure
@@ -86,7 +92,7 @@ def download(name, year, directory):
     except FileNotFoundError:
         return None
     if body is not None:
-        observed = parsedate_to_datetime(response["Last-Modified"])
+        observed = parsedate_to_datetime(response["Last-Modified"] or "")
         path.parent.mkdir(parents=True, exist_ok=True)
         partial = path.with_suffix(".partial")
         partial.write_bytes(body)
@@ -95,27 +101,29 @@ def download(name, year, directory):
     return SourceFile(path, datetime.fromtimestamp(path.stat().st_mtime, timezone.utc))
 
 
-def load_season(year, directory, offline=False, tolerant=False):
+def load_season(year, directory, problems=None):
     """Every available file for a season, keyed by source name.
 
-    A tolerant load goes on without a file that cannot be downloaded right now.
+    With a list for `problems`, a file that cannot be downloaded right now is reported there
+    and left out. Otherwise it raises.
     """
 
     def fetch(name):
-        if not offline:
-            try:
-                return download(name, year, directory)
-            except ConnectionError:
-                if tolerant and name != "schedule":
-                    return None
+        try:
+            file = download(name, year, directory)
+        except (OSError, ValueError) as error:
+            if problems is None:
                 raise
-        path = directory / f"{FILES[name]}_{year}.parquet"
-        if not path.is_file():
+            problems.append(f"{name} was not downloaded: {error}")
             return None
-        return SourceFile(path, datetime.fromtimestamp(path.stat().st_mtime, timezone.utc))
+        if file is None and problems is not None:
+            problems.append(f"{name} is not in the archive")
+        return file
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         found = dict(zip(FILES, pool.map(fetch, FILES), strict=True))
+    if problems:
+        problems.sort()
     return {name: file for name, file in found.items() if file}
 
 

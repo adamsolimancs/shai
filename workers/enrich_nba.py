@@ -101,6 +101,17 @@ class Fetcher:
         return payload
 
 
+def recorded(totals):
+    """The same totals without attempts the NBA has no record of.
+
+    It lists 18 made out of 0 tried for some early playoffs, mostly those of 1949-50.
+    """
+    for made, tried in (("FGM", "FGA"), ("FG3M", "FG3A"), ("FTM", "FTA")):
+        if (totals[made] or 0) > (totals[tried] or 0):
+            totals = {**totals, tried: None}
+    return totals
+
+
 def by_career(index):
     """Current rosters first, then the longest and most productive careers."""
 
@@ -191,7 +202,10 @@ def build(cache):
         for row in rows(load(path), "PlayerAwards"):
             if row["DESCRIPTION"] in AWARDS and row["SEASON"]:
                 team = str(row["ALL_NBA_TEAM_NUMBER"] or "").strip()
-                awards.add((int(row["PERSON_ID"]), row["SEASON"].strip(), row["DESCRIPTION"],
+                season = row["SEASON"].strip()
+                if "-" in season:  # One is listed as 2006-06, beside the right one.
+                    season = season_label(int(season[:4]))
+                awards.add((int(row["PERSON_ID"]), season, row["DESCRIPTION"],
                             (row["SUBTYPE1"] or "").strip(), team if team.isdigit() else ""))
     write_csv("awards.csv", ["player_id", "season", "description", "subtype1", "team_number"],
               sorted(awards))
@@ -209,7 +223,7 @@ def build(cache):
                     seasons.setdefault(row["SEASON_ID"], []).append(row)
             for season, parts in seasons.items():
                 # A traded player has a row per club, in order, and one for the whole season.
-                whole = next((row for row in parts if row["TEAM_ID"] == 0), parts[0])
+                whole = recorded(next((row for row in parts if row["TEAM_ID"] == 0), parts[0]))
                 club = [row["TEAM_ID"] for row in parts if row["TEAM_ID"]][-1]
                 careers.append([season, kind, whole["PLAYER_ID"], club, int(whole["PLAYER_AGE"])
                                 if whole["PLAYER_AGE"] else None,

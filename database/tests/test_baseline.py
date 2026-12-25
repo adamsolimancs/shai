@@ -7,6 +7,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -28,7 +29,7 @@ class BaselineTest(unittest.TestCase):
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.data = str(Path(cls.tmp.name) / "data")
         cls.env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
-        cls.command(["initdb", "-D", cls.data, "-A", "trust", "-U", "postgres", "--no-locale"])
+        cls.command(["initdb", "-D", cls.data, "-A", "trust", "-U", "postgres", "--locale=C.UTF-8", "-E", "UTF8"])  # As in production.
         cls.command(["pg_ctl", "-D", cls.data, "-l", str(Path(cls.tmp.name) / "postgres.log"), "-o", f"-h '' -k {cls.tmp.name}", "-w", "start"])
         cls.addClassCleanup(cls.cleanup)
         cls.sql(render())
@@ -137,6 +138,71 @@ class BaselineTest(unittest.TestCase):
         self.assertEqual(self.sql("SELECT count(*) FROM pg_constraint WHERE contype = 'f' AND conrelid = 'public.user_accounts'::regclass;", database="legacy"), "0")
         self.assertEqual(self.sql("SELECT auth_user_id FROM public.user_accounts;", database="legacy"), legacy_id)
         self.sql("INSERT INTO public.user_accounts (auth_user_id, email) VALUES ('google:001234567890', 'new@example.test');", database="legacy")
+
+    def test_history_migrations_upgrade_a_database_in_use(self):
+        self.sql("DROP DATABASE IF EXISTS upgrade; CREATE DATABASE upgrade;")
+        self.sql(render(), database="upgrade")
+        folder = Path(__file__).resolve().parents[1] / "supabase/migrations"
+        history = (folder / "202612240001_historical_seasons.sql").read_text()
+        # Go back to the schema from before the history was added.
+        added = re.findall(r"ADD COLUMN IF NOT EXISTS (\w+)", history.partition("player_season_stats")[2])
+        indexes = re.findall(r"CREATE INDEX IF NOT EXISTS (\w+)", history)
+        self.assertEqual((len(added), len(indexes)), (17, 5))
+        self.sql("ALTER TABLE games DROP COLUMN season_type; ALTER TABLE player_season_stats "
+                 + ", ".join(f"DROP COLUMN {column}" for column in added)
+                 + f"; DROP INDEX {', '.join(indexes)};", database="upgrade")
+        self.sql("""
+          INSERT INTO teams (team_id, city, name) VALUES
+            (1610612744, 'San Francisco', 'Warriors'), (1, 'San Francisco', 'Seals');
+          INSERT INTO games (game_id) VALUES
+            ('0022500001'), ('0042500001'), ('0052500001'), ('0062500001'), ('0012500001'), ('g1');
+          INSERT INTO players (player_id, full_name) VALUES ('1', 'Nikola Jokić');
+          INSERT INTO player_season_stats (season, player_id, points_pg) VALUES ('2025-26', '1', 27.7);
+        """, database="upgrade")
+        self.sql(history, database="upgrade")
+        self.sql("UPDATE games SET season_type = 'Playoffs' WHERE game_id = 'g1';", database="upgrade")
+        self.sql(history, database="upgrade")  # Applying it again is harmless.
+
+        self.assertEqual(self.sql("SELECT string_agg(game_id || '=' || coalesce(season_type, ''), ',' ORDER BY game_id) FROM games;", database="upgrade"),
+                         "0012500001=,0022500001=Regular Season,0042500001=Playoffs,0052500001=Play-In,0062500001=NBA Cup,g1=Playoffs")
+        self.assertEqual(self.sql("SELECT string_agg(city, ',' ORDER BY team_id) FROM teams;", database="upgrade"),
+                         "San Francisco,Golden State")
+        self.assertEqual(self.sql("SELECT points_pg, points IS NULL FROM player_season_stats;", database="upgrade"), "27.7|t")
+        for catalog in (
+            "SELECT table_name, column_name, data_type, is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'public' ORDER BY 1, 2;",
+            "SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' ORDER BY 1;",
+        ):
+            self.assertEqual(self.sql(catalog, database="upgrade"), self.sql(catalog))
+
+    def test_mistakes_in_the_nba_record_are_removed_once_stored(self):
+        self.sql("""
+          INSERT INTO player_season_stats (season, player_id, points, field_goals_made, field_goals_attempted,
+              field_goal_pct_pg, free_throws_made, free_throws_attempted, free_throw_pct_pg, true_shooting_pct_pg) VALUES
+            ('1949-50', 'p1', 28, 11, 0, NULL, 6, 8, 0.75, 3.977), ('1948-49', 'p1', 69, 21, 48, 0.438, 27, 26, 1.038, 0.58),
+            ('1961-62', 'p1', 10, 4, 8, 0.5, 2, 2, 1, 0.563), ('1962-63', 'p1', 2, 0, 0, NULL, 2, 2, 1, 1.136);
+          INSERT INTO player_awards (player_id, season, description) VALUES
+            ('p1', '2006-06', 'All-Rookie Team'), ('p1', '2006-07', 'All-Rookie Team');
+        """)
+        self.addCleanup(self.sql, "DELETE FROM player_season_stats; DELETE FROM player_awards;")
+        migration = Path(__file__).resolve().parents[1] / "supabase/migrations/202612240002_nba_record_errors.sql"
+        for _ in range(2):
+            self.sql(migration.read_text())
+            self.assertEqual(self.sql("""SELECT season, points, field_goals_made, field_goals_attempted, field_goal_pct_pg,
+                free_throws_attempted, free_throw_pct_pg, true_shooting_pct_pg FROM player_season_stats ORDER BY season;""").splitlines(),
+                ["1948-49|69|21|48|0.438|||", "1949-50|28|11|||8|0.75|",
+                 "1961-62|10|4|8|0.5|2|1|0.563", "1962-63|2|0|0||2|1|1.136"])
+            self.assertEqual(self.sql("SELECT season FROM player_awards;"), "2006-07")
+
+    def test_accent_free_search_matches_and_uses_its_index(self):
+        from app.services.store import FOLDED_NAME
+
+        self.sql("INSERT INTO players (player_id, full_name) VALUES ('jokic', 'Nikola Jokić'), ('orbo', 'Đorđe Øłıver');")
+        self.addCleanup(self.sql, "DELETE FROM players WHERE player_id IN ('jokic', 'orbo');")
+        for typed, player_id in (("jokic", "jokic"), ("dorde", "orbo"), ("oliver", "orbo")):
+            query = f"SELECT player_id FROM players WHERE {FOLDED_NAME.format('full_name')} LIKE '%{typed}%';"
+            self.assertEqual(self.sql(query), player_id)
+            # The table is tiny here, so rule out reading all of it.
+            self.assertIn("players_folded_name_trgm_idx", self.sql("SET enable_seqscan = off; EXPLAIN " + query))
 
     def test_account_sync_claims_legacy_rows_and_persists_profiles(self):
         from app.config import Settings
