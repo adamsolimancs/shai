@@ -12,15 +12,17 @@ import MyTeam from "@/components/teams/MyTeam";
 import StandingsTable, { byConference } from "@/components/teams/StandingsTable";
 import Section, { Note } from "@/components/ui/Section";
 import WakingUp, { RetryQuietly } from "@/components/ui/WakingUp";
+import VideoGrid from "@/components/videos/VideoGrid";
 import { formatDate, relativeDay } from "@/lib/dates";
 import { nextSlate } from "@/lib/games";
 import { qualifierNote } from "@/lib/leaders";
 import { nbaStories } from "@/lib/news";
-import { currentSeason, getLeaders, getNews, getStandings, LEADER_STATS } from "@/lib/queries";
+import { currentSeason, getLeaders, getNews, getStandings, getVideos, LEADER_STATS } from "@/lib/queries";
 import { resolveSeasonalMode } from "@/lib/seasonMode";
 import { getCurrentSlates, type CurrentSlates } from "@/lib/slates";
 import { dataOr, longestWait } from "@/lib/statsCache";
 import { buildTeamBriefs } from "@/lib/teamBriefs";
+import { videoCards } from "@/lib/videos";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
@@ -45,11 +47,17 @@ export default async function HomePage({ searchParams }: HomeProps) {
           <Leaders />
         </Suspense>
       )}
+      {/* Each half loads by itself, and takes the whole width when the other has nothing. */}
+      <div className="grid gap-x-12 gap-y-14 empty:hidden lg:grid-cols-2">
+        <Suspense fallback={<BlockSkeleton title="Headlines" className="h-96" />}>
+          <News />
+        </Suspense>
+        <Suspense fallback={<BlockSkeleton title="Videos" className="h-96" />}>
+          <Videos />
+        </Suspense>
+      </div>
       <Suspense fallback={<BlockSkeleton title="Standings" className="h-[34rem]" />}>
         <Standings />
-      </Suspense>
-      <Suspense fallback={<BlockSkeleton title="Headlines" className="h-64" />}>
-        <News />
       </Suspense>
     </div>
   );
@@ -158,8 +166,18 @@ async function News() {
   const articles = nbaStories(dataOr(await getNews(), []));
   if (!articles.length) return null;
   return (
-    <Section title="Headlines" link={{ href: "/news", label: "All news" }}>
-      <Headlines articles={articles.slice(0, 6)} />
+    <Section title="Headlines" link={{ href: "/news", label: "All news" }} className="lg:only:col-span-2">
+      <Headlines articles={articles.slice(0, 7)} />
+    </Section>
+  );
+}
+
+async function Videos() {
+  const videos = videoCards(dataOr(await getVideos(), [])).slice(0, 4);
+  if (!videos.length) return null;
+  return (
+    <Section title="Videos" link={{ href: "/videos", label: "All videos" }} className="lg:only:col-span-2">
+      <VideoGrid videos={videos} />
     </Section>
   );
 }

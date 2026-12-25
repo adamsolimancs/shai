@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Fragment, Suspense } from "react";
 
+import InTheNews from "@/components/news/InTheNews";
 import RosterTable from "@/components/teams/RosterTable";
 import { TeamGameList, TeamScheduleTable } from "@/components/teams/TeamGames";
 import TeamHistory from "@/components/teams/TeamHistory";
@@ -14,12 +15,14 @@ import { compactYears } from "@/lib/awards";
 import { easternDate } from "@/lib/dates";
 import { gamesBack, ordinal, plural, thousands } from "@/lib/format";
 import { groupByDate, type GameView } from "@/lib/games";
+import { storiesAboutTeam } from "@/lib/news";
 import { currentSeason, getRoster, getStandings, getTeamDetails, getTeamGames, getTeamHistory } from "@/lib/queries";
 import { pickSeason, seasonsThrough } from "@/lib/seasons";
 import { dataOr, longestWait } from "@/lib/statsCache";
 import { isCurrentIdentity, teamFromSlug, teamFullName, teamHref, teamNameFor, type Franchise } from "@/lib/teams";
 import type { Standing } from "@/lib/types";
 import { decodeSegment } from "@/lib/utils";
+import { videosAboutTeam } from "@/lib/videos";
 
 type TeamProps = { params: Promise<{ name: string }>; searchParams: Promise<{ season?: string | string[] }> };
 
@@ -70,6 +73,16 @@ export default async function TeamPage({ params, searchParams }: TeamProps) {
       <Suspense key={season} fallback={<SeasonSkeleton />}>
         <Season team={team} season={season} isCurrent={season === current} />
       </Suspense>
+      {/* The news is about this season, whichever one the page shows. */}
+      {season === current ? (
+        <Suspense fallback={null}>
+          <InTheNews
+            stories={(articles) => storiesAboutTeam(articles, team)}
+            videos={(videos) => videosAboutTeam(videos, team)}
+            link={{ href: `/news?team=${team.slug}`, label: `All ${team.name} news` }}
+          />
+        </Suspense>
+      ) : null}
       <Suspense fallback={null}>
         <History team={team} />
       </Suspense>

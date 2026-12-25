@@ -8,6 +8,7 @@ const LINKS = [
   { href: "/teams", label: "Teams", also: [] },
   { href: "/players", label: "Players", also: [] },
   { href: "/news", label: "News", also: [] },
+  { href: "/videos", label: "Videos", also: [] },
 ];
 
 export default function SiteNav({ className = "" }: { className?: string }) {

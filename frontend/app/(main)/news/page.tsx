@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { StorySource } from "@/components/news/Headlines";
-import RemoteImage from "@/components/ui/RemoteImage";
+import Stories from "@/components/news/Stories";
+import Link from "@/components/ui/Link";
+import QuerySelect from "@/components/ui/QuerySelect";
 import { Note } from "@/components/ui/Section";
 import WakingUp from "@/components/ui/WakingUp";
-import { nbaStories, storyTitle } from "@/lib/news";
+import { nbaStories, storiesAboutTeam, teamsInNews } from "@/lib/news";
 import { getNews } from "@/lib/queries";
+import { teamFromSlug, teamFullName, teamHref, type Franchise } from "@/lib/teams";
 
 export const metadata: Metadata = {
   title: "NBA news",
@@ -18,42 +20,72 @@ export const metadata: Metadata = {
 // Rendered per request from cached stories, so a sleeping backend never gets baked in.
 export const dynamic = "force-dynamic";
 
-export default function NewsPage() {
+const MAX_STORIES = 28;
+
+type NewsProps = { searchParams: Promise<{ team?: string | string[] }> };
+
+export default async function NewsPage({ searchParams }: NewsProps) {
+  const { team: asked } = await searchParams;
+  const team = typeof asked === "string" ? teamFromSlug(asked) : undefined;
   return (
-    <>
-      <h1 className="mb-6">NBA news</h1>
-      <Suspense fallback={<div className="skeleton h-[36rem] rounded-xl" role="status" aria-label="Loading news" />}>
-        <Stories />
-      </Suspense>
-    </>
+    // The heading and its menu change together, so the page has one place that knows the team.
+    <Suspense
+      fallback={
+        <>
+          <NewsHeading team={team} />
+          <div className="skeleton h-[36rem] rounded-xl" role="status" aria-label="Loading news" />
+        </>
+      }
+    >
+      <News team={team} />
+    </Suspense>
   );
 }
 
-async function Stories() {
-  const news = await getNews();
-  if (news.state !== "ok") return <WakingUp what="the news" retryAfter={news.state === "down" ? news.retryAfter : undefined} />;
-  const stories = nbaStories(news.data).slice(0, 24);
-  if (!stories.length) return <Note>No NBA stories right now. Check back later today.</Note>;
+function NewsHeading({ team, children }: { team?: Franchise; children?: React.ReactNode }) {
   return (
-    <ul className="grid gap-x-10 md:grid-cols-2">
-      {stories.map((story) => (
-        <li key={story.id} className="border-t border-line py-5">
-          <article className="flex items-start gap-4">
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <h2 className="text-[1.0625rem] leading-snug text-pretty">
-                <a href={story.url} target="_blank" rel="noopener noreferrer" className="underline-offset-3 hover:underline">
-                  {storyTitle(story.title)}
-                </a>
-              </h2>
-              {story.summary ? <p className="line-clamp-3 text-sm text-muted">{story.summary}</p> : null}
-              <StorySource article={story} />
-            </div>
-            {story.image_url ? (
-              <RemoteImage src={story.image_url} className="aspect-[4/3] w-28 shrink-0 rounded-lg bg-sunken object-cover sm:w-36" />
-            ) : null}
-          </article>
-        </li>
-      ))}
-    </ul>
+    <div className="mb-6 flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-3 sm:mb-8">
+      <h1>{team ? `${team.name} news` : "NBA news"}</h1>
+      {children}
+    </div>
+  );
+}
+
+async function News({ team }: { team?: Franchise }) {
+  const news = await getNews();
+  if (news.state !== "ok") {
+    return (
+      <>
+        <NewsHeading team={team} />
+        <WakingUp what="the news" retryAfter={news.state === "down" ? news.retryAfter : undefined} />
+      </>
+    );
+  }
+  const all = nbaStories(news.data);
+  const stories = (team ? storiesAboutTeam(all, team) : all).slice(0, MAX_STORIES);
+  const named = teamsInNews(all);
+  // A saved link can name a team that is out of the news today.
+  const choices = team && !named.includes(team) ? [team, ...named] : named;
+  return (
+    <>
+      <NewsHeading team={team}>
+        {choices.length ? (
+          <QuerySelect
+            hideLabel
+            label="Team"
+            name="team"
+            value={team?.slug ?? ""}
+            fallback=""
+            options={[{ value: "", label: "All teams" }, ...choices.map((entry) => ({ value: entry.slug, label: teamFullName(entry) }))]}
+          />
+        ) : null}
+      </NewsHeading>
+      {stories.length ? <Stories stories={stories} /> : <Note>{team && all.length ? `No recent stories mention the ${team.name}.` : "No NBA stories right now. Check back later today."}</Note>}
+      {team ? (
+        <p className="mt-10">
+          <Link href={teamHref(team)} className="link tap">{team.name} results, players and schedule</Link>
+        </p>
+      ) : null}
+    </>
   );
 }

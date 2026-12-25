@@ -239,11 +239,41 @@ export const details = { arena: 'Fixture Arena', head_coach: 'Fixture Coach', ye
 export const news = () => [
   { id: 'nba', title: 'Fixture story about the Lakers', url: 'https://www.espn.com/nba/story/_/id/1/fixture', source: 'ESPN', published_at: `${today()}T12:00:00Z` },
   { id: 'nhl', title: 'Hockey story', url: 'https://www.espn.com/nhl/story/_/id/2/fixture', source: 'ESPN', published_at: `${today()}T13:00:00Z` },
+  // A name that is also a word, a picture, and a player with an accent.
+  { id: 'heat', title: 'Turning Up the Heat: Fixture Kitchens of the League', url: 'https://www.espn.com/nba/story/_/id/3/fixture', source: 'ESPN', published_at: `${addDays(today(), -1)}T12:00:00Z` },
+  { id: 'miami', title: 'Heat guard returns to practice', summary: 'A fixture summary.', url: 'https://www.cbssports.com/nba/news/fixture', source: 'CBS Sports', published_at: `${addDays(today(), -2)}T12:00:00Z`, image_url: 'https://images.example.com/heat.jpg' },
+  { id: 'luka', title: 'What Luka Dončić <b>said</b> about LeBron James', url: 'https://www.espn.com/nba/story/_/id/4/fixture', source: 'ESPN', published_at: `${addDays(today(), -3)}T12:00:00Z` },
+  { id: 'older', title: 'An older fixture story', url: 'https://www.espn.com/nba/story/_/id/5/fixture', source: 'ESPN', published_at: `${addDays(today(), -3)}T11:00:00Z` },
 ];
-export const suggestions = [
-  { type: 'player', id: 2544, name: 'LeBron James', subtitle: 'LAL', url: '/players/2544' },
-  { type: 'team', id: T.LAL[0], name: 'Los Angeles Lakers', subtitle: 'LAL', url: '/teams/lal' },
+const video = (id, title, channel, daysAgo) => ({ id, title, channel, url: `https://www.youtube.com/watch?v=${id}`, thumbnail_url: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, published_at: `${addDays(today(), -daysAgo)}T10:00:00Z` });
+export const videos = () => [
+  video('fixture-v01', '🚨 LeBron James takes over late | NBA on ESPN', 'NBA on ESPN', 1),
+  video('fixture-v02', 'CELTICS at LAKERS | FULL GAME HIGHLIGHTS', 'NBA', 2),
+  video('fixture-v03', 'Fixture show <i>one</i>', 'NBA TV', 3),
+  video('"><script>', 'A video with a broken id', 'NBA', 3),
+  video('fixture-v04', 'Fixture show two', 'NBA on NBC', 4),
+  video('fixture-v05', 'Fixture show three', 'NBA', 5),
 ];
+// Finds names the way the real search does, and says how each one matched.
+export function search(query) {
+  const words = value => fold(value).replace(/['’.,?!]/g, '').replace(/[-\s]+/g, ' ').trim();
+  const asked = words(query);
+  const teams = Object.entries(T).filter(([code]) => !['SEA', 'NJN', 'VAN'].includes(code)).map(([code, [id, city, name]]) => ({
+    type: 'team', id, name: `${city} ${name}`, subtitle: code, url: `/teams/${words(`${city} ${name}`).replaceAll(' ', '-')}`, whole: [words(name), code.toLowerCase()],
+  }));
+  const players = [...LOOKUP, { id: 893, name: 'Michael Jordan' }].map(({ id, name }) => ({ type: 'player', id, name, subtitle: id === 893 ? null : 'LAL', url: `/players/${id}`, whole: [] }));
+  const kinds = [
+    ['exact', ({ name, whole }) => [words(name), ...whole].includes(asked)],
+    ['nickname', ({ id }) => (asked === 'king james' && id === 2544)],
+    ['prefix', ({ name }) => words(name).startsWith(asked)],
+    ['word', ({ name }) => words(name).includes(` ${asked}`)],
+    ['partial', ({ name }) => words(name).includes(asked)],
+  ];
+  const found = kinds.flatMap(([match, fits]) => [...players, ...teams].filter(fits).map(entry => ({ ...entry, match })));
+  // One that shares a word is only a guess, like "lebron jmaes" or "is lebron good".
+  if (!found.length) found.push(...[...players, ...teams].filter(({ name }) => words(name).split(' ').some(word => asked.split(' ').includes(word))).map(entry => ({ ...entry, match: 'fuzzy' })));
+  return found.filter((entry, index) => found.findIndex(({ url }) => url === entry.url) === index).map(({ type, id, name, subtitle, url, match }) => ({ type, id, name, subtitle, url, match }));
+}
 
 const statLine = (id, name, team, minutes, points, previousGames, previousPoints) => ({
   id, name, team, minutes, points, rebounds: 5, assists: 4, steals: 1, blocks: 0, fg: [8, 17], three: [2, 5], ft: [4, 4], previousGames, previousPoints,

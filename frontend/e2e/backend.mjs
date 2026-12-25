@@ -45,7 +45,8 @@ const ROUTES = [
   [/^\/v1\/teams\/stats$/, 'teamStats', (_, params) => league.teamStats(params.get('season')), []],
   [/^\/v1\/league\/leaders$/, 'leaders', (_, params) => league.leaders(params.get('stat_category'), params.get('season'), params.get('season_type'), state.leaders === 'playoffs over'), []],
   [/^\/v1\/news$/, 'news', () => league.news(), []],
-  [/^\/v1\/search\/suggestions$/, 'search', () => league.suggestions, []],
+  [/^\/v1\/videos$/, 'videos', () => league.videos(), []],
+  [/^\/v1\/search\/suggestions$/, 'search', (_, params) => league.search(params.get('q')), []],
   [/^\/v1\/players\/stats$/, 'team.roster', (_, params) => league.roster(Number(params.get('team_id'))), []],
   [/^\/v1\/teams\/(\d+)\/history$/, 'team.history', ([, id]) => league.history(Number(id)), []],
   [/^\/v1\/teams\/(\d+)\/details$/, 'team.details', ([, id]) => ({ team_id: Number(id), ...league.details }), null],
@@ -55,6 +56,12 @@ const ROUTES = [
   [/^\/v1\/players\/(\d+)\/gamelog$/, 'player.gamelog', (_, params) => league.gameLog(params.get('season'), params.get('season_type')), []],
   [/^\/v1\/resolve$/, 'player', (_, params) => ({ player: league.findPlayer(params.get('player')), team: null }), { player: null, team: null }],
 ];
+// Why a question was turned away, by the value of the "assistant" scenario.
+const LIMITS = {
+  'too fast': ['ASSISTANT_VISITOR_LIMIT', 'You are asking questions quickly. Wait a moment and try again.', '3'],
+  'no more today': ['ASSISTANT_VISITOR_LIMIT', 'You have asked all your questions for today.', '43200'],
+  'site used up': ['ASSISTANT_DAILY_LIMIT', 'The assistant has answered all it can today.', '43200'],
+};
 const modeOf = key => {
   const [group, part] = key.split('.');
   return state.all ?? state[part] ?? state[group];
@@ -91,6 +98,11 @@ const server = createServer(async (req, res) => {
     return send(res, 401, failure('UNAUTHORIZED', 'Invalid or missing API key.'));
   }
   if (path.startsWith('/v1/user-accounts/by-auth-user/') && req.method === 'PATCH') return changeAccount(req, res, path, body);
+
+  if (path === '/v1/assistant/turns' && req.method === 'POST') {
+    const [code, message, wait] = LIMITS[state.assistant] ?? [];
+    return code ? send(res, 429, failure(code, message), { 'Retry-After': wait }) : send(res, 200, { ok: true, data: { remaining_today: 9 } });
+  }
 
   for (const [pattern, key, answer, empty] of ROUTES) {
     const match = path.match(pattern);

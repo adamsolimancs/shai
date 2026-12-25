@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Suspense } from "react";
 
+import InTheNews from "@/components/news/InTheNews";
 import CareerTable, { type CareerPart } from "@/components/players/CareerTable";
 import GameLogTable from "@/components/players/GameLogTable";
 import Honors from "@/components/players/Honors";
@@ -18,6 +19,7 @@ import { careerRating, careerTitle } from "@/lib/careerRating";
 import { easternDate } from "@/lib/dates";
 import { decimal, MISSING, percent, plural } from "@/lib/format";
 import { newestFirst } from "@/lib/gameLog";
+import { storiesAboutPlayer } from "@/lib/news";
 import { playerFacts } from "@/lib/profile";
 import { currentSeason, findPlayerId, getGameLog, getPlayerCore, type PlayerCore } from "@/lib/queries";
 import { FIRST_SEASON, pickSeasonType, type SeasonType } from "@/lib/seasons";
@@ -25,6 +27,7 @@ import { dataOr, type Down, type Loaded } from "@/lib/statsCache";
 import { teamByAbbreviation, teamById, teamFullName, teamHref } from "@/lib/teams";
 import { cn, decodeSegment } from "@/lib/utils";
 import { parsePlayerId } from "@/lib/validate";
+import { videosAboutPlayer } from "@/lib/videos";
 
 const QUICK_LOOKUP_MS = 2500;
 
@@ -116,9 +119,18 @@ async function Player({ id, search }: { id: number; search: Search }) {
           <Honors honors={honors} monthly={monthly} />
         </Section>
       ) : null}
+      {player.name ? <PlayerNews name={player.name} /> : null}
       {rating ? <Rating value={rating} /> : null}
       {player.unavailable.length ? <RetryQuietly retryAfter={player.retryAfter} /> : null}
     </div>
+  );
+}
+
+function PlayerNews({ name }: { name: string }) {
+  return (
+    <Suspense fallback={null}>
+      <InTheNews stories={(articles) => storiesAboutPlayer(articles, name)} videos={(videos) => videosAboutPlayer(videos, name)} />
+    </Suspense>
   );
 }
 
