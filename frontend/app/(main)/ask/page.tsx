@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { connection } from "next/server";
+import { headers } from "next/headers";
 
 import Chat from "@/components/ask/Chat";
 import NotFoundMessage from "@/components/ui/NotFoundMessage";
@@ -18,8 +18,11 @@ export const viewport: Viewport = { interactiveWidget: "resizes-content" };
 
 // Nothing here asks the model. The browser does, once it has seen that this is a new question.
 export default async function AskPage() {
-  await connection();
-  if (assistantEnabled()) return <Chat />;
+  // The browser says where a visit began, and the page that sent it here cannot change that. A
+  // link or a hidden frame on another site must not spend this visitor's questions, so what it
+  // asks only fills the box. "none" is an address the visitor typed or saved.
+  const from = (await headers()).get("sec-fetch-site");
+  if (assistantEnabled()) return <Chat mayAsk={from === "same-origin" || from === "none"} />;
   return (
     <NotFoundMessage title="Questions are turned off right now" links={Object.values(PLACES)}>
       ShAI can’t answer questions at the moment. Everything else works: search for any player or team, or start from one of these pages.

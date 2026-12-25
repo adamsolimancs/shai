@@ -18,6 +18,29 @@ test.beforeEach(async ({ backend, claude }) => {
   await claude.set({});
 });
 
+test('another site cannot ask for a visitor, with a link or a hidden frame', async ({ page, claude, baseURL }) => {
+  const address = `${baseURL}${asking(LEADER)}`;
+  await page.route('http://evil.example/', route => route.fulfill({
+    contentType: 'text/html',
+    body: `<iframe src="${address}" onload="document.title = 'loaded'"></iframe><a href="${address}">Win a prize</a>`,
+  }));
+  await page.goto('http://evil.example/');
+  await expect(page).toHaveTitle('loaded');
+  await page.getByRole('link', { name: 'Win a prize' }).click();
+  await expect(box(page)).toHaveValue(LEADER);
+  await expect(page.getByRole('heading', { level: 1, name: 'Ask a question about basketball' })).toBeVisible();
+  // Asking happens on a timer, so give it time to go wrong.
+  await page.waitForTimeout(1_000);
+  expect(await claude.requests()).toEqual([]);
+  await box(page).press('Enter');
+  await done(page);
+  // A refresh finds that chat again.
+  const asked = (await claude.requests()).length;
+  await page.reload();
+  await done(page);
+  expect(await claude.requests()).toHaveLength(asked);
+});
+
 test.describe('from the search box', () => {
   test('a name is completed while typing, and Enter opens its page', async ({ page, claude }) => {
     await open(page, '/?offseason=0');

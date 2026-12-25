@@ -12,8 +12,9 @@ import ExampleQuestions from "@/components/home/ExampleQuestions";
 import Link from "@/components/ui/Link";
 import { cn } from "@/lib/utils";
 
-export default function Chat() {
-  const { turns, isAnswering, ask, retry, stop } = useChat();
+// `mayAsk` is false when another site sent the visitor here with a question.
+export default function Chat({ mayAsk }: { mayAsk: boolean }) {
+  const { turns, isAnswering, unasked, ask, retry, stop } = useChat(mayAsk);
   const field = useRef<HTMLTextAreaElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -55,6 +56,7 @@ export default function Chat() {
       <div ref={dock} className={cn("max-w-3xl", started && "sticky bottom-0 z-20 -mx-4 bg-paper px-4 pb-3 pt-2 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0")}>
         <QuestionBox
           field={field}
+          initialText={unasked}
           label={started ? "Ask a follow-up question" : "Ask a question"}
           isAnswering={isAnswering}
           onAsk={(question) => {

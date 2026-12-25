@@ -6,6 +6,7 @@ import { CHAT_LIMITS } from "@/lib/assistant/protocol";
 
 type QuestionBoxProps = {
   field: RefObject<HTMLTextAreaElement | null>;
+  initialText: string;
   label: string;
   isAnswering: boolean;
   // Says whether the question was taken. If not, it stays in the box.
@@ -13,8 +14,8 @@ type QuestionBoxProps = {
   onStop: () => void;
 };
 
-export default function QuestionBox({ field, label, isAnswering, onAsk, onStop }: QuestionBoxProps) {
-  const [text, setText] = useState("");
+export default function QuestionBox({ field, initialText, label, isAnswering, onAsk, onStop }: QuestionBoxProps) {
+  const [text, setText] = useState(initialText);
   const form = useRef<HTMLFormElement>(null);
 
   return (

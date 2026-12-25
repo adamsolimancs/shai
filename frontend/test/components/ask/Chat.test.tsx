@@ -48,9 +48,9 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const LEBRON = "/players/2544";
-const open = async (search = "") => {
+const open = async (search = "", mayAsk = true) => {
   address.search = search;
-  const view = render(<StrictMode><Chat /></StrictMode>);
+  const view = render(<StrictMode><Chat mayAsk={mayAsk} /></StrictMode>);
   await settle();
   return view;
 };
@@ -67,6 +67,17 @@ describe("arriving with a question", () => {
     await open("q=Who+leads%3F");
     expect(asked.map(({ messages }) => messages)).toEqual([[{ role: "user", content: "Who leads?" }]]);
     expect(screen.getByRole("heading", { level: 1, name: "Who leads?" })).toBeInTheDocument();
+    expect(address.search).toMatch(/^q=Who\+leads%3F&c=\w+$/);
+  });
+
+  it("leaves a question from another site in the box until the visitor asks it", async () => {
+    await open("q=Who+leads%3F", false);
+    expect(asked).toEqual([]);
+    expect(box()).toHaveValue("Who leads?");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await settle();
+    expect(asked.map(({ messages }) => messages)).toEqual([[{ role: "user", content: "Who leads?" }]]);
+    expect(box()).toHaveValue("");
     expect(address.search).toMatch(/^q=Who\+leads%3F&c=\w+$/);
   });
 

@@ -13,6 +13,14 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // No other site may show these pages in a frame, where it could trick people into pressing things.
+        source: "/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        ],
+      },
+      {
         source: "/api/:path*",
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },

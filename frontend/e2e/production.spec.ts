@@ -25,6 +25,13 @@ test('names with accents or spaces still reach their page', async ({ page, reque
   await expect(page.getByRole('heading', { level: 1, name: 'LeBron James' })).toBeVisible();
 });
 
+test('no other site can show a page in a frame', async ({ request }) => {
+  for (const path of ['/', '/ask', '/signin', '/players/2544']) {
+    const headers = (await request.get(path)).headers();
+    expect([path, headers['content-security-policy'], headers['x-frame-options']]).toEqual([path, "frame-ancestors 'self'", 'SAMEORIGIN']);
+  }
+});
+
 test('the unfinished stats search is not public', async ({ page, request }) => {
   expect((await open(page, '/stats-search'))?.status()).toBe(404);
   expect(await (await request.get('/sitemap.xml')).text()).not.toContain('stats-search');

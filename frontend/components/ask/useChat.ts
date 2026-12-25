@@ -15,12 +15,13 @@ const UNREACHABLE = "ShAI could not be reached. Check your connection and try ag
 
 // The address says which chat is open: `q` is its first question and `c` its name in session
 // storage. A question without a `c` has not been asked yet. Asking gives it one, so a refresh
-// or the back button finds the chat instead of paying for the same answer again.
-export function useChat() {
+// or the back button finds the chat instead of paying for the same answer again. A question the
+// visitor did not ask themselves (see app/(main)/ask/page.tsx) waits in the box for them.
+export function useChat(mayAsk: boolean) {
   const params = useSearchParams();
   const asked = tidy(params.get("q"));
   const id = params.get("c") ?? "";
-  const [chat, setChat] = useState<Conversation>(() => (asked ? { id: "", turns: [newTurn(asked)] } : EMPTY));
+  const [chat, setChat] = useState<Conversation>(() => (asked && mayAsk ? { id: "", turns: [newTurn(asked)] } : EMPTY));
   // What the running request works on, ahead of what React has drawn.
   const current = useRef(chat);
   const request = useRef<AbortController | null>(null);
@@ -91,11 +92,11 @@ export function useChat() {
       stopRequest();
       const saved = id ? loadConversation(id) : null;
       if (saved) show(saved);
-      else if (asked) begin(asked);
+      else if (asked && mayAsk) begin(asked);
       else show(EMPTY);
     });
     return () => window.clearTimeout(timer);
-  }, [asked, begin, id, show, stopRequest]);
+  }, [asked, begin, id, mayAsk, show, stopRequest]);
 
   // Leaving in the middle of an answer keeps what there is of it, and stops the server.
   useEffect(() => {
@@ -114,6 +115,7 @@ export function useChat() {
   return {
     turns: chat.turns,
     isAnswering,
+    unasked: mayAsk ? "" : asked,
     // False when the question cannot be taken now, so the box keeps it.
     ask(raw: string): boolean {
       const question = tidy(raw);
