@@ -36,6 +36,7 @@ async def test_upstash_redis_client_uses_rest_commands():
             "INCR": 1,
             "EXPIRE": 1,
             "TTL": 60,
+            "EVAL": [1, 60],
         }
         return httpx.Response(200, json={"result": responses[operation]})
 
@@ -54,6 +55,7 @@ async def test_upstash_redis_client_uses_rest_commands():
     assert await client.incr("rl:key") == 1
     assert await client.expire("rl:key", 60) == 1
     assert await client.ttl("rl:key") == 60
+    assert await client.eval("return {1, 60}", 1, "rl:key") == [1, 60]
     await client.close()
 
     assert commands == [
@@ -64,6 +66,7 @@ async def test_upstash_redis_client_uses_rest_commands():
         ["INCR", "rl:key"],
         ["EXPIRE", "rl:key", "60"],
         ["TTL", "rl:key"],
+        ["EVAL", "return {1, 60}", "1", "rl:key"],
     ]
 
 
@@ -121,6 +124,21 @@ async def test_init_cache_uses_upstash_when_configured(monkeypatch: pytest.Monke
     assert captured["url"] == "https://nba-cache.upstash.io"
     assert captured["token"] == "rest-token"
     assert captured["pinged"] is True
+    assert captured["timeout"] == 0.5
 
     await cache.close()
     assert captured["closed"] is True
+
+
+@pytest.mark.asyncio
+async def test_memory_cache_drops_the_oldest_entries_and_can_forget_one(monkeypatch):
+    cache = InMemoryCacheBackend(Settings(_env_file=None))
+    monkeypatch.setattr(cache, "MAX_ENTRIES", 2, raising=False)
+    for key in ("a", "b", "a", "c"):  # Writing "a" again makes "b" the oldest.
+        await cache.set(key, key, ttl=60)
+    assert [await cache.get_stale(key) for key in ("a", "b", "c")] == ["a", None, "c"]
+    await cache.delete("a")
+    await cache.delete("never-stored")
+    assert await cache.get("a") is None
+    await cache.close()
+    assert await cache.get_stale("c") is None

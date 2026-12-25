@@ -6,8 +6,13 @@ if (typeof fetch !== "function") {
   process.exit(1);
 }
 
+const { spawn } = require("child_process");
+const { Pool } = require("pg");
 const { cache } = require("./cache");
+const { acquireCronLease } = require("./cron-lease");
+const { isFinalStatus } = require("./boxscore-coverage");
 const dns = require("dns");
+const path = require("path");
 
 // Prefer IPv4 to reduce intermittent `fetch failed` issues on dual-stack networks
 // (observed in GitHub Actions runners for stats.nba.com).
@@ -38,6 +43,12 @@ function toText(value) {
   if (value === undefined || value === null) return null;
   if (typeof value === "string") return value;
   return JSON.stringify(value);
+}
+
+function compactObject(value) {
+  return Object.fromEntries(
+    Object.entries(value || {}).filter(([, entry]) => entry !== undefined && entry !== null)
+  );
 }
 
 function seasonToYear(value) {
@@ -93,6 +104,20 @@ function cleanText(value) {
   return text;
 }
 
+function toDateText(value) {
+  const text = cleanText(value);
+  if (!text) return null;
+  return text.includes("T") ? text.split("T", 1)[0] : text;
+}
+
+function inferSeasonYear(value) {
+  const text = cleanText(value);
+  if (!text) return null;
+  const parsed = new Date(text);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return seasonToYear(getSeasonForDate(CONFIG.timeZone, parsed));
+}
+
 function buildSupportedSeasons({
   startYear = CONFIG.supportedSeasonStartYear,
   date = new Date(),
@@ -107,11 +132,8 @@ function buildSupportedSeasons({
 
 const CONFIG = {
   workerMode: process.env.WORKER_MODE || "cron",
-  apiBaseUrl: normalizeBaseUrl(process.env.BACKEND_API_BASE_URL || "http://localhost:8080"),
-  apiKey: process.env.BACKEND_API_KEY,
-  supabaseUrl: process.env.SUPABASE_URL,
-  supabaseKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
-  supabaseSchema: process.env.SUPABASE_SCHEMA || "public",
+  databaseUrl: process.env.DATABASE_URL,
+  databaseSchema: process.env.DATABASE_SCHEMA || "public",
   supportedSeasonStartYear: Number(process.env.SUPPORTED_SEASON_START_YEAR || 1996),
   seasonOverride: process.env.NBA_SEASON,
   historicSeasons: process.env.HISTORIC_SEASONS || "",
@@ -161,10 +183,7 @@ const CONFIG = {
   apiRetryBaseDelayMs: Number(process.env.API_RETRY_BASE_DELAY_MS || 750),
   statsRetryMax: Number(process.env.STATS_RETRY_MAX || process.env.API_RETRY_MAX || 4),
   statsTimeoutMs: Number(process.env.STATS_TIMEOUT_MS || 30000),
-  apiCircuitBreakerMaxFailures: Number(process.env.API_CIRCUIT_BREAKER_MAX_FAILURES || 5),
-  apiCircuitBreakerCooldownMs: Number(
-    process.env.API_CIRCUIT_BREAKER_COOLDOWN_MS || 5 * 60 * 1000
-  ),
+  statsTransport: process.env.STATS_TRANSPORT || "nba_api",
   gamesIntervalMs: Number(process.env.GAMES_INTERVAL_MS || 6 * 60 * 60 * 1000),
   livePollIntervalMs: Number(process.env.LIVE_GAMES_INTERVAL_MS || 5000),
   scoreboardIntervalMs: Number(process.env.SCOREBOARD_INTERVAL_MS || 10000),
@@ -200,10 +219,18 @@ const CONFIG = {
 };
 
 function validateConfig() {
-  if (!CONFIG.supabaseUrl || !CONFIG.supabaseKey) {
-    throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.");
+  if (!CONFIG.databaseUrl) {
+    throw new Error("DATABASE_URL is required.");
   }
 }
+
+const databasePool = CONFIG.databaseUrl
+  ? new Pool({ connectionString: CONFIG.databaseUrl, max: 5 })
+  : null;
+let databaseQuery = (...args) => {
+  if (!databasePool) throw new Error("DATABASE_URL is required.");
+  return databasePool.query(...args);
+};
 
 const NBA_STATS_HEADERS = {
   Accept: "application/json, text/plain, */*",
@@ -238,21 +265,28 @@ let cachedSeason = null;
 let cachedSeasonAt = 0;
 let cachedSupportedSeasons = null;
 let cachedSupportedSeasonsAt = 0;
-let requestQueue = Promise.resolve();
 let statsRequestQueue = Promise.resolve();
-let lastApiRequestAt = 0;
 let lastStatsRequestAt = 0;
-let apiCircuitOpenUntil = 0;
-let apiCircuitFailures = 0;
 const cacheStats = {
   writes: 0,
   failures: 0,
   lastLogAt: 0,
 };
 let cronBudget = null;
+let nbaApiBridge = null;
+let nbaApiBridgeReady = null;
+let nbaApiBridgeStdout = "";
+let nbaApiBridgeRequestId = 0;
+const nbaApiBridgePending = new Map();
 
 process.on("unhandledRejection", (reason) => {
-  console.error("Unhandled rejection", reason);
+  console.error("Unhandled rejection", formatErrorForLog(reason, { includeStack: true }));
+});
+
+process.on("exit", () => {
+  if (nbaApiBridge) {
+    nbaApiBridge.kill();
+  }
 });
 
 function log(message, extra) {
@@ -270,6 +304,33 @@ function logUpsert(table, count, extra) {
 
 function logDbWrite(action, table, details) {
   log(`DB ${action}`, { table, ...details });
+}
+
+function formatErrorForLog(error, options = {}) {
+  const { includeStack = false, maxCauseDepth = 1 } = options;
+  const source = error && typeof error === "object" ? error : null;
+  const details = compactObject({
+    error: String(error),
+    error_name: error instanceof Error ? error.name : null,
+    error_message: error instanceof Error ? error.message : null,
+    error_code: source?.code ?? null,
+    error_errno: source?.errno ?? null,
+    error_type: source?.type ?? null,
+    error_syscall: source?.syscall ?? null,
+    error_hostname: source?.hostname ?? null,
+    error_address: source?.address ?? null,
+    error_port: source?.port ?? null,
+  });
+  if (includeStack && error instanceof Error && error.stack) {
+    details.error_stack = error.stack;
+  }
+  if (maxCauseDepth > 0 && source?.cause) {
+    details.cause = formatErrorForLog(source.cause, {
+      includeStack,
+      maxCauseDepth: maxCauseDepth - 1,
+    });
+  }
+  return details;
 }
 
 function initCronBudget() {
@@ -389,18 +450,30 @@ function recordCacheWrite(ok) {
   }
 }
 
-async function writeCache(key, payload, ttlSeconds) {
+function sourceObservedAt(payload) {
+  if (Array.isArray(payload)) {
+    const times = payload.map(sourceObservedAt);
+    return times.length && times.every(Boolean) ? times.sort()[0] : null;
+  }
+  const value = payload?.observed_at;
+  return typeof value === "string" && Number.isFinite(Date.parse(value))
+    ? new Date(value).toISOString() : null;
+}
+
+async function writeCache(key, payload, ttlSeconds, observedAt = sourceObservedAt(payload)) {
   if (!cache) return;
   try {
     const staleTtl = Math.max(ttlSeconds, CONFIG.cacheStaleTtlSec);
     await Promise.all([
       cache.set(key, payload, { ex: ttlSeconds }),
       cache.set(`${key}:stale`, payload, { ex: staleTtl }),
+      cache.set(`${key}:observation:v1`, { observed_at: observedAt }, { ex: ttlSeconds }),
+      cache.set(`${key}:observation:v1:stale`, { observed_at: observedAt }, { ex: staleTtl }),
     ]);
     recordCacheWrite(true);
   } catch (error) {
     recordCacheWrite(false);
-    log("Redis cache write failed", { key, error: String(error) });
+    log("Redis cache write failed", { key, ...formatErrorForLog(error) });
   }
 }
 
@@ -409,7 +482,7 @@ async function deleteCacheKey(key) {
   try {
     await cache.del(key, `${key}:stale`);
   } catch (error) {
-    log("Redis cache delete failed", { key, error: String(error) });
+    log("Redis cache delete failed", { key, ...formatErrorForLog(error) });
   }
 }
 
@@ -429,14 +502,7 @@ async function invalidateCachePattern(pattern) {
       }
     } while (cursor !== "0");
   } catch (error) {
-    log("Redis cache invalidation failed", { pattern: match, error: String(error) });
-  }
-}
-
-class CircuitOpenError extends Error {
-  constructor(message) {
-    super(message);
-    this.name = "CircuitOpenError";
+    log("Redis cache invalidation failed", { pattern: match, ...formatErrorForLog(error) });
   }
 }
 
@@ -449,25 +515,6 @@ class CronBudgetError extends Error {
 
 function isCronBudgetError(error) {
   return error instanceof CronBudgetError || error?.name === "CronBudgetError";
-}
-
-function isCircuitOpen() {
-  return Date.now() < apiCircuitOpenUntil;
-}
-
-function recordApiSuccess() {
-  apiCircuitFailures = 0;
-}
-
-function recordApiFailure() {
-  apiCircuitFailures += 1;
-  if (apiCircuitFailures >= CONFIG.apiCircuitBreakerMaxFailures) {
-    apiCircuitFailures = 0;
-    apiCircuitOpenUntil = Date.now() + CONFIG.apiCircuitBreakerCooldownMs;
-    log("API circuit opened; cooling down", {
-      cooldown_ms: CONFIG.apiCircuitBreakerCooldownMs,
-    });
-  }
 }
 
 function formatDateInTZ(timeZone, date = new Date()) {
@@ -578,10 +625,6 @@ function normalizeConflictValue(value) {
   return value;
 }
 
-function isFinalStatus(status) {
-  return Boolean(status && /final/i.test(status));
-}
-
 function isLiveStatus(status) {
   if (!status) return false;
   const text = String(status).toLowerCase();
@@ -674,6 +717,7 @@ function mapGameRow(game, season) {
   if (!gameId) return null;
   return {
     game_id: gameId,
+    observed_at: game.observed_at ?? null,
     date: toText(game.date),
     start_time: toText(
       game.start_time ??
@@ -1075,39 +1119,6 @@ function applyRanks(rows, valueKey, rankKey, descending = true) {
   });
 }
 
-async function apiRequest(path) {
-  if (isCircuitOpen()) {
-    throw new CircuitOpenError("API circuit open; skipping request");
-  }
-  throwIfCronBudgetExceeded("api_request");
-  const url = path.startsWith("http") ? path : `${CONFIG.apiBaseUrl}${path}`;
-  const queued = requestQueue.then(async () => {
-    if (isCircuitOpen()) {
-      throw new CircuitOpenError("API circuit open; skipping request");
-    }
-    throwIfCronBudgetExceeded("api_request");
-    const waitMs = Math.max(0, CONFIG.apiMinIntervalMs - (Date.now() - lastApiRequestAt));
-    if (waitMs > 0) {
-      await sleep(waitMs);
-    }
-    lastApiRequestAt = Date.now();
-    return requestWithRetry(url);
-  }, async () => {
-    if (isCircuitOpen()) {
-      throw new CircuitOpenError("API circuit open; skipping request");
-    }
-    throwIfCronBudgetExceeded("api_request");
-    const waitMs = Math.max(0, CONFIG.apiMinIntervalMs - (Date.now() - lastApiRequestAt));
-    if (waitMs > 0) {
-      await sleep(waitMs);
-    }
-    lastApiRequestAt = Date.now();
-    return requestWithRetry(url);
-  });
-  requestQueue = queued.catch(() => {});
-  return queued;
-}
-
 async function statsRequest(url) {
   throwIfCronBudgetExceeded("stats_request");
   const queued = statsRequestQueue.then(async () => {
@@ -1139,61 +1150,152 @@ function computeRetryWaitMs(delay, retryAfterSeconds) {
   return Math.max(baseWaitMs, 30_000);
 }
 
-async function requestWithRetry(url) {
-  let attempt = 0;
-  let delay = CONFIG.apiRetryBaseDelayMs;
-  while (attempt <= CONFIG.apiRetryMax) {
-    throwIfCronBudgetExceeded("api_request");
-    let response;
-    try {
-      response = await fetch(url, {
-        headers: {
-          "x-api-key": CONFIG.apiKey,
-        },
-      });
-    } catch (error) {
-      if (attempt >= CONFIG.apiRetryMax) {
-        recordApiFailure();
-        throw new Error(`API request failed: ${String(error)}`);
-      }
-      const waitMs = computeRetryWaitMs(delay);
-      log("API request failed; backing off", {
-        error: String(error),
-        wait_ms: waitMs,
-      });
-      await sleep(waitMs);
-      delay *= 2;
-      attempt += 1;
-      continue;
-    }
-    if (response.ok) {
-      const payload = await response.json();
-      if (!payload || !payload.ok) {
-        throw new Error(`API error: ${JSON.stringify(payload)}`);
-      }
-      recordApiSuccess();
-      return payload;
-    }
-    const body = await response.text();
-    const retryable = response.status === 429 || response.status >= 500;
-    if (!retryable) {
-      throw new Error(`API ${response.status}: ${body}`);
-    }
-    if (attempt >= CONFIG.apiRetryMax) {
-      recordApiFailure();
-      throw new Error(`API ${response.status}: ${body}`);
-    }
-    const retryAfter = Number(response.headers.get("retry-after"));
-    const waitMs = computeRetryWaitMs(delay, retryAfter);
-    log("API request throttled; backing off", {
-      status: response.status,
-      wait_ms: waitMs,
-    });
-    await sleep(waitMs);
-    delay *= 2;
-    attempt += 1;
+function parseStatsEndpointUrl(url) {
+  const parsed = new URL(url);
+  const endpoint = parsed.pathname.split("/").filter(Boolean).at(-1);
+  if (!endpoint) {
+    throw new Error(`Unable to determine stats endpoint from URL: ${url}`);
   }
-  throw new Error("API request failed after retries");
+  return {
+    endpoint,
+    parameters: Object.fromEntries(parsed.searchParams.entries()),
+  };
+}
+
+function rejectPendingNbaApiBridgeRequests(error) {
+  const pending = Array.from(nbaApiBridgePending.values());
+  nbaApiBridgePending.clear();
+  pending.forEach(({ reject }) => reject(error));
+}
+
+function handleNbaApiBridgeLine(line) {
+  let message = null;
+  try {
+    message = JSON.parse(line);
+  } catch (error) {
+    log("nba_api bridge emitted invalid JSON", {
+      line,
+      ...formatErrorForLog(error),
+    });
+    return;
+  }
+  if (message.ready) {
+    return;
+  }
+  const pending = nbaApiBridgePending.get(message.id);
+  if (!pending) {
+    return;
+  }
+  nbaApiBridgePending.delete(message.id);
+  if (message.ok) {
+    pending.resolve(message.data);
+  } else {
+    pending.reject(new Error(message.error || "nba_api bridge request failed"));
+  }
+}
+
+async function ensureNbaApiBridge() {
+  if (nbaApiBridge && nbaApiBridgeReady) {
+    return nbaApiBridgeReady;
+  }
+  const scriptPath = path.join(__dirname, "nba_api_bridge.py");
+  nbaApiBridgeStdout = "";
+  nbaApiBridge = spawn(process.env.PYTHON_BIN || "python3", [scriptPath], {
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  nbaApiBridge.stdout.setEncoding("utf8");
+  nbaApiBridge.stderr.setEncoding("utf8");
+  nbaApiBridgeReady = new Promise((resolve, reject) => {
+    let settled = false;
+    let stderr = "";
+
+    const settleError = (error) => {
+      if (!settled) {
+        settled = true;
+        reject(error);
+      }
+      rejectPendingNbaApiBridgeRequests(error);
+      nbaApiBridge = null;
+      nbaApiBridgeReady = null;
+    };
+
+    nbaApiBridge.stdout.on("data", (chunk) => {
+      nbaApiBridgeStdout += chunk;
+      let newlineIndex = nbaApiBridgeStdout.indexOf("\n");
+      while (newlineIndex !== -1) {
+        const line = nbaApiBridgeStdout.slice(0, newlineIndex).trim();
+        nbaApiBridgeStdout = nbaApiBridgeStdout.slice(newlineIndex + 1);
+        if (line) {
+          if (!settled) {
+            try {
+              const message = JSON.parse(line);
+              if (message.ready) {
+                settled = true;
+                resolve();
+              } else {
+                handleNbaApiBridgeLine(line);
+              }
+            } catch (error) {
+              settleError(
+                new Error(`nba_api bridge startup produced invalid output: ${line}`)
+              );
+            }
+          } else {
+            handleNbaApiBridgeLine(line);
+          }
+        }
+        newlineIndex = nbaApiBridgeStdout.indexOf("\n");
+      }
+    });
+
+    nbaApiBridge.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+
+    nbaApiBridge.once("error", (error) => {
+      settleError(error);
+    });
+
+    nbaApiBridge.once("exit", (code, signal) => {
+      const details = compactObject({
+        code,
+        signal,
+        stderr: stderr.trim() || null,
+      });
+      const message = `nba_api bridge exited unexpectedly: ${JSON.stringify(details)}`;
+      settleError(new Error(message));
+    });
+  });
+  return nbaApiBridgeReady;
+}
+
+async function nbaApiStatsRequest(url) {
+  return nbaApiBridgeRequest({
+    op: "stats_url",
+    url,
+    timeout_ms: CONFIG.statsTimeoutMs,
+  });
+}
+
+async function nbaApiBridgeRequest(payload) {
+  await ensureNbaApiBridge();
+  if (!nbaApiBridge) {
+    throw new Error("nba_api bridge unavailable");
+  }
+  const requestId = ++nbaApiBridgeRequestId;
+  return new Promise((resolve, reject) => {
+    nbaApiBridgePending.set(requestId, { resolve, reject });
+    const message = {
+      ...payload,
+      id: requestId,
+    };
+    try {
+      nbaApiBridge.stdin.write(`${JSON.stringify(message)}\n`);
+    } catch (error) {
+      nbaApiBridgePending.delete(requestId);
+      reject(error);
+    }
+  });
 }
 
 async function statsRequestWithRetry(url) {
@@ -1204,51 +1306,39 @@ async function statsRequestWithRetry(url) {
     : CONFIG.apiRetryMax;
   while (attempt <= maxAttempts) {
     throwIfCronBudgetExceeded("stats_request");
-    let response;
     try {
-      response = await fetch(url, {
-        headers: NBA_STATS_HEADERS,
-        signal:
-          typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-            ? AbortSignal.timeout(CONFIG.statsTimeoutMs)
-            : undefined,
-      });
+      if (CONFIG.statsTransport === "fetch") {
+        const response = await fetch(url, {
+          headers: NBA_STATS_HEADERS,
+          signal:
+            typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+              ? AbortSignal.timeout(CONFIG.statsTimeoutMs)
+              : undefined,
+        });
+        if (response.ok) {
+          return response.json();
+        }
+        const body = await response.text();
+        throw new Error(`NBA stats ${response.status} (${url}): ${body}`);
+      }
+      return await nbaApiStatsRequest(url);
     } catch (error) {
       if (attempt >= maxAttempts) {
         throw new Error(`NBA stats request failed (${url}): ${String(error)}`);
       }
       const waitMs = computeRetryWaitMs(delay);
       log("NBA stats request failed; backing off", {
-        error: String(error),
-        wait_ms: waitMs,
         url,
+        attempt: attempt + 1,
+        max_attempts: maxAttempts + 1,
+        wait_ms: waitMs,
+        ...formatErrorForLog(error),
       });
       await sleep(waitMs);
       delay *= 2;
       attempt += 1;
       continue;
     }
-    if (response.ok) {
-      return response.json();
-    }
-    const body = await response.text();
-    const retryable = response.status === 429 || response.status >= 500;
-    if (!retryable) {
-      throw new Error(`NBA stats ${response.status} (${url}): ${body}`);
-    }
-    if (attempt >= maxAttempts) {
-      throw new Error(`NBA stats ${response.status} (${url}): ${body}`);
-    }
-    const retryAfter = Number(response.headers.get("retry-after"));
-    const waitMs = computeRetryWaitMs(delay, retryAfter);
-    log("NBA stats request throttled; backing off", {
-      status: response.status,
-      wait_ms: waitMs,
-      url,
-    });
-    await sleep(waitMs);
-    delay *= 2;
-    attempt += 1;
   }
   throw new Error("NBA stats request failed after retries");
 }
@@ -1275,24 +1365,65 @@ function shouldRecordIngestionState(table) {
   return Boolean(table && table !== "ingestion_state");
 }
 
-async function supabaseInsertRaw(table, rows) {
-  if (!rows || rows.length === 0) return;
-  const url = new URL(`${CONFIG.supabaseUrl}/rest/v1/${table}`);
-  const response = await fetch(url.toString(), {
-    method: "POST",
-    headers: {
-      apikey: CONFIG.supabaseKey,
-      Authorization: `Bearer ${CONFIG.supabaseKey}`,
-      "Content-Type": "application/json",
-      "Content-Profile": CONFIG.supabaseSchema,
-      Prefer: "return=minimal",
-    },
-    body: JSON.stringify(rows),
-  });
-  if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Supabase ${table} insert failed: ${response.status} ${body}`);
+function sqlIdentifier(value) {
+  if (!/^[a-z_][a-z0-9_]*$/.test(value || "")) {
+    throw new Error(`Invalid SQL identifier: ${String(value)}`);
   }
+  return `"${value}"`;
+}
+
+function sqlTable(table) {
+  return `${sqlIdentifier(CONFIG.databaseSchema)}.${sqlIdentifier(table)}`;
+}
+
+function buildWhere(filters = {}, values = []) {
+  const clauses = [];
+  for (const [column, expression] of Object.entries(filters)) {
+    if (["select", "order", "limit", "offset"].includes(column)) continue;
+    const [operator, ...rest] = String(expression).split(".");
+    const rawValue = rest.join(".");
+    const operators = { eq: "=", neq: "<>", gt: ">", gte: ">=", lt: "<", lte: "<=" };
+    if (!operators[operator]) throw new Error(`Unsupported database filter: ${expression}`);
+    values.push(rawValue);
+    clauses.push(`${sqlIdentifier(column)}::text ${operators[operator]} $${values.length}`);
+  }
+  return clauses.length ? ` WHERE ${clauses.join(" AND ")}` : "";
+}
+
+async function insertRows(table, rows, onConflict = null) {
+  if (!databasePool || !rows || rows.length === 0) return;
+  const client = await databasePool.connect();
+  try {
+    await client.query("BEGIN");
+    for (const row of rows) {
+      const columns = Object.keys(row);
+      const columnSql = columns.map(sqlIdentifier).join(", ");
+      const placeholders = columns.map((_, index) => `$${index + 1}`).join(", ");
+      let conflictSql = "";
+      if (onConflict) {
+        const conflictColumns = onConflict.split(",").map((column) => column.trim());
+        const updates = columns.filter((column) => !conflictColumns.includes(column));
+        const action = updates.length
+          ? `DO UPDATE SET ${updates.map((column) => `${sqlIdentifier(column)} = EXCLUDED.${sqlIdentifier(column)}`).join(", ")}`
+          : "DO NOTHING";
+        conflictSql = ` ON CONFLICT (${conflictColumns.map(sqlIdentifier).join(", ")}) ${action}`;
+      }
+      await client.query(
+        `INSERT INTO ${sqlTable(table)} (${columnSql}) VALUES (${placeholders})${conflictSql}`,
+        columns.map((column) => row[column])
+      );
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function supabaseInsertRaw(table, rows) {
+  await insertRows(table, rows);
   logDbWrite("insert", table, { count: rows.length });
 }
 
@@ -1308,10 +1439,10 @@ async function supabaseInsert(table, rows, options = {}) {
       await updateIngestionState(table, "ok", cursor, null);
     }
   } catch (error) {
-    log("Supabase insert failed", {
+    log("Database insert failed", {
       table,
       count: Array.isArray(rows) ? rows.length : 0,
-      error: String(error),
+      ...formatErrorForLog(error),
     });
     if (recordState) {
       await updateIngestionState(table, "failed", cursor, String(error));
@@ -1321,25 +1452,11 @@ async function supabaseInsert(table, rows, options = {}) {
 }
 
 async function supabaseDeleteRaw(table, filters) {
-  const url = new URL(`${CONFIG.supabaseUrl}/rest/v1/${table}`);
-  Object.entries(filters || {}).forEach(([key, value]) => {
-    if (value !== undefined && value !== null) {
-      url.searchParams.set(key, String(value));
-    }
-  });
-  const response = await fetch(url.toString(), {
-    method: "DELETE",
-    headers: {
-      apikey: CONFIG.supabaseKey,
-      Authorization: `Bearer ${CONFIG.supabaseKey}`,
-      "Content-Profile": CONFIG.supabaseSchema,
-      Prefer: "return=minimal",
-    },
-  });
-  if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Supabase ${table} delete failed: ${response.status} ${body}`);
-  }
+  if (!databasePool) throw new Error("DATABASE_URL is required.");
+  const values = [];
+  const where = buildWhere(filters, values);
+  if (!where) throw new Error("Refusing to delete without filters.");
+  await databasePool.query(`DELETE FROM ${sqlTable(table)}${where}`, values);
   logDbWrite("delete", table, { filters: filters || {} });
 }
 
@@ -1355,10 +1472,10 @@ async function supabaseDelete(table, filters, options = {}) {
       await updateIngestionState(table, "ok", cursor, null);
     }
   } catch (error) {
-    log("Supabase delete failed", {
+    log("Database delete failed", {
       table,
       filters,
-      error: String(error),
+      ...formatErrorForLog(error),
     });
     if (recordState) {
       await updateIngestionState(table, "failed", cursor, String(error));
@@ -1367,45 +1484,41 @@ async function supabaseDelete(table, filters, options = {}) {
   }
 }
 
-function isNoUniqueConstraintError(error) {
+function isMissingRpcFunctionError(error) {
   const message = String(error || "");
   return (
-    message.includes("\"code\":\"42P10\"") ||
-    message.includes("no unique or exclusion constraint matching the ON CONFLICT specification")
+    message.includes("does not exist") ||
+    message.includes("undefined_function") ||
+    message.includes("PGRST202")
   );
-}
-
-function isCircuitOpenError(error) {
-  return error instanceof CircuitOpenError || String(error).includes("API circuit open");
 }
 
 async function supabaseUpsertRaw(table, rows, onConflict) {
   if (!rows || rows.length === 0) return;
   const payload = dedupeRowsForConflict(rows, onConflict);
   if (!payload || payload.length === 0) return;
-  const url = new URL(`${CONFIG.supabaseUrl}/rest/v1/${table}`);
-  if (onConflict) {
-    url.searchParams.set("on_conflict", onConflict);
-  }
-  const response = await fetch(url.toString(), {
-    method: "POST",
-    headers: {
-      apikey: CONFIG.supabaseKey,
-      Authorization: `Bearer ${CONFIG.supabaseKey}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates",
-      "Content-Profile": CONFIG.supabaseSchema,
-    },
-    body: JSON.stringify(payload),
-  });
-  if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Supabase ${table} upsert failed: ${response.status} ${body}`);
-  }
+  await insertRows(table, payload, onConflict);
   logDbWrite("upsert", table, {
     count: payload.length,
     on_conflict: onConflict || null,
   });
+}
+
+async function supabaseRpc(functionName, payload = {}) {
+  sqlIdentifier(functionName);
+  const entries = Object.entries(payload);
+  const argumentsSql = entries
+    .map(([name], index) => `${sqlIdentifier(name)} => $${index + 1}::jsonb`)
+    .join(", ");
+  const values = entries.map(([, value]) => JSON.stringify(value));
+  const response = await databaseQuery(
+    `SELECT ${sqlIdentifier(CONFIG.databaseSchema)}.${sqlIdentifier(functionName)}(${argumentsSql}) AS result`,
+    values
+  );
+  logDbWrite("rpc", functionName, {
+    keys: Object.keys(payload || {}),
+  });
+  return response.rows[0]?.result ?? null;
 }
 
 async function supabaseUpsert(table, rows, onConflict, options = {}) {
@@ -1425,7 +1538,7 @@ async function supabaseUpsert(table, rows, onConflict, options = {}) {
       message.includes("\"code\":\"21000\"") ||
       message.includes("ON CONFLICT DO UPDATE command cannot affect row a second time");
     if (isDuplicateConflict && Array.isArray(rows) && rows.length > 1) {
-      log("Supabase upsert conflict detected; retrying rows individually", {
+      log("Database upsert conflict detected; retrying rows individually", {
         table,
         count: rows.length,
       });
@@ -1437,11 +1550,11 @@ async function supabaseUpsert(table, rows, onConflict, options = {}) {
       }
       return;
     }
-    log("Supabase upsert failed", {
+    log("Database upsert failed", {
       table,
       on_conflict: onConflict || null,
       count: Array.isArray(rows) ? rows.length : 0,
-      error: message,
+      ...formatErrorForLog(error),
     });
     if (recordState) {
       await updateIngestionState(table, "failed", cursor, message);
@@ -1458,6 +1571,7 @@ async function writeApiSnapshot(cacheKeyValue, payload) {
         cache_key: cacheKeyValue,
         payload: JSON.stringify(payload),
         updated_at: new Date().toISOString(),
+        observed_at: sourceObservedAt(payload),
       },
     ],
     "cache_key",
@@ -1466,24 +1580,29 @@ async function writeApiSnapshot(cacheKeyValue, payload) {
 }
 
 async function supabaseSelect(table, query) {
-  const url = new URL(`${CONFIG.supabaseUrl}/rest/v1/${table}`);
-  Object.entries(query).forEach(([key, value]) => {
-    if (value !== undefined && value !== null) {
-      url.searchParams.set(key, String(value));
-    }
-  });
-  const response = await fetch(url.toString(), {
-    headers: {
-      apikey: CONFIG.supabaseKey,
-      Authorization: `Bearer ${CONFIG.supabaseKey}`,
-      "Accept-Profile": CONFIG.supabaseSchema,
-    },
-  });
-  if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Supabase ${table} select failed: ${response.status} ${body}`);
+  if (!databasePool) throw new Error("DATABASE_URL is required.");
+  const columns = String(query.select || "*")
+    .split(",")
+    .map((column) => column.trim())
+    .filter(Boolean);
+  const selectSql = columns.length === 1 && columns[0] === "*"
+    ? "*"
+    : columns.map(sqlIdentifier).join(", ");
+  const values = [];
+  let sql = `SELECT ${selectSql} FROM ${sqlTable(table)}${buildWhere(query, values)}`;
+  if (query.order) {
+    const [column, direction] = String(query.order).split(".");
+    sql += ` ORDER BY ${sqlIdentifier(column)} ${direction === "desc" ? "DESC" : "ASC"}`;
   }
-  return response.json();
+  if (query.limit !== undefined) {
+    values.push(Number(query.limit));
+    sql += ` LIMIT $${values.length}`;
+  }
+  if (query.offset !== undefined) {
+    values.push(Number(query.offset));
+    sql += ` OFFSET $${values.length}`;
+  }
+  return (await databasePool.query(sql, values)).rows;
 }
 
 async function supabaseSelectAll(table, query, pageSize = 1000) {
@@ -1526,7 +1645,7 @@ async function updateIngestionState(entity, status, cursor, errorMessage) {
 
 async function getIngestionState(entity) {
   const rows = await supabaseSelect("ingestion_state", {
-    select: "last_success_at,last_cursor",
+    select: "last_success_at,last_attempt_at,last_cursor",
     source: "eq.nba_api",
     entity: `eq.${entity}`,
     limit: 1,
@@ -1807,7 +1926,29 @@ async function fetchFranchiseHistory() {
   return extractResultSetRows(payload, "FranchiseHistory");
 }
 
+async function fetchStaticPlayers() {
+  const rows = await nbaApiBridgeRequest({ op: "static_players" });
+  return (rows || []).map((row) => ({
+    PERSON_ID: row.id,
+    DISPLAY_FIRST_LAST: row.full_name,
+    FIRST_NAME: row.first_name,
+    LAST_NAME: row.last_name,
+    ROSTERSTATUS: row.is_active ? "Active" : "Inactive",
+  }));
+}
+
 async function fetchCommonAllPlayers(season) {
+  try {
+    const players = await fetchStaticPlayers();
+    if (players.length) {
+      return players;
+    }
+  } catch (error) {
+    log("Static nba_api player directory fetch failed; falling back to stats endpoint", {
+      season,
+      ...formatErrorForLog(error),
+    });
+  }
   const url = new URL("https://stats.nba.com/stats/commonallplayers");
   url.searchParams.set("IsOnlyCurrentSeason", "0");
   url.searchParams.set("LeagueID", "00");
@@ -1867,6 +2008,8 @@ async function fetchLeagueLeadersRows(
 ) {
   const url = new URL("https://stats.nba.com/stats/leagueleaders");
   url.searchParams.set("LeagueID", "00");
+  url.searchParams.set("Scope", "S");
+  url.searchParams.set("ActiveFlag", "");
   url.searchParams.set("Season", season);
   url.searchParams.set("SeasonType", seasonType);
   url.searchParams.set("PerMode", perMode);
@@ -1875,7 +2018,32 @@ async function fetchLeagueLeadersRows(
   return extractResultSetRows(payload, "LeagueLeaders");
 }
 
+async function fetchStaticTeams() {
+  const rows = await nbaApiBridgeRequest({ op: "static_teams" });
+  return (rows || []).map((row) => ({
+    id: row.id,
+    team_id: row.id,
+    abbreviation: row.abbreviation,
+    // `row.city` is where the arena is, which is San Francisco for the Golden State Warriors.
+    city: row.full_name.slice(0, -row.nickname.length).trim(),
+    name: row.nickname,
+    conference: null,
+    division: null,
+  }));
+}
+
 async function fetchTeamsForSeason(season) {
+  try {
+    const teams = await fetchStaticTeams();
+    if (teams.length) {
+      return teams;
+    }
+  } catch (error) {
+    log("Static nba_api team directory fetch failed; falling back to stats endpoints", {
+      season,
+      ...formatErrorForLog(error),
+    });
+  }
   const seasonYear = seasonToYear(season);
   const [teamYears, historyRows] = await Promise.all([
     fetchCommonTeamYears(),
@@ -1982,7 +2150,49 @@ function normalizeGameFinderRows(rows, season) {
   );
 }
 
+function normalizeLiveScoreboardGame(game, season) {
+  const homeTeam = game?.homeTeam || {};
+  const awayTeam = game?.awayTeam || {};
+  const gameDate =
+    normalizeGameDate(game?.gameEt || game?.gameTimeUTC, CONFIG.timeZone) ||
+    formatDateInTZ(CONFIG.timeZone);
+  return {
+    game_id: cleanText(game?.gameId),
+    date: gameDate,
+    start_time: toText(game?.gameTimeUTC || game?.gameEt),
+    home_team_id: toInteger(homeTeam.teamId),
+    home_team_name: cleanText(homeTeam.teamName),
+    home_team_score: toInteger(homeTeam.score) ?? 0,
+    away_team_id: toInteger(awayTeam.teamId),
+    away_team_name: cleanText(awayTeam.teamName),
+    away_team_score: toInteger(awayTeam.score) ?? 0,
+    season,
+    status: cleanText(game?.gameStatusText),
+  };
+}
+
+async function fetchLiveScoreboardGames(season) {
+  const observedAt = new Date().toISOString();
+  const payload = await nbaApiBridgeRequest({ op: "live_scoreboard" });
+  const games = (payload?.scoreboard?.games || [])
+    .map((game) => ({ ...normalizeLiveScoreboardGame(game, season), observed_at: observedAt }))
+    .filter((row) => row.game_id && row.home_team_id !== null && row.away_team_id !== null);
+  return games;
+}
+
 async function fetchGamesFromStats(season, { dateFrom, dateTo } = {}) {
+  const today = formatDateInTZ(CONFIG.timeZone);
+  if (dateFrom && dateTo && dateFrom === today && dateTo === today) {
+    try {
+      return await fetchLiveScoreboardGames(season);
+    } catch (error) {
+      log("nba_api live scoreboard fetch failed; falling back to stats endpoint", {
+        season,
+        date: today,
+        ...formatErrorForLog(error),
+      });
+    }
+  }
   const url = new URL("https://stats.nba.com/stats/leaguegamefinder");
   const params = {
     LeagueID: "00",
@@ -1995,52 +2205,14 @@ async function fetchGamesFromStats(season, { dateFrom, dateTo } = {}) {
   Object.entries(params).forEach(([key, value]) => {
     url.searchParams.set(key, String(value ?? ""));
   });
+  const observedAt = new Date().toISOString();
   const payload = await statsRequest(url.toString());
   const rows = extractResultSetRows(payload, "LeagueGameFinder");
-  return normalizeGameFinderRows(rows, season);
-}
-
-async function fetchGamesFromApi(season, { dateFrom, dateTo } = {}) {
-  let page = 1;
-  const pageSize = 200;
-  const games = [];
-  const baseParams = new URLSearchParams();
-  baseParams.set("season", season);
-  if (dateFrom) baseParams.set("date_from", dateFrom);
-  if (dateTo) baseParams.set("date_to", dateTo);
-
-  while (true) {
-    throwIfCronBudgetExceeded("games_api_page");
-    const params = new URLSearchParams(baseParams);
-    params.set("page", String(page));
-    params.set("page_size", String(pageSize));
-    const payload = await apiRequest(`/v1/games?${params.toString()}`);
-    const rows = payload.data || [];
-    for (const row of rows) {
-      if (row && (row.game_id || row.GAME_ID)) {
-        games.push(row);
-      }
-    }
-    const nextPage = payload.meta?.pagination?.next;
-    if (!nextPage) break;
-    page = nextPage;
-  }
-
-  return games;
+  return normalizeGameFinderRows(rows, season).map((game) => ({ ...game, observed_at: observedAt }));
 }
 
 async function fetchGames(season, { dateFrom, dateTo } = {}) {
-  try {
-    return await fetchGamesFromApi(season, { dateFrom, dateTo });
-  } catch (error) {
-    log("API games fetch failed; falling back to stats.nba.com", {
-      season,
-      date_from: dateFrom ?? null,
-      date_to: dateTo ?? null,
-      error: String(error),
-    });
-    return fetchGamesFromStats(season, { dateFrom, dateTo });
-  }
+  return fetchGamesFromStats(season, { dateFrom, dateTo });
 }
 
 async function loadGamesForSeason(season) {
@@ -2056,6 +2228,72 @@ async function loadGamesForSeason(season) {
     return rows;
   }
   return fetchGames(season);
+}
+
+async function loadStoredGamesForSeason(season) {
+  const seasonYear = seasonToYear(season);
+  const query = {
+    select:
+      "game_id,observed_at,date,start_time,home_team_id,home_team_name,home_team_score,away_team_id,away_team_name,away_team_score,season",
+  };
+  if (seasonYear !== null && seasonYear !== undefined) {
+    query.season = `eq.${seasonYear}`;
+  }
+  return supabaseSelectAll("games", query);
+}
+
+function filterGamesByDateRange(rows, dateFrom, dateTo) {
+  return (rows || []).filter((row) => {
+    const gameDate = normalizeGameDate(row?.date, CONFIG.timeZone);
+    if (!gameDate) return false;
+    if (dateFrom && gameDate < dateFrom) return false;
+    if (dateTo && gameDate > dateTo) return false;
+    return true;
+  });
+}
+
+async function fetchGamesForRecentWindow(season, { dateFrom, dateTo } = {}) {
+  const merged = new Map();
+  try {
+    const storedGames = await loadStoredGamesForSeason(season);
+    for (const game of filterGamesByDateRange(storedGames, dateFrom, dateTo)) {
+      if (game?.game_id) {
+        merged.set(game.game_id, game);
+      }
+    }
+  } catch (error) {
+    log("Stored games fetch failed; falling back to upstream for recent window", {
+      season,
+      date_from: dateFrom ?? null,
+      date_to: dateTo ?? null,
+      ...formatErrorForLog(error),
+    });
+  }
+
+  const today = formatDateInTZ(CONFIG.timeZone);
+  if ((!dateFrom || dateFrom <= today) && (!dateTo || dateTo >= today)) {
+    try {
+      const liveGames = await fetchLiveScoreboardGames(season);
+      for (const game of liveGames) {
+        if (game?.game_id) {
+          merged.set(game.game_id, game);
+        }
+      }
+    } catch (error) {
+      log("Live scoreboard fetch failed during recent window load", {
+        season,
+        date_from: dateFrom ?? null,
+        date_to: dateTo ?? null,
+        ...formatErrorForLog(error),
+      });
+    }
+  }
+
+  if (merged.size > 0) {
+    return Array.from(merged.values());
+  }
+
+  return fetchGames(season, { dateFrom, dateTo });
 }
 
 async function fetchBoxscoreAdvancedTeamStats(gameId) {
@@ -2406,7 +2644,7 @@ async function refreshPlayerBioStats() {
         await refreshPlayerBioStatsForSeason(season);
       } catch (error) {
         errors.push({ season, error: String(error) });
-        log("players_bio season failed", { season, error: String(error) });
+        log("players_bio season failed", { season, ...formatErrorForLog(error) });
       }
     }
     if (errors.length) {
@@ -2577,11 +2815,12 @@ async function refreshTeamDetails() {
     await runWithConcurrency(teams, CONFIG.boxscoreConcurrency, async (team) => {
       const payload = await fetchTeamDetailsPayload(team.id);
       const detail = normalizeTeamDetailsPayload(payload, team.id);
-      const row = mapTeamDetailRow(detail, team.id);
+      const teamId = team.id ?? team.team_id;
+      const row = mapTeamDetailRow(detail, teamId);
       if (row && row.team_id) {
         await supabaseUpsert("team_details", [row], "team_id");
         await writeCache(
-          CacheKeys.teamDetails(team.id),
+          CacheKeys.teamDetails(teamId),
           detail,
           CONFIG.cacheTtlTeamDetailsSec
         );
@@ -2739,7 +2978,7 @@ async function refreshPlayerSeasonStats() {
         await refreshPlayerSeasonStatsForSeason(season);
       } catch (error) {
         errors.push({ season, error: String(error) });
-        log("player_season_stats season failed", { season, error: String(error) });
+        log("player_season_stats season failed", { season, ...formatErrorForLog(error) });
       }
     }
     if (errors.length) {
@@ -2970,7 +3209,7 @@ async function fetchBoxscoreFromStats(gameId) {
   } catch (error) {
     log("Failed to refresh boxscore advanced players from stats.nba.com", {
       game_id: gameId,
-      error: String(error),
+      ...formatErrorForLog(error),
     });
   }
 
@@ -3138,20 +3377,22 @@ async function fetchBoxscoreFromCdn(gameId) {
 }
 
 async function fetchBoxscore(gameId) {
+  const observedAt = new Date().toISOString();
   try {
-    return await fetchBoxscoreFromStats(gameId);
+    return { ...await fetchBoxscoreFromStats(gameId), observed_at: observedAt };
   } catch (error) {
     log("Stats boxscore fetch failed; falling back to CDN", {
       game_id: gameId,
-      error: String(error),
+      ...formatErrorForLog(error),
     });
-    return fetchBoxscoreFromCdn(gameId);
+    return { ...await fetchBoxscoreFromCdn(gameId), observed_at: observedAt };
   }
 }
 
 function toBoxscoreRow(boxscore) {
   return {
     game_id: boxscore.game_id,
+    observed_at: boxscore.observed_at ?? null,
     status: boxscore.status || "unknown",
     game_date: toText(boxscore.game_date),
     start_time: toText(boxscore.start_time),
@@ -3265,52 +3506,55 @@ function toBoxscorePlayers(boxscore) {
   return combined;
 }
 
-async function upsertBoxscore(boxscore) {
-  await supabaseUpsert("boxscores", [toBoxscoreRow(boxscore)], "game_id");
-  const players = toBoxscorePlayers(boxscore);
-  if (players.length) {
-    try {
-      const chunks = chunkArray(players, CONFIG.upsertChunkSize);
-      for (const chunk of chunks) {
-        await supabaseUpsert("boxscore_players", chunk, "game_id,player_id");
-      }
-    } catch (error) {
-      if (!isNoUniqueConstraintError(error)) {
-        throw error;
-      }
-      log("boxscore_players missing unique constraint; replacing rows instead", {
-        game_id: boxscore.game_id,
-        count: players.length,
-      });
-      await supabaseDelete("boxscore_players", {
-        game_id: `eq.${boxscore.game_id}`,
-      });
-      const chunks = chunkArray(players, CONFIG.upsertChunkSize);
-      for (const chunk of chunks) {
-        await supabaseInsert("boxscore_players", chunk);
-      }
+function buildGameSnapshotGameRow(boxscore) {
+  const homeTeam = boxscore?.home_team || {};
+  const awayTeam = boxscore?.away_team || {};
+  const gameDate = toDateText(boxscore?.game_date ?? boxscore?.start_time);
+  return compactObject({
+    game_id: cleanText(boxscore?.game_id),
+    observed_at: boxscore?.observed_at ?? null,
+    date: gameDate,
+    start_time: toText(boxscore?.start_time),
+    home_team_id: toInteger(homeTeam.team_id),
+    home_team_name: cleanText(homeTeam.team_name),
+    home_team_score: toInteger(homeTeam.score),
+    away_team_id: toInteger(awayTeam.team_id),
+    away_team_name: cleanText(awayTeam.team_name),
+    away_team_score: toInteger(awayTeam.score),
+    season: inferSeasonYear(gameDate),
+  });
+}
+
+function buildGameSnapshotPayload(boxscore) {
+  return {
+    p_game: buildGameSnapshotGameRow(boxscore),
+    p_boxscore: toBoxscoreRow(boxscore),
+    p_players: toBoxscorePlayers(boxscore),
+  };
+}
+
+async function publishGameSnapshot(boxscore) {
+  const payload = buildGameSnapshotPayload(boxscore);
+  try {
+    const result = await supabaseRpc("publish_game_snapshot", payload);
+    if (result && typeof result.players_upserted === "number") {
+      return result.players_upserted;
     }
+    return payload.p_players.length;
+  } catch (error) {
+    if (!isMissingRpcFunctionError(error)) {
+      throw error;
+    }
+    throw new Error(
+      "publish_game_snapshot RPC unavailable; apply the database ingestion migration before running the worker",
+      { cause: error }
+    );
   }
-  return players.length;
 }
 
 async function updateBoxscoreForGame(gameId) {
   const boxscore = await fetchBoxscore(gameId);
-  const playersCount = await upsertBoxscore(boxscore);
-  const startTime = toText(boxscore.start_time);
-  if (startTime) {
-    await supabaseUpsert(
-      "games",
-      [
-        {
-          game_id: boxscore.game_id,
-          start_time: startTime,
-        },
-      ],
-      "game_id",
-      { recordState: false }
-    );
-  }
+  const playersCount = await publishGameSnapshot(boxscore);
   const status = boxscore.status || null;
   const boxscoreTtl = isLiveStatus(status)
     ? CONFIG.cacheTtlBoxscoreLiveSec
@@ -3374,7 +3618,7 @@ async function refreshRecentBoxscores({ lookbackDays, entity = "boxscores" } = {
   const dateTo = formatDateInTZ(CONFIG.timeZone, endDate);
   await withIngestionState(entity, async () => {
     throwIfCronBudgetExceeded("boxscores_page");
-    const games = await fetchGamesFromStats(season, { dateFrom, dateTo });
+    const games = await fetchGamesForRecentWindow(season, { dateFrom, dateTo });
     const gameIds = [...new Set(games.map((row) => row.game_id).filter(Boolean))];
     let totalPlayers = 0;
     throwIfCronBudgetExceeded("boxscores_updates");
@@ -3398,7 +3642,7 @@ async function refreshRecentGames({ lookbackDays, entity = "games_recent" } = {}
   const dateFrom = formatDateInTZ(CONFIG.timeZone, startDate);
   const dateTo = formatDateInTZ(CONFIG.timeZone, endDate);
   await withIngestionState(entity, async () => {
-    const games = await fetchGames(season, { dateFrom, dateTo });
+    const games = await fetchGamesForRecentWindow(season, { dateFrom, dateTo });
     const rows = games.map((row) => mapGameRow(row, season)).filter(Boolean);
     let total = 0;
     if (rows.length) {
@@ -3418,7 +3662,7 @@ async function refreshActiveGames() {
   }, { active: Array.from(activeGameIds) });
 }
 
-async function runWithConcurrency(items, limit, fn, { strict = false } = {}) {
+async function runWithConcurrency(items, limit, fn, { strict = CONFIG.workerMode === "cron" } = {}) {
   const queue = [...items];
   const errors = [];
   let circuitOpen = false;
@@ -3440,16 +3684,8 @@ async function runWithConcurrency(items, limit, fn, { strict = false } = {}) {
           errors.push({ item, error: String(error) });
           return;
         }
-        if (isCircuitOpenError(error)) {
-          if (!circuitOpen) {
-            log("API circuit open; halting task batch", { item });
-          }
-          circuitOpen = true;
-          errors.push({ item, error: String(error) });
-          return;
-        }
         errors.push({ item, error: String(error) });
-        log("Worker task failed", { item, error: String(error) });
+        log("Worker task failed", { item, ...formatErrorForLog(error, { includeStack: true }) });
       }
     }
   });
@@ -3469,15 +3705,11 @@ function scheduleTask(name, intervalMs, fn, runImmediately = true) {
   let inFlight = false;
   const run = async () => {
     if (inFlight) return;
-    if (isCircuitOpen()) {
-      log("API circuit open; skipping task", { task: name });
-      return;
-    }
     inFlight = true;
     try {
       await fn();
     } catch (error) {
-      log(`${name} task failed`, String(error));
+      log(`${name} task failed`, formatErrorForLog(error, { includeStack: true }));
     } finally {
       inFlight = false;
     }
@@ -3492,36 +3724,57 @@ function startWorker() {
   try {
     validateConfig();
   } catch (error) {
-    console.error(error instanceof Error ? error.message : error);
+    console.error("Worker configuration invalid", formatErrorForLog(error, { includeStack: true }));
     process.exit(1);
   }
 
   log("Worker starting", {
-    apiBaseUrl: CONFIG.apiBaseUrl,
     timeZone: CONFIG.timeZone,
   });
 }
 
-async function runCronTask(entity, intervalMs, fn) {
-  if (!(await shouldRun(entity, intervalMs, { logSkip: true }))) {
-    return;
-  }
-  if (isCircuitOpen()) {
-    log("API circuit open; skipping cron task", { task: entity });
-    return;
-  }
-  throwIfCronBudgetExceeded(`cron_task:${entity}`);
+async function runCronTask(entity, intervalMs, fn, outcomes) {
+  const outcome = outcomes.find((task) => task.entity === entity);
+  outcome.status = "running";
   try {
+    if (!(await shouldRun(entity, intervalMs, { logSkip: true }))) {
+      outcome.status = "skipped";
+      outcome.reason = "interval";
+      return;
+    }
+    throwIfCronBudgetExceeded(`cron_task:${entity}`);
     await fn();
+    outcome.status = "ok";
   } catch (error) {
+    outcome.status = "failed";
+    outcome.error = error instanceof Error ? error.message : String(error);
     if (isCronBudgetError(error)) {
       throw error;
     }
-    log(`${entity} task failed`, String(error));
+    log(`${entity} task failed`, formatErrorForLog(error, { includeStack: true }));
   }
 }
 
 async function runCron() {
+  // Lock before reading the scheduling cursor so check/update is serialized.
+  const databaseUrl = new URL(CONFIG.databaseUrl);
+  const databaseIdentity = `${databaseUrl.hostname}${databaseUrl.pathname}`;
+  const lease = await acquireCronLease(
+    cache,
+    `nba:ingest:cron:${databaseIdentity}:${CONFIG.databaseSchema}`
+  );
+  if (!lease) {
+    log("Cron lease held by another worker; skipping run");
+    return;
+  }
+  try {
+    return await runCronWithLease();
+  } finally {
+    await lease.release();
+  }
+}
+
+async function runCronWithLease() {
   const gate = await shouldStartCronRun();
   if (!gate.allowed) {
     return;
@@ -3538,16 +3791,32 @@ async function runCron() {
   await recordCronRunState("running", gate.date, runNumber, cronCursor, null);
   initCronBudget();
 
+  const taskOutcomes = [
+    "scoreboard", "boxscores_live", "games_recent", "boxscores", "games",
+    "league_standings", "teams", "players", "players_bio", "player_info",
+    "player_season_stats", "player_awards", "league_leader_rows", "team_details",
+    "team_season_history", "team_advanced_stats",
+  ].map((entity) => ({ entity, status: "not_started" }));
+  cronCursor.task_outcomes = taskOutcomes;
+  const runMaintenance = (entity) => {
+    if (shouldRunMaintenanceTask(entity)) return true;
+    Object.assign(taskOutcomes.find((task) => task.entity === entity), {
+      status: "skipped", reason: "maintenance_budget",
+    });
+    return false;
+  };
+  const runTask = (entity, intervalMs, fn) =>
+    runCronTask(entity, intervalMs, fn, taskOutcomes);
   let finalStatus = "ok";
   let errorMessage = null;
   try {
-    await runCronTask("scoreboard", CONFIG.scoreboardIntervalMs, () =>
+    await runTask("scoreboard", CONFIG.scoreboardIntervalMs, () =>
       refreshScoreboard({ mode: "cron" })
     );
     const liveBoxscoreIntervalMs = gate.inWindow
       ? CONFIG.cronLiveBoxscoreIntervalMs
       : CONFIG.cronOffWindowLiveBoxscoreIntervalMs;
-    await runCronTask("boxscores_live", liveBoxscoreIntervalMs, () =>
+    await runTask("boxscores_live", liveBoxscoreIntervalMs, () =>
       refreshRecentBoxscores({
         lookbackDays: CONFIG.cronLiveBoxscoreLookbackDays,
         entity: "boxscores_live",
@@ -3556,67 +3825,84 @@ async function runCron() {
     const liveGamesIntervalMs = gate.inWindow
       ? CONFIG.cronLiveGamesIntervalMs
       : CONFIG.cronOffWindowLiveGamesIntervalMs;
-    await runCronTask("games_recent", liveGamesIntervalMs, () =>
+    await runTask("games_recent", liveGamesIntervalMs, () =>
       refreshRecentGames({
         lookbackDays: CONFIG.cronLiveGamesLookbackDays,
         entity: "games_recent",
       })
     );
-    if (shouldRunMaintenanceTask("boxscores_backfill")) {
-      await runCronTask("boxscores", CONFIG.boxscoreBackfillIntervalMs, () =>
+    if (runMaintenance("boxscores")) {
+      await runTask("boxscores", CONFIG.boxscoreBackfillIntervalMs, () =>
         refreshRecentBoxscores({
           lookbackDays: CONFIG.boxscoreLookbackDays,
           entity: "boxscores",
         })
       );
     }
-    if (shouldRunMaintenanceTask("games")) {
-      await runCronTask("games", CONFIG.gamesIntervalMs, refreshGames);
+    if (runMaintenance("games")) {
+      await runTask("games", CONFIG.gamesIntervalMs, refreshGames);
     }
-    await runCronTask("league_standings", CONFIG.standingsIntervalMs, refreshStandings);
-    await runCronTask("teams", CONFIG.teamsIntervalMs, refreshTeams);
-    if (shouldRunMaintenanceTask("players")) {
-      await runCronTask("players", CONFIG.playersIntervalMs, refreshPlayers);
+    await runTask("league_standings", CONFIG.standingsIntervalMs, refreshStandings);
+    await runTask("teams", CONFIG.teamsIntervalMs, refreshTeams);
+    if (runMaintenance("players")) {
+      await runTask("players", CONFIG.playersIntervalMs, refreshPlayers);
     }
-    if (shouldRunMaintenanceTask("players_bio")) {
-      await runCronTask("players_bio", CONFIG.playersIntervalMs, refreshPlayerBioStats);
+    if (runMaintenance("players_bio")) {
+      await runTask("players_bio", CONFIG.playersIntervalMs, refreshPlayerBioStats);
     }
-    if (shouldRunMaintenanceTask("player_info")) {
-      await runCronTask("player_info", CONFIG.playersIntervalMs, refreshPlayerInfo);
+    if (runMaintenance("player_info")) {
+      await runTask("player_info", CONFIG.playersIntervalMs, refreshPlayerInfo);
     }
-    if (shouldRunMaintenanceTask("player_season_stats")) {
-      await runCronTask("player_season_stats", CONFIG.playerStatsIntervalMs, refreshPlayerSeasonStats);
+    if (runMaintenance("player_season_stats")) {
+      await runTask("player_season_stats", CONFIG.playerStatsIntervalMs, refreshPlayerSeasonStats);
     }
-    if (shouldRunMaintenanceTask("player_awards")) {
-      await runCronTask("player_awards", CONFIG.playerAwardsIntervalMs, refreshPlayerAwards);
+    if (runMaintenance("player_awards")) {
+      await runTask("player_awards", CONFIG.playerAwardsIntervalMs, refreshPlayerAwards);
     }
-    if (shouldRunMaintenanceTask("league_leader_rows")) {
-      await runCronTask("league_leader_rows", CONFIG.teamStatsIntervalMs, refreshLeagueLeaders);
+    if (runMaintenance("league_leader_rows")) {
+      await runTask("league_leader_rows", CONFIG.teamStatsIntervalMs, refreshLeagueLeaders);
     }
-    if (shouldRunMaintenanceTask("team_details")) {
-      await runCronTask("team_details", CONFIG.teamDetailsIntervalMs, refreshTeamDetails);
+    if (runMaintenance("team_details")) {
+      await runTask("team_details", CONFIG.teamDetailsIntervalMs, refreshTeamDetails);
     }
-    if (shouldRunMaintenanceTask("team_season_history")) {
-      await runCronTask("team_season_history", CONFIG.teamDetailsIntervalMs, refreshTeamHistory);
+    if (runMaintenance("team_season_history")) {
+      await runTask("team_season_history", CONFIG.teamDetailsIntervalMs, refreshTeamHistory);
     }
-    if (shouldRunMaintenanceTask("team_advanced_stats")) {
-      await runCronTask("team_advanced_stats", CONFIG.teamStatsIntervalMs, refreshTeamStats);
+    if (runMaintenance("team_advanced_stats")) {
+      await runTask("team_advanced_stats", CONFIG.teamStatsIntervalMs, refreshTeamStats);
     }
   } catch (error) {
     finalStatus = "failed";
     errorMessage = error instanceof Error ? error.message : String(error);
+    for (const outcome of taskOutcomes) {
+      if (outcome.status === "not_started") {
+        outcome.reason = isCronBudgetError(error) ? "budget_exhausted" : "run_aborted";
+      }
+    }
     if (isCronBudgetError(error)) {
       log("Cron budget exceeded; stopping remaining tasks");
     } else {
-      log("Cron run failed", errorMessage);
+      log("Cron run failed", formatErrorForLog(error, { includeStack: true }));
     }
   } finally {
+    const failures = taskOutcomes.filter((outcome) => outcome.status === "failed");
+    if (failures.length) {
+      finalStatus = "failed";
+      const taskErrors = failures.map(({ entity, error }) => `${entity}: ${error}`).join("; ");
+      errorMessage = errorMessage ? `${errorMessage}; ${taskErrors}` : taskErrors;
+    }
     if (cronBudget?.exceeded && finalStatus === "ok") {
       finalStatus = "failed";
       errorMessage = "Cron runtime budget exceeded";
     }
-    await recordCronRunState(finalStatus, gate.date, runNumber, cronCursor, errorMessage);
-    clearCronBudget();
+    try {
+      await recordCronRunState(finalStatus, gate.date, runNumber, cronCursor, errorMessage);
+    } finally {
+      clearCronBudget();
+    }
+  }
+  if (finalStatus === "failed") {
+    throw new Error(`Cron run failed: ${errorMessage}`);
   }
 }
 
@@ -3647,13 +3933,33 @@ if (require.main === module) {
         log("Cron run complete");
       })
       .catch((error) => {
-        console.error("Cron run failed", error);
+        console.error("Cron run failed", formatErrorForLog(error, { includeStack: true }));
         process.exitCode = 1;
-      });
+      })
+      .finally(() => databasePool?.end());
   }
 }
 
 module.exports = {
+  fetchStaticTeams,
+  fetchStaticPlayers,
+  fetchLeagueStandingsRows,
+  fetchLeagueDashPlayerStats,
+  fetchLeagueDashTeamStats,
+  fetchLeagueLeadersRows,
+  statsRequest,
+  normalizeLiveScoreboardGame,
+  mapLeagueStandingRow,
+  mapPlayerSeasonStatsRow,
+  normalizeGameFinderRows,
+  buildCdnPlayers,
+  buildCdnTeamTotals,
+  buildCdnTeamCard,
+  buildCdnLineScore,
+  async closeWorkerResources() {
+    if (nbaApiBridge) nbaApiBridge.kill();
+    if (databasePool) await databasePool.end();
+  },
   CONFIG,
   startWorker,
   validateConfig,
@@ -3691,7 +3997,21 @@ module.exports = {
   applyRanks,
   computeRetryWaitMs,
   dedupeRowsForConflict,
+  parseStatsEndpointUrl,
+  formatErrorForLog,
+  compactObject,
+  toDateText,
+  inferSeasonYear,
+  isMissingRpcFunctionError,
   parseCursor,
   parseCronBudgetCursor,
   chunkArray,
+  sourceObservedAt,
+  buildGameSnapshotGameRow,
+  buildGameSnapshotPayload,
+  publishGameSnapshot,
+  fetchGames,
+  setDatabaseQueryForTests(query) {
+    databaseQuery = query;
+  },
 };

@@ -13,6 +13,8 @@ dependencies = [
     "python-dotenv>=1.2.2",
     "httpx>=0.28.1",
     "beautifulsoup4>=4.14.3",
+    "asyncpg>=0.30.0",
+    "certifi>=2024.2.2",
 ]
 
 [project.optional-dependencies]
@@ -29,6 +31,10 @@ dev = [
 [build-system]
 requires = ["setuptools>=67", "wheel"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app", "app.*"]
+namespaces = false
 
 [tool.black]
 line-length = 100

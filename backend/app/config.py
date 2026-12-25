@@ -5,14 +5,16 @@ from __future__ import annotations
 from collections.abc import Sequence
 from functools import lru_cache
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     """Central configuration for the NBA data API."""
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
+    )
 
     api_key: str = Field(
         "dev-secret-key",
@@ -37,6 +39,14 @@ class Settings(BaseSettings):
         description="How long stale cache copies live.",
     )
     rate_limit_requests_per_minute: int = Field(240, ge=1)
+    rate_limit_shared_requests_per_minute: int = Field(
+        600,
+        ge=1,
+        description="Budget for the frontend's own cache refreshes, which have no visitor.",
+    )
+    rate_limit_service_requests_per_minute: int = Field(6000, ge=1)
+    readiness_timeout_seconds: float = Field(2.0, ge=0.1, le=30)
+    cache_redis_timeout_seconds: float = Field(0.5, ge=0.05, le=5)
     cors_allow_origins: str = Field(
         "*",
         description="Comma-separated origins or * for all.",
@@ -68,6 +78,10 @@ class Settings(BaseSettings):
         ),
         description="When false, production avoids direct NBA API calls unless cached.",
     )
+    allow_nba_api_in_development: bool = Field(
+        False,
+        description="Opt in to live NBA API fallbacks locally; off shows what production shows.",
+    )
     cors_allow_credentials: bool = False
     cors_allow_methods: Sequence[str] = ("GET",)
     cors_allow_headers: Sequence[str] = ("*",)
@@ -76,10 +90,14 @@ class Settings(BaseSettings):
         ge=60,
         description="TTL for scraped news payloads.",
     )
+    news_fetch_enabled: bool = Field(
+        True,
+        description="Fetch publisher news feeds; independent of NBA Stats access.",
+    )
     news_http_timeout_seconds: float = Field(
-        8.0,
+        4.0,
         ge=0.5,
-        description="Per-request timeout for news scrapers.",
+        description="Total time allowed for each publisher feed (feeds load in parallel).",
     )
     news_max_articles: int = Field(
         40,
@@ -92,12 +110,7 @@ class Settings(BaseSettings):
     readiness_startup_delay_seconds: float = Field(2.0, ge=0.0)
     supported_season_start_year: int = Field(1996, ge=1946)
     database_url: str | None = None
-    supabase_url: str | None = Field(None, validation_alias=AliasChoices("SUPABASE_URL"))
-    supabase_key: str | None = Field(
-        None,
-        validation_alias=AliasChoices("SUPABASE_KEY", "SUPABASE_SERVICE_ROLE_KEY"),
-    )
-    supabase_schema: str = Field("public")
+    database_schema: str = Field("public", validation_alias=AliasChoices("DATABASE_SCHEMA"))
     hot_cache_keys: list[str] = Field(default_factory=list)
     enable_integration_tests: bool = False
     cache_key_prefix: str = Field("nba:serve")
@@ -105,11 +118,29 @@ class Settings(BaseSettings):
     log_format: str = Field("pretty", validation_alias=AliasChoices("LOG_FORMAT"))
 
     @property
+    def is_production(self) -> bool:
+        return self.environment.strip().lower() in {"production", "prod"}
+
+    @model_validator(mode="after")
+    def validate_production(self) -> Settings:
+        if self.is_production:
+            if len(self.api_key.strip()) < 32 or self.api_key.strip().lower() in {
+                "dev-secret-key",
+                "replace-me",
+                "change-me",
+            }:
+                raise ValueError(
+                    "Production API_KEY must be an explicit secret of at least 32 characters"
+                )
+            if not self.database_url or not self.database_url.strip():
+                raise ValueError("Production DATABASE_URL is required")
+        return self
+
+    @property
     def nba_api_calls_allowed(self) -> bool:
-        env = (self.environment or "").strip().lower()
-        if env in {"production", "prod"}:
+        if self.is_production:
             return self.allow_nba_api_in_production
-        return True
+        return self.allow_nba_api_in_development
 
     @property
     def cors_origins(self) -> list[str]:

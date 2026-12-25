@@ -3,7 +3,13 @@ from datetime import date
 import pytest
 from fastapi import HTTPException
 
-from app.utils import paginate, parse_date, validate_date_range, validate_season
+from app.utils import (
+    paginate,
+    parse_date,
+    round_half_up,
+    validate_date_range,
+    validate_season,
+)
 
 
 def test_validate_season_ok():
@@ -35,3 +41,11 @@ def test_paginate_builds_meta():
     assert sliced == list(range(10, 20))
     assert meta.next == 3
     assert meta.prev == 1
+
+
+@pytest.mark.parametrize(
+    ("value", "digits", "expected"),
+    [(1389 / 60, 1, 23.2), (3 / 80, 3, 0.038), (100 / 3, 1, 33.3), (-2.25, 1, -2.3), (0, 1, 0.0)],
+)
+def test_round_half_up_matches_what_the_nba_prints(value, digits, expected):
+    assert round_half_up(value, digits) == expected

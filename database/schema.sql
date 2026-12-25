@@ -42,7 +42,7 @@
   pace_per40 real,
   possessions real,
   pie real\n);\n |
-| CREATE TABLE public.boxscores (\n  game_id text NOT NULL,
+| CREATE TABLE public.boxscores (\n  observed_at timestamp with time zone,\n  game_id text NOT NULL,
   status text NOT NULL,
   game_date text,
   start_time text,
@@ -53,7 +53,7 @@
   away_team text,
   line_score text,
   team_totals text\n);\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| CREATE TABLE public.games (\n  game_id text NOT NULL,
+| CREATE TABLE public.games (\n  observed_at timestamp with time zone,\n  game_id text NOT NULL,
   date text,
   start_time text,
   home_team_id bigint,
@@ -62,8 +62,9 @@
   away_team_id bigint,
   away_team_name text,
   away_team_score smallint,
-  season integer\n);\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| CREATE TABLE public.api_snapshots (\n  cache_key text NOT NULL,
+  season integer,
+  season_type text\n);\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| CREATE TABLE public.api_snapshots (\n  observed_at timestamp with time zone,\n  cache_key text NOT NULL,
   payload text,
   updated_at text\n);\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | CREATE TABLE public.ingestion_state (\n  id text,
@@ -118,7 +119,24 @@
   three_point_pct_pg real,
   free_throw_pct_pg real,
   true_shooting_pct_pg real,
-  season_type text NOT NULL DEFAULT 'Regular Season'::text\n);\n                                                                                                                                                                                                                                                                                                                                                                                                       |
+  season_type text NOT NULL DEFAULT 'Regular Season'::text,
+  player_age smallint,
+  minutes smallint,
+  points smallint,
+  offensive_rebounds smallint,
+  defensive_rebounds smallint,
+  rebounds smallint,
+  assists smallint,
+  steals smallint,
+  blocks smallint,
+  turnovers smallint,
+  fouls smallint,
+  field_goals_made smallint,
+  field_goals_attempted smallint,
+  three_point_made smallint,
+  three_point_attempted smallint,
+  free_throws_made smallint,
+  free_throws_attempted smallint\n);\n                                                                                                                                                                                                                                                                                                                                                                                                       |
 | CREATE TABLE public.player_info (\n  player_id text NOT NULL,
   first_name text,
   last_name text,
@@ -126,6 +144,7 @@
   position text,
   jersey text,
   birthdate text,
+  age smallint,
   school text,
   country text,
   season_experience smallint,
@@ -146,6 +165,12 @@
   draft_pick text,
   country text,
   college text\n);\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| CREATE TABLE public.user_accounts (\n  auth_user_id text NOT NULL,
+  name text,
+  username text,
+  email text NOT NULL,
+  created_at timestamp with time zone NOT NULL DEFAULT timezone('utc'::text, now()),
+  updated_at timestamp with time zone NOT NULL DEFAULT timezone('utc'::text, now())\n);\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | CREATE TABLE public.team_season_history (\n  season text NOT NULL,
   team_id bigint NOT NULL,
   season_type text NOT NULL DEFAULT 'Regular Season'::text,
@@ -240,6 +265,9 @@
 | ALTER TABLE public.player_season_stats ADD CONSTRAINT player_season_stats_player_id_fkey FOREIGN KEY (player_id) REFERENCES players(player_id) ON UPDATE RESTRICT ON DELETE RESTRICT;\n |
 | ALTER TABLE public.player_season_stats ADD CONSTRAINT player_season_stats_team_id_fkey FOREIGN KEY (team_id) REFERENCES teams(team_id) ON UPDATE RESTRICT ON DELETE RESTRICT;\n         |
 | ALTER TABLE public.players ADD CONSTRAINT players_pkey PRIMARY KEY (player_id);\n                                                                                                       |
+| ALTER TABLE public.user_accounts ADD CONSTRAINT user_accounts_pkey PRIMARY KEY (auth_user_id);\n                                                                                       |
+| ALTER TABLE public.user_accounts ADD CONSTRAINT user_accounts_email_key UNIQUE (email);\n                                                                                              |
+| ALTER TABLE public.user_accounts ADD CONSTRAINT user_accounts_username_key UNIQUE (username);\n                                                                                        |
 | ALTER TABLE public.team_season_history ADD CONSTRAINT team_season_history_pkey PRIMARY KEY (season, team_id, season_type, per_mode);\n                                                   |
 | ALTER TABLE public.team_season_history ADD CONSTRAINT team_season_history_team_id_fkey FOREIGN KEY (team_id) REFERENCES teams(team_id) ON UPDATE RESTRICT ON DELETE RESTRICT;\n            |
 | ALTER TABLE public.team_advanced_stats ADD CONSTRAINT team_stats_pkey PRIMARY KEY (season, team_id);\n                                                                                  |
@@ -250,3 +278,10 @@
 | ALTER TABLE public.league_leader_rows ADD CONSTRAINT league_leader_rows_player_id_fkey FOREIGN KEY (player_id) REFERENCES players(player_id) ON UPDATE RESTRICT ON DELETE RESTRICT;\n    |
 | ALTER TABLE public.league_leader_rows ADD CONSTRAINT league_leader_rows_team_id_fkey FOREIGN KEY (team_id) REFERENCES teams(team_id) ON UPDATE RESTRICT ON DELETE RESTRICT;\n            |
 | ALTER TABLE public.teams ADD CONSTRAINT teams_pkey PRIMARY KEY (team_id);\n                                                                                                             |
+| CREATE INDEX players_full_name_trgm_idx ON public.players USING gin (full_name extensions.gin_trgm_ops);\n                                                           |
+| CREATE INDEX teams_full_name_trgm_idx ON public.teams USING gin (((COALESCE(city, ''::text) || ' '::text) || COALESCE(name, ''::text)) extensions.gin_trgm_ops);\n |
+| CREATE INDEX games_season_date_idx ON public.games USING btree (season, date);\n |
+| CREATE INDEX games_date_idx ON public.games USING btree (date);\n |
+| CREATE INDEX boxscore_players_player_id_idx ON public.boxscore_players USING btree (player_id);\n |
+| CREATE INDEX player_season_stats_player_id_idx ON public.player_season_stats USING btree (player_id);\n |
+| CREATE INDEX players_folded_name_trgm_idx ON public.players USING gin (translate(lower(regexp_replace(NORMALIZE(full_name, NFD), '[\u0300-\u036f]'::text, ''::text, 'g'::text)), 'đøłı'::text, 'doli'::text) extensions.gin_trgm_ops);\n |

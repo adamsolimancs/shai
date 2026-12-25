@@ -1,14 +1,16 @@
-"""Scrape external NBA news sources into a normalized feed."""
+"""Collect NBA headlines from publisher feeds: title, source, link, blurb, and image URL."""
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
-from collections.abc import Iterable, Sequence
+import textwrap
+import time
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
-from typing import Any
 from xml.etree import ElementTree
 
 import httpx
@@ -16,12 +18,18 @@ from bs4 import BeautifulSoup
 from fastapi import HTTPException, status
 
 from ..cache import CacheBackend
+from ..cache_helpers import read_cache_as_of, write_cache_as_of
 from ..config import Settings
+from ..database import DatabaseClient
 from ..schemas import CacheMeta, NewsArticle
 from ..services.store import fetch_news_articles
-from ..supabase import SupabaseClient
 
 logger = logging.getLogger(__name__)
+
+SUMMARY_CHARACTERS = 300
+# Stored articles older than this only stand in when the feeds cannot be read.
+STORED_NEWS_MAX_AGE = timedelta(hours=12)
+RETRY_AFTER_FAILURE_SECONDS = 60
 
 
 class NewsUpstreamError(HTTPException):
@@ -61,20 +69,24 @@ class ScrapedArticle:
 class NewsService:
     """Coordinator that fetches and caches league news from multiple outlets."""
 
-    ESPN_NEWS_URL = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/news"
-    SPORTSCENTER_RSS_URL = "https://www.espn.com/espn/rss/news"
-    CBS_RSS_URL = "https://www.cbssports.com/rss/headlines/nba/"
+    # Public RSS feeds only: ESPN's undocumented JSON API refuses non-browser clients.
+    FEEDS = {
+        "ESPN": "https://www.espn.com/espn/rss/nba/news",
+        "CBS Sports": "https://www.cbssports.com/rss/headlines/nba/",
+    }
 
     def __init__(
         self,
         settings: Settings,
         cache: CacheBackend,
-        supabase: SupabaseClient | None = None,
+        supabase: DatabaseClient | None = None,
     ):
         self.settings = settings
         self.cache = cache
         self.supabase = supabase
         self._cache_key = "news:latest"
+        self._refresh_lock = asyncio.Lock()
+        self._retry_at = 0.0
         self._client = httpx.AsyncClient(
             timeout=self.settings.news_http_timeout_seconds,
             headers={"user-agent": "nba-data-api-news-scraper/1.0"},
@@ -84,34 +96,65 @@ class NewsService:
         await self._client.aclose()
 
     async def get_latest(self) -> tuple[list[NewsArticle], CacheMeta]:
-        cached = await self.cache.get(self._cache_key)
-        if cached is not None:
+        """Cache, recent stored articles, publisher feeds, then any older copy.
+
+        The feeds are public and unrelated to NBA Stats access, so they are read in every
+        environment. Concurrent requests share one read, and a failure is not repeated
+        for a minute.
+        """
+        cached = await self._read_cached()
+        if cached:
+            return cached
+        async with self._refresh_lock:
+            return await self._read_cached() or await self._refresh()
+
+    async def _read_cached(self) -> tuple[list[NewsArticle], CacheMeta] | None:
+        try:
+            cached = await self.cache.get(self._cache_key)
+            if cached is None:
+                return None
+            as_of = await read_cache_as_of(self.cache, self._cache_key)
+            return [NewsArticle(**item) for item in cached], CacheMeta(hit=True, as_of=as_of)
+        except Exception:
+            logger.warning("news cache unavailable or invalid; refetching.")
+            return None
+
+    async def _refresh(self) -> tuple[list[NewsArticle], CacheMeta]:
+        stored = await self._read_db_articles()
+        if stored and datetime.now(UTC) - stored[0].published_at < STORED_NEWS_MAX_AGE:
+            await self._write_cache(stored, None)
+            return stored, CacheMeta()
+
+        if self.settings.news_fetch_enabled and time.monotonic() >= self._retry_at:
             try:
-                return [NewsArticle(**item) for item in cached], CacheMeta(hit=True, stale=False)
-            except Exception:  # pragma: no cover - cache corruption guard
-                logger.warning("news cache payload invalid; refetching.")
-
-        db_articles = await self._read_db_articles()
-        if db_articles:
-            serialized = [article.model_dump(mode="json") for article in db_articles]
-            await self.cache.set(self._cache_key, serialized, self.settings.news_cache_ttl_seconds)
-            return db_articles, CacheMeta(hit=False, stale=False)
-
-        if not self.settings.nba_api_calls_allowed:
-            return [], CacheMeta(hit=False, stale=False)
+                articles = await self._scrape_sources()
+                observed_at = datetime.now(UTC)
+                await self._write_cache(articles, observed_at)
+                return articles, CacheMeta(as_of=observed_at)
+            except Exception as exc:
+                self._retry_at = time.monotonic() + RETRY_AFTER_FAILURE_SECONDS
+                logger.warning("news feeds unavailable", extra={"error": str(exc)})
 
         try:
-            articles = await self._scrape_sources()
-        except Exception as exc:
             stale = await self.cache.get_stale(self._cache_key)
             if stale:
-                logger.warning("news scrape failed; serving stale copy.", extra={"error": str(exc)})
-                return [NewsArticle(**item) for item in stale], CacheMeta(hit=True, stale=True)
-            raise NewsUpstreamError("Unable to reach ESPN / SportsCenter / CBS feeds.") from exc
+                as_of = await read_cache_as_of(self.cache, self._cache_key, stale=True)
+                meta = CacheMeta(hit=True, stale=True, as_of=as_of)
+                return [NewsArticle(**item) for item in stale], meta
+        except Exception:
+            logger.warning("stale news copy unavailable")
+        if stored:
+            return stored, CacheMeta(stale=True)
+        raise NewsUpstreamError("News is unavailable right now.")
 
-        serialized = [article.model_dump(mode="json") for article in articles]
-        await self.cache.set(self._cache_key, serialized, self.settings.news_cache_ttl_seconds)
-        return articles, CacheMeta(hit=False, stale=False)
+    async def _write_cache(self, articles: list[NewsArticle], as_of: datetime | None) -> None:
+        ttl = self.settings.news_cache_ttl_seconds
+        try:
+            payload = [article.model_dump(mode="json") for article in articles]
+            await self.cache.set(self._cache_key, payload, ttl)
+            await write_cache_as_of(self.cache, self._cache_key, as_of=as_of, ttl=ttl)
+        except Exception:
+            logger.warning("news cache fill unavailable")
 
     async def _read_db_articles(self) -> list[NewsArticle]:
         if not self.supabase:
@@ -124,25 +167,26 @@ class NewsService:
         articles: list[NewsArticle] = []
         for row in rows:
             try:
-                articles.append(NewsArticle(**row))
-            except Exception:
+                article = NewsArticle(**row)
+            except ValueError:
                 continue
-        return articles
+            if article.published_at.tzinfo is None:
+                article.published_at = article.published_at.replace(tzinfo=UTC)
+            articles.append(article)
+        return sorted(articles, key=lambda article: article.published_at, reverse=True)
 
     async def _scrape_sources(self) -> list[NewsArticle]:
-        tasks = [
-            self._fetch_espn_json(),
-            self._fetch_sportscenter_rss(),
-            self._fetch_cbs_rss(),
-        ]
-        results = await asyncio.gather(*tasks, return_exceptions=True)
+        results = await asyncio.gather(
+            *(self._fetch_feed(source, url) for source, url in self.FEEDS.items()),
+            return_exceptions=True,
+        )
 
         aggregated: list[ScrapedArticle] = []
-        for source_name, result in zip(("espn", "sportscenter", "cbs"), results, strict=True):
-            if isinstance(result, Exception):
+        for source_name, result in zip(self.FEEDS, results, strict=True):
+            if isinstance(result, BaseException):
                 logger.warning(
                     "news source failed",
-                    extra={"source": source_name, "error": str(result)},
+                    extra={"source": source_name, "error": repr(result)},
                 )
                 continue
             aggregated.extend(result)
@@ -155,59 +199,18 @@ class NewsService:
         trimmed = deduped[: self.settings.news_max_articles]
         return [article.to_model() for article in trimmed]
 
-    async def _fetch_espn_json(self) -> list[ScrapedArticle]:
-        response = await self._client.get(self.ESPN_NEWS_URL)
+    async def _fetch_feed(self, source: str, url: str) -> list[ScrapedArticle]:
+        # The client timeout covers each network step; this covers the whole read.
+        async with asyncio.timeout(self.settings.news_http_timeout_seconds):
+            response = await self._client.get(url)
         response.raise_for_status()
-        payload = response.json()
-        articles: list[ScrapedArticle] = []
-        for item in payload.get("articles", []):
-            try:
-                article = self._normalize_espn_article(item)
-            except Exception:
-                continue
-            if article:
-                articles.append(article)
-        return articles
-
-    async def _fetch_sportscenter_rss(self) -> list[ScrapedArticle]:
-        response = await self._client.get(self.SPORTSCENTER_RSS_URL)
-        response.raise_for_status()
-        return self._parse_rss_feed(
-            response.text,
-            source="SportsCenter",
-            keyword_filters=("nba", "basketball"),
-        )
-
-    async def _fetch_cbs_rss(self) -> list[ScrapedArticle]:
-        response = await self._client.get(self.CBS_RSS_URL)
-        response.raise_for_status()
-        return self._parse_rss_feed(response.text, source="CBS Sports")
-
-    def _normalize_espn_article(self, item: dict[str, Any]) -> ScrapedArticle | None:
-        headline = item.get("headline") or item.get("title")
-        link = (item.get("links", {}).get("web", {}).get("href")) or item.get("link")
-        if not headline or not link:
-            return None
-        description = item.get("description") or item.get("summary") or ""
-        published_raw = item.get("published") or item.get("lastModified")
-        published_at = self._parse_datetime(published_raw)
-        image_url = self._extract_image(item.get("images", []))
-        return ScrapedArticle(
-            id=f"espn-{item.get('id') or hash(headline)}",
-            source="ESPN",
-            title=headline.strip(),
-            summary=self._clean_html(description),
-            url=link,
-            published_at=published_at,
-            image_url=image_url,
-        )
+        return self._parse_rss_feed(response.text, source=source)
 
     def _parse_rss_feed(
         self,
         xml_data: str,
         *,
         source: str,
-        keyword_filters: Sequence[str] | None = None,
     ) -> list[ScrapedArticle]:
         articles: list[ScrapedArticle] = []
         root = ElementTree.fromstring(xml_data)
@@ -218,34 +221,43 @@ class NewsService:
             publication = item.findtext("pubDate")
             if not title or not link:
                 continue
-            if keyword_filters and not self._matches_filters(title, description, keyword_filters):
+            # Publishers mix sportsbook promotions and other sports into their NBA feeds.
+            if "/nba/" not in link:
                 continue
             published_at = self._parse_datetime(publication)
-            image_url = None
+            if published_at is None or not self._is_web_url(link):
+                continue
             enclosure = item.find("enclosure")
-            if enclosure is not None:
-                image_url = enclosure.attrib.get("url")
+            image_url = enclosure.attrib.get("url") if enclosure is not None else None
             articles.append(
                 ScrapedArticle(
-                    id=f"{source}-{hash(link)}",
+                    id=f"{source.lower().replace(' ', '-')}-{self._url_digest(link)}",
                     source=source,
                     title=title,
                     summary=description,
                     url=link,
                     published_at=published_at,
-                    image_url=image_url,
+                    image_url=image_url if self._is_web_url(image_url) else None,
                 )
             )
         return articles
 
+    @staticmethod
+    def _url_digest(url: str) -> str:
+        """An article ID that stays the same across processes, unlike hash()."""
+        return hashlib.sha256(url.encode()).hexdigest()[:16]
+
+    @staticmethod
+    def _is_web_url(url: str | None) -> bool:
+        return bool(url) and str(url).startswith(("https://", "http://"))
+
     def _clean_html(self, html: str) -> str:
         soup = BeautifulSoup(html, "html.parser")
-        text = soup.get_text(" ", strip=True)
-        return text
+        return textwrap.shorten(soup.get_text(" "), SUMMARY_CHARACTERS, placeholder="…")
 
-    def _parse_datetime(self, value: str | None) -> datetime:
+    def _parse_datetime(self, value: str | None) -> datetime | None:
         if not value:
-            return datetime.now(tz=UTC)
+            return None
         try:
             parsed = parsedate_to_datetime(value)
             if parsed.tzinfo is None:
@@ -254,19 +266,8 @@ class NewsService:
         except Exception:
             try:
                 return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(UTC)
-            except Exception:
-                return datetime.now(tz=UTC)
-
-    def _matches_filters(self, title: str, description: str, filters: Sequence[str]) -> bool:
-        haystack = f"{title} {description}".lower()
-        return any(keyword.lower() in haystack for keyword in filters)
-
-    def _extract_image(self, images: Iterable[dict[str, Any]]) -> str | None:
-        for image in images:
-            href = image.get("href") or image.get("url")
-            if href:
-                return href
-        return None
+            except ValueError:
+                return None
 
     def _dedupe_articles(self, articles: Iterable[ScrapedArticle]) -> list[ScrapedArticle]:
         deduped: dict[str, ScrapedArticle] = {}

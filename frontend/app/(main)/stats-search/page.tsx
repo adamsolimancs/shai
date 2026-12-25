@@ -1,0 +1,143 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { decimal, plural, signed } from "@/lib/format";
+import { EXAMPLES, parseQuestion, rankScorers, type Game } from "@/lib/statsSearch";
+import { getRecentSlates } from "@/lib/queries";
+import WakingUp from "@/components/ui/WakingUp";
+
+export const metadata: Metadata = {
+  title: "Stats search",
+  robots: { index: false, follow: false },
+};
+
+const dateLabel = new Intl.DateTimeFormat("en-US", { dateStyle: "full", timeZone: "UTC" });
+
+function questionLink(date: string, q: string) {
+  return `/stats-search?${new URLSearchParams({ date, q })}`;
+}
+
+function BoxScore({ game }: { game: Game }) {
+  const columns = ["Player", "Team", "MIN", "PTS", "REB", "AST", "STL", "BLK", "FG", "3PT", "FT"];
+  return (
+    <section id={`game-${game.id}`} className="scroll-mt-6">
+      <h3 className="mb-2.5 font-bold">{game.away} {game.awayScore}, {game.home} {game.homeScore}</h3>
+      <div className="table-frame" tabIndex={0} role="region" aria-label={`${game.away} at ${game.home} box score`}>
+        <table className="stat-table sticky-first">
+          <thead>
+            <tr>{columns.map(column => <th scope="col" key={column}>{column}</th>)}</tr>
+          </thead>
+          <tbody>
+            {game.players.map(player => (
+              <tr key={player.id}>
+                <th scope="row" className="font-semibold!">{player.name}</th>
+                {[player.team, player.minutes, player.points, player.rebounds, player.assists, player.steals,
+                  player.blocks, player.fg.join("–"), player.three.join("–"), player.ft.join("–")]
+                  .map((value, index) => <td key={columns[index + 1]}>{value}</td>)}
+              </tr>
+            ))}
+            {game.didNotPlay?.map(player => (
+              <tr key={player.id}>
+                <th scope="row" className="font-semibold!">{player.name}</th>
+                <td>{player.team}</td>
+                <td colSpan={9} className="text-muted">Did not play</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+export default async function StatsSearchPage({ searchParams }: {
+  searchParams: Promise<{ q?: string | string[]; date?: string | string[] }>;
+}) {
+  if (process.env.HOOPR_POC_ENABLED !== "true") notFound();
+
+  const [params, loaded] = await Promise.all([searchParams, getRecentSlates()]);
+  const slates = loaded.state === "ok" ? loaded.data.slates : [];
+  const slate = slates.find(item => item.date === params.date) ?? slates[0];
+  const question = typeof params.q === "string" ? params.q.trim().slice(0, 250) : EXAMPLES[0].question;
+  const intent = parseQuestion(question);
+  const results = slate && intent && intent.kind !== "scores"
+    ? rankScorers(slate.games, intent.kind, intent.maxMinutes)
+    : [];
+
+  return (
+    <div className="space-y-8">
+      <header className="space-y-1.5">
+        <h1 className="text-3xl font-extrabold">Stats search</h1>
+        {slate && <p className="text-sm text-muted">
+          {dateLabel.format(new Date(slate.date))}, {plural(slate.games.length, "game")}
+        </p>}
+      </header>
+
+      {loaded.state === "down" ? (
+        <WakingUp what="box scores" retryAfter={loaded.retryAfter} />
+      ) : !slate ? (
+        <p>There are no box scores yet.</p>
+      ) : (
+        <>
+          <form action="/stats-search" method="get" className="space-y-3">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <label className="sr-only" htmlFor="overnight-question">Ask about this day’s games</label>
+              <input key={question} id="overnight-question" name="q" defaultValue={question} maxLength={250}
+                className="field min-w-0 flex-1" required />
+              <input type="hidden" name="date" value={slate.date} />
+              <button type="submit" className="button button-primary">Ask</button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {EXAMPLES.map(example => (
+                <a key={example.label} href={questionLink(slate.date, example.question)}
+                  className="button min-h-9 px-3">
+                  {example.label}
+                </a>
+              ))}
+            </div>
+          </form>
+
+          <nav aria-label="Days" className="flex flex-wrap gap-3 text-sm">
+            {slates.map(item => (
+              <a key={item.date} aria-current={item.date === slate.date ? "page" : undefined}
+                href={questionLink(item.date, question)}
+                className={item.date === slate.date ? "font-semibold underline" : "hover:underline"}>
+                {dateLabel.format(new Date(item.date))}
+              </a>
+            ))}
+          </nav>
+
+          {!intent && <p>Try one of the sample questions about scoring, minutes, or final scores.</p>}
+          {intent && intent.kind !== "scores" && (
+            <section className="space-y-3" aria-labelledby="scoring-results">
+              <h2 id="scoring-results" className="text-xl font-bold">
+                {intent.kind === "relative" ? "Biggest scoring jumps" : "Top scorers"}
+              </h2>
+              {intent.maxMinutes !== undefined && <p>Players under {intent.maxMinutes} minutes</p>}
+              {intent.kind === "relative" && <p className="text-sm text-muted">
+                Compared with each player’s average in available regular-season games before this date.
+              </p>}
+              {results.length === 0 && <p>No player lines match this question.</p>}
+              <ol className="panel divide-y divide-line">
+                {results.map(player => (
+                  <li key={player.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
+                    <a href={`#game-${player.gameId}`} className="name-link">{player.name}, {player.team}</a>
+                    <span className="num">
+                      {player.points} pts, {player.minutes} min
+                      {intent.kind === "relative" && player.average !== null && player.delta !== null
+                        && `, ${signed(player.delta, 1)} vs. ${decimal(player.average)} avg`}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          <section className="space-y-6" aria-labelledby="overnight-box-scores">
+            <h2 id="overnight-box-scores" className="text-xl font-bold">Final scores and player box scores</h2>
+            {slate.games.map(game => <BoxScore key={game.id} game={game} />)}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}

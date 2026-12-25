@@ -1,189 +1,172 @@
-import LocalGameTime from "@/components/LocalGameTime";
-import ScoreCard from "@/components/ScoreCard";
-import { buildTimeFallback, isFinalGame, parseGameDate, toDateKey } from "@/lib/gameUtils";
-import { DEFAULT_SEASON, nbaFetch } from "@/lib/nbaApi";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
 
-type Game = {
-  game_id: string;
-  date: string;
-  start_time?: string | null;
-  home_team_name: string;
-  home_team_score: number;
-  away_team_name: string;
-  away_team_score: number;
-  status?: string | null;
-};
+import DateNav from "@/components/games/DateNav";
+import FreshnessLine from "@/components/games/FreshnessLine";
+import { GameGrid, GameGridSkeleton } from "@/components/games/GameTile";
+import Link from "@/components/ui/Link";
+import { Note } from "@/components/ui/Section";
+import WakingUp from "@/components/ui/WakingUp";
+import { easternDate, formatDate, relativeDay, weekOf } from "@/lib/dates";
+import { groupByDate, nextSlate, type Slate } from "@/lib/games";
+import { currentSeason, getWeekGames } from "@/lib/queries";
+import { getCurrentSlates } from "@/lib/slates";
+import { isGameDate } from "@/lib/validate";
 
-type EnhancedGame = {
-  id: string;
-  rawDate: string;
-  timeValue: string;
-  dateKey: string;
-  dateLabel: string;
-  timeFallback: string;
-  showTime: boolean;
-  status?: string;
-  isFinal: boolean;
-  home: { name: string; score: number };
-  away: { name: string; score: number };
-  winner: "home" | "away" | "even";
-  margin: number;
-  totalPoints: number;
-};
+type ScoresProps = { searchParams: Promise<{ date?: string | string[] }> };
 
-const DATE_FORMATTER = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "short", day: "numeric" });
-const DATE_ONLY_FORMATTER = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-const NBA_DATE_KEY_FORMATTER = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/New_York",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-function getNbaDateKey(value = new Date()): string {
-  return NBA_DATE_KEY_FORMATTER.format(value);
-}
-
-function enhanceGame(game: Game): EnhancedGame {
-  const date = parseGameDate(game.date);
-  const homeScore = Number.isFinite(game.home_team_score) ? game.home_team_score : 0;
-  const awayScore = Number.isFinite(game.away_team_score) ? game.away_team_score : 0;
-  const margin = Math.abs(homeScore - awayScore);
-  const totalPoints = homeScore + awayScore;
-  let winner: "home" | "away" | "even" = "even";
-  if (homeScore > awayScore) winner = "home";
-  if (awayScore > homeScore) winner = "away";
-  const status = game.status ?? undefined;
-  const isFinal = isFinalGame(status, game.date, homeScore, awayScore);
-  const showTime = !isFinal;
-  const statusLabel = status && /scheduled/i.test(status) ? undefined : status;
-  const timeValue = game.start_time ?? game.date;
-
+export async function generateMetadata({ searchParams }: ScoresProps): Promise<Metadata> {
+  const { date } = await searchParams;
+  const valid = isGameDate(date, currentSeason());
   return {
-    id: game.game_id,
-    rawDate: game.date,
-    timeValue,
-    dateKey: toDateKey(date),
-    dateLabel: DATE_FORMATTER.format(date),
-    timeFallback: buildTimeFallback(game.date, showTime, DATE_ONLY_FORMATTER),
-    showTime,
-    status: statusLabel,
-    isFinal,
-    home: { name: game.home_team_name, score: homeScore },
-    away: { name: game.away_team_name, score: awayScore },
-    winner,
-    margin,
-    totalPoints,
+    title: valid ? `NBA scores for ${formatDate(date, "medium")}` : "NBA scores",
+    description: "NBA scores and schedules by day, with a box score for every finished game.",
+    alternates: { canonical: valid ? `/scores?date=${date}` : "/scores" },
   };
 }
 
-function groupGamesByDate(games: EnhancedGame[]): { date: string; label: string; games: EnhancedGame[] }[] {
-  const map = new Map<string, { label: string; games: EnhancedGame[] }>();
-  games.forEach((game) => {
-    if (!map.has(game.dateKey)) {
-      map.set(game.dateKey, { label: game.dateLabel, games: [] });
-    }
-    map.get(game.dateKey)!.games.push(game);
-  });
-
-  return [...map.entries()]
-    .map(([date, value]) => ({ date, label: value.label, games: value.games }))
-    .sort((a, b) => (a.date < b.date ? 1 : -1));
+export default async function ScoresPage({ searchParams }: ScoresProps) {
+  const { date } = await searchParams;
+  if (date !== undefined && !isGameDate(date, currentSeason())) redirect("/scores");
+  return (
+    <Suspense key={date ?? "current"} fallback={<ScoresSkeleton />}>
+      {date ? <OneDay date={date} /> : <CurrentScores />}
+    </Suspense>
+  );
 }
 
-export default async function ScoresPage() {
-  const nbaToday = getNbaDateKey();
-  const [games, tonightGames] = await Promise.all([
-    nbaFetch<Game[]>(
-      `/v1/games?season=${DEFAULT_SEASON}&page_size=36`,
-      { next: { revalidate: 120 } },
-    ).catch(() => []),
-    nbaFetch<Game[]>(
-      `/v1/games?season=${DEFAULT_SEASON}&date_from=${nbaToday}&date_to=${nbaToday}&page_size=24`,
-      { next: { revalidate: 120 } },
-    ).catch(() => []),
-  ]);
-  const enhanced = games.map(enhanceGame);
-  const tonightSlate = tonightGames
-    .map(enhanceGame)
-    .filter((game) => game.dateKey === nbaToday && !game.isFinal)
-    .sort((a, b) => parseGameDate(a.timeValue).getTime() - parseGameDate(b.timeValue).getTime());
-  const grouped = groupGamesByDate(enhanced);
+// Keeps a quiet day, like the All-Star break, from being a dead end.
+function NearestDays({ slates, date }: { slates: Slate[]; date: string }) {
+  const nearest = [
+    { label: "Previous games", slate: slates.findLast((slate) => slate.date < date) },
+    { label: "Next games", slate: slates.find((slate) => slate.date > date) },
+  ];
+  return nearest.map(({ label, slate }) =>
+    slate ? (
+      <span key={label} className="mt-1 block">
+        {label}: <Link href={`/scores?date=${slate.date}`} className="link">{formatDate(slate.date, "full")}</Link>
+      </span>
+    ) : null,
+  );
+}
 
+const counts = (slates: Slate[]) => Object.fromEntries(slates.map((slate) => [slate.date, slate.games.length]));
+
+// No date in the URL: today's games, then the latest finished day.
+async function CurrentScores() {
+  const current = await getCurrentSlates();
+  const today = easternDate();
+  if (current.state === "down") {
+    return (
+      <>
+        <Heading title="Scores" />
+        <WakingUp what="scores" retryAfter={current.retryAfter} />
+      </>
+    );
+  }
+  const { slates, latest, freshness, scheduleLoaded } = current;
+  const todaysGames = slates.find((slate) => slate.date === today)?.games ?? [];
+  const next = nextSlate(slates, today);
   return (
-    <div className="space-y-12">
-      <header className="space-y-2">
-        <div>
-          <p className="text-xs uppercase tracking-[0.5em] text-white/60">Season scoreboard</p>
-          <h1 className="mt-3 text-4xl font-semibold text-white">Catch up on the latest NBA slate</h1>
-        </div>
-      </header>
-      <section className="space-y-6">
-        <div className="flex items-center justify-between">
-          <h2 className="text-2xl font-semibold text-white">Tonight&apos;s slate</h2>
-          {tonightSlate.length > 0 ? <span className="text-xs uppercase tracking-[0.3em] text-white/60">{tonightSlate.length} games</span> : null}
-        </div>
-        {tonightSlate.length === 0 ? (
-          <div className="rounded-3xl border border-white/10 bg-slate-950/40 p-8 text-sm text-white/70">
-            No games on tonight&apos;s slate yet.
-          </div>
-        ) : (
-          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3 xl:mx-auto xl:max-w-6xl xl:justify-items-center">
-            {tonightSlate.map((game) => {
-              const hasScore = game.home.score > 0 || game.away.score > 0;
-              return (
-                <ScoreCard
-                  key={`tonight-${game.id}`}
-                  className="w-full max-w-[360px]"
-                  timeLabel={<LocalGameTime value={game.timeValue} fallback={game.timeFallback} showTime={true} />}
-                  status={game.status}
-                  isFinal={game.isFinal}
-                  home={{ name: game.home.name, score: hasScore ? game.home.score : undefined }}
-                  away={{ name: game.away.name, score: hasScore ? game.away.score : undefined }}
-                  winner={game.winner}
-                />
-              );
-            })}
-          </div>
-        )}
-      </section>
-      <section className="space-y-6">
-        <div>
-          <h2 className="text-2xl font-semibold text-white">Latest results</h2>
-        </div>
-        {grouped.length === 0 ? (
-          <div className="rounded-3xl border border-white/10 bg-slate-950/40 p-10 text-center text-white/70">
-            No games have been loaded for {DEFAULT_SEASON} yet. Once the API cache warms up, fresh scores will appear here.
-          </div>
-        ) : (
-          <div className="space-y-8">
-            {grouped.map((group) => (
-              <div key={group.date} className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-semibold tracking-[0.3em] text-white/60">{group.label}</p>
-                  <span className="text-xs uppercase text-white/60">{group.games.length} games</span>
-                </div>
-                <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3 xl:mx-auto xl:max-w-6xl xl:justify-items-center">
-                  {group.games.map((game) => (
-                    <ScoreCard
-                      key={game.id}
-                      href={`/boxscore/${game.id}`}
-                      prefetch={false}
-                      className="w-full max-w-[360px]"
-                      timeLabel={<LocalGameTime value={game.timeValue} fallback={game.timeFallback} showTime={game.showTime} />}
-                      status={game.status}
-                      isFinal={game.isFinal}
-                      home={{ name: game.home.name, score: game.home.score }}
-                      away={{ name: game.away.name, score: game.away.score }}
-                      winner={game.winner}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+    <>
+      <Heading title="Scores">
+        <FreshnessLine freshness={freshness} />
+      </Heading>
+      <DateNav date={today} selected={null} today={today} counts={counts(slates)} complete={scheduleLoaded} />
+      <div className="space-y-10">
+        <Day heading="Today" date={today}>
+          {todaysGames.length ? (
+            <GameGrid games={todaysGames} />
+          ) : (
+            <Note>{scheduleLoaded ? "No games today." : "The schedule for the coming days isn’t available yet."}</Note>
+          )}
+        </Day>
+        {!todaysGames.length && next ? (
+          <Day heading="Next games" date={next.date}>
+            <GameGrid games={next.games} />
+          </Day>
+        ) : null}
+        {latest && latest.date !== today ? (
+          <Day heading={relativeDay(latest.date, today) === "yesterday" ? "Last night" : "Latest results"} date={latest.date}>
+            <GameGrid games={latest.games} />
+          </Day>
+        ) : null}
+        {!latest ? <Note>No results yet this season.</Note> : null}
+      </div>
+    </>
+  );
+}
+
+async function OneDay({ date }: { date: string }) {
+  const today = easternDate();
+  const title = formatDate(date, "full");
+  // This week is already in the rolling slate, which can answer while the backend sleeps.
+  const week = weekOf(date);
+  const isThisWeek = week.includes(today);
+  const current = isThisWeek ? await getCurrentSlates() : null;
+  const loaded = current ?? (await getWeekGames(date));
+  if (loaded.state !== "ok") {
+    return (
+      <>
+        <Heading title={title} />
+        <DateNav date={date} selected={date} today={today} counts={{}} complete={false} />
+        <WakingUp what="scores" retryAfter={loaded.state === "down" ? loaded.retryAfter : undefined} />
+      </>
+    );
+  }
+  const slates = "slates" in loaded ? loaded.slates : groupByDate(loaded.data, today);
+  const games = slates.find((slate) => slate.date === date)?.games ?? [];
+  // With nothing at all around this day, do not claim the league had the day off.
+  const known = slates.some((slate) => (date >= today ? slate.date > today : slate.date >= week[0]));
+  return (
+    <>
+      <Heading title={title} />
+      <DateNav date={date} selected={date} today={today} counts={counts(slates)} complete={known} />
+      {games.length ? (
+        <GameGrid games={games} />
+      ) : (
+        <Note>
+          {known
+            ? "No regular season or playoff games on this day."
+            : date >= today
+              ? "The schedule for this day isn’t available yet."
+              : "No games found for this week."}
+          <NearestDays slates={slates} date={date} />
+        </Note>
+      )}
+    </>
+  );
+}
+
+function Heading({ title, children }: { title: string; children?: React.ReactNode }) {
+  return (
+    <div className="mb-5 space-y-1.5">
+      <h1 className="text-2xl font-extrabold sm:text-3xl">{title}</h1>
+      {children}
     </div>
   );
 }
+
+function Day({ heading, date, children }: { heading: string; date: string; children: React.ReactNode }) {
+  return (
+    <section aria-labelledby={`day-${date}`}>
+      <h2 id={`day-${date}`} className="mb-3 flex flex-wrap items-baseline gap-x-3 text-xl font-bold">
+        {heading}
+        <span className="text-sm font-normal text-muted [font-stretch:100%]">{formatDate(date)}</span>
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function ScoresSkeleton() {
+  return (
+    <div>
+      <div className="skeleton mb-5 h-9 w-72 max-w-full" />
+      <div className="skeleton mb-8 h-[4.25rem] rounded-lg" />
+      <GameGridSkeleton count={8} />
+    </div>
+  );
+}
+

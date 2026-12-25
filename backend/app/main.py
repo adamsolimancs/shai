@@ -13,8 +13,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .api.routes import router as v1_router
-from .cache import CacheBackend, init_cache
+from .cache import CacheBackend, InMemoryCacheBackend, init_cache
 from .config import get_settings
+from .database import DatabaseClient
 from .logging import configure_logging
 from .middleware import RequestContextMiddleware
 from .rate_limit import RateLimiter
@@ -22,7 +23,6 @@ from .resolvers import NameResolver
 from .schemas import ErrorDetail, ErrorEnvelope
 from .services.nba import NBAStatsClient
 from .services.news import NewsService
-from .supabase import SupabaseClient
 
 logger = logging.getLogger(__name__)
 
@@ -30,27 +30,42 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
-    configure_logging(settings.log_level, settings.log_format)
+    configure_logging(settings.log_level, settings.log_format, settings.environment)
     cache, redis_client = await init_cache(settings)
-    supabase = None
-    if settings.supabase_url and settings.supabase_key:
-        supabase = SupabaseClient(settings)
-    resolver = NameResolver(cache, supabase, allow_upstream=settings.nba_api_calls_allowed)
-    await resolver.initialize()
+    database = DatabaseClient(settings) if settings.database_url else None
+    resolver = NameResolver(cache, database, allow_upstream=settings.nba_api_calls_allowed)
     nba_client = NBAStatsClient(settings, cache, resolver)
-    news_client = NewsService(settings, cache, supabase)
-    rate_limiter = RateLimiter(settings.rate_limit_requests_per_minute, redis_client)
+    news_client = NewsService(settings, cache, database)
+    rate_limiter = RateLimiter(
+        settings.rate_limit_requests_per_minute,
+        redis_client,
+        namespace=f"{settings.cache_key_prefix}:rl:visitor",
+    )
+    shared_rate_limiter = RateLimiter(
+        settings.rate_limit_shared_requests_per_minute,
+        redis_client,
+        namespace=f"{settings.cache_key_prefix}:rl:shared",
+    )
+    service_rate_limiter = RateLimiter(
+        settings.rate_limit_service_requests_per_minute,
+        redis_client,
+        namespace=f"{settings.cache_key_prefix}:rl:service",
+    )
 
     app.state.settings = settings
     app.state.cache = cache
     app.state.redis = redis_client
-    app.state.supabase = supabase
+    app.state.database = database
     app.state.resolver = resolver
     app.state.nba_client = nba_client
     app.state.news_client = news_client
     app.state.rate_limiter = rate_limiter
+    app.state.shared_rate_limiter = shared_rate_limiter
+    app.state.service_rate_limiter = service_rate_limiter
 
-    app.state.background_tasks = []
+    # Name lookups query the database; this list only backs them up during an outage, so
+    # startup does not wait for it.
+    app.state.background_tasks = [asyncio.create_task(resolver.initialize())]
     if settings.enable_hot_cache_refresh and settings.nba_api_calls_allowed:
         refresh_task = asyncio.create_task(_refresh_loop(nba_client))
         app.state.background_tasks.append(refresh_task)
@@ -60,28 +75,30 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         for task in getattr(app.state, "background_tasks", []):
             task.cancel()
         await cache.close()
-        if supabase:
-            await supabase.close()
+        if database:
+            await database.close()
         await news_client.close()
 
+
+settings = get_settings()
 
 app = FastAPI(
     title="NBA Data API",
     version="1.0.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url="/docs" if settings.enable_docs else None,
+    redoc_url="/redoc" if settings.enable_docs else None,
+    openapi_url="/openapi.json" if settings.enable_docs else None,
     lifespan=lifespan,
 )
 
-settings = get_settings()
-configure_logging(settings.log_level, settings.log_format)
+configure_logging(settings.log_level, settings.log_format, settings.environment)
 
 app.add_middleware(RequestContextMiddleware, settings=settings)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_methods=["GET"],
-    allow_headers=["*"],
+    allow_methods=list(settings.cors_allow_methods),
+    allow_headers=list(settings.cors_allow_headers),
     allow_credentials=settings.cors_allow_credentials,
 )
 
@@ -94,14 +111,58 @@ async def health() -> dict[str, str]:
 
 
 @app.get("/readiness", include_in_schema=False)
-async def readiness(request: Request) -> dict[str, str]:
+async def readiness(request: Request) -> JSONResponse:
     cache = cast(CacheBackend, request.app.state.cache)
-    status_text = "ok"
-    try:
-        await cache.get("readiness:noop")
-    except Exception as exc:
-        status_text = f"degraded: {exc}"
-    return {"status": status_text}
+    database = cast(DatabaseClient | None, request.app.state.database)
+    current_settings = request.app.state.settings
+
+    async def cache_ok() -> bool:
+        try:
+            await asyncio.wait_for(
+                cache.get("readiness:noop"), current_settings.readiness_timeout_seconds
+            )
+            return True
+        except Exception:
+            return False
+
+    async def database_ok() -> bool:
+        if database is None:
+            return False
+        try:
+            await asyncio.wait_for(
+                database.check_readiness(), current_settings.readiness_timeout_seconds
+            )
+            return True
+        except Exception:
+            return False
+
+    cache_ready, database_ready = await asyncio.gather(cache_ok(), database_ok())
+    ready = (
+        database_ready if current_settings.is_production or database is not None else cache_ready
+    )
+    memory_fallback = (
+        isinstance(cache, InMemoryCacheBackend)
+        and bool(current_settings.upstash_redis_rest_url)
+        and bool(current_settings.upstash_redis_rest_token)
+    )
+    cache_status = "unavailable"
+    if cache_ready:
+        cache_status = "memory_fallback" if memory_fallback else "ok"
+    status_text = "unavailable"
+    if ready:
+        status_text = "ok" if cache_status == "ok" else "degraded"
+    checks = {
+        "cache": cache_status,
+        "database": "ok" if database_ready else "unavailable" if database else "not_configured",
+    }
+    return JSONResponse(
+        status_code=200 if ready else 503,
+        content={
+            "status": status_text,
+            "checks": checks,
+        },
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.exception_handler(HTTPException)
@@ -111,7 +172,9 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
     else:
         error_detail = ErrorDetail(code="HTTP_ERROR", message=str(exc.detail), retryable=False)
     payload = ErrorEnvelope(ok=False, error=error_detail)
-    return JSONResponse(status_code=exc.status_code, content=payload.model_dump())
+    return JSONResponse(
+        status_code=exc.status_code, content=payload.model_dump(), headers=exc.headers
+    )
 
 
 @app.exception_handler(Exception)

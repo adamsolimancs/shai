@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 class CacheMeta(BaseModel):
     hit: bool = False
     stale: bool = False
+    as_of: datetime | None = None
 
 
 class PaginationMeta(BaseModel):
@@ -25,8 +26,12 @@ class PaginationMeta(BaseModel):
 
 class ServiceMeta(BaseModel):
     request_id: str | None = None
+    source: str = "service"
+    as_of: datetime | None = None
+    stale: bool = False
     cache: CacheMeta | None = None
     pagination: PaginationMeta | None = None
+    note: str | None = None
 
 
 class ErrorDetail(BaseModel):
@@ -78,6 +83,14 @@ class Player(BaseModel):
     is_active: bool = True
 
 
+class SearchSuggestion(BaseModel):
+    type: Literal["player", "team"]
+    id: int
+    name: str
+    subtitle: str | None = None
+    url: str
+
+
 class PlayerBio(BaseModel):
     height: str | None = None
     weight: int | None = None
@@ -95,6 +108,7 @@ class PlayerInfo(BaseModel):
     position: str | None = None
     jersey: str | None = None
     birthdate: date | None = None
+    age: int | None = None
     school: str | None = None
     country: str | None = None
     season_experience: int | None = None
@@ -112,11 +126,14 @@ class Game(BaseModel):
     start_time: datetime | None = None
     home_team_id: int
     home_team_name: str
-    home_team_score: int
+    home_team_abbreviation: str | None = None
+    home_team_score: int | None = None
     away_team_id: int
     away_team_name: str
-    away_team_score: int
+    away_team_abbreviation: str | None = None
+    away_team_score: int | None = None
     season: str
+    season_type: str | None = None
     location: str | None = None
     status: str | None = None
 
@@ -148,6 +165,11 @@ class PlayerGameLog(BaseModel):
     game_date: date
     matchup: str
     team_abbreviation: str
+    opponent_abbreviation: str | None = None
+    is_home: bool | None = None
+    result: str | None = None
+    team_score: int | None = None
+    opponent_score: int | None = None
     minutes: float
     points: float
     rebounds: float
@@ -162,6 +184,12 @@ class PlayerGameLog(BaseModel):
     three_point_attempted: float | None = None
     field_goal_pct: float | None = None
     three_point_pct: float | None = None
+    free_throws_made: float | None = None
+    free_throws_attempted: float | None = None
+    free_throw_pct: float | None = None
+    offensive_rebounds: float | None = None
+    defensive_rebounds: float | None = None
+    fouls: float | None = None
 
 
 class BoxScoreTeamLeader(BaseModel):
@@ -341,6 +369,12 @@ class TeamStatsRow(BaseModel):
     blocks: float | None = None
     turnovers: float | None = None
     plus_minus: float | None = None
+    points_allowed: float | None = None
+    three_point_pct: float | None = None
+    free_throw_pct: float | None = None
+    offensive_rating: float | None = None
+    defensive_rating: float | None = None
+    net_rating: float | None = None
 
 
 class PlayerStatsRow(BaseModel):
@@ -349,28 +383,48 @@ class PlayerStatsRow(BaseModel):
     team_id: int | None
     team_abbreviation: str | None
     points: float
-    rebounds: float
-    assists: float
+    # None when the league did not record a statistic that season.
+    rebounds: float | None = None
+    assists: float | None = None
     minutes: float | None = None
-
-
-class PlayerCareerStatsRow(BaseModel):
-    season_id: str
-    team_id: int | None
-    team_abbreviation: str | None = None
-    player_age: float | None = None
-    games_played: int
-    games_started: int
-    minutes: float
-    points: float
-    rebounds: float
-    assists: float
+    games_played: int | None = None
+    games_started: int | None = None
     steals: float | None = None
     blocks: float | None = None
     field_goal_pct: float | None = None
     three_point_pct: float | None = None
     free_throw_pct: float | None = None
     true_shooting_pct: float | None = None
+
+
+class PlayerCareerStatsRow(BaseModel):
+    """One season. Counting stats are season totals, as NBA Stats reports careers.
+
+    A statistic the league did not record that season is None.
+    """
+
+    season_id: str
+    team_id: int | None
+    team_abbreviation: str | None = None
+    player_age: float | None = None
+    games_played: int
+    games_started: int | None = None
+    minutes: float | None = None
+    points: float
+    rebounds: float | None = None
+    assists: float | None = None
+    steals: float | None = None
+    blocks: float | None = None
+    field_goal_pct: float | None = None
+    three_point_pct: float | None = None
+    free_throw_pct: float | None = None
+    true_shooting_pct: float | None = None
+    minutes_per_game: float | None = None
+    points_per_game: float | None = None
+    rebounds_per_game: float | None = None
+    assists_per_game: float | None = None
+    steals_per_game: float | None = None
+    blocks_per_game: float | None = None
 
 
 class PlayerAward(BaseModel):
@@ -448,6 +502,27 @@ class MetaResponse(BaseModel):
     version: str
     supported_seasons: list[str]
     last_cache_refresh: dict[str, datetime | None]
+    current_season: str | None = None
+
+
+class UserAccount(BaseModel):
+    auth_user_id: str
+    email: str
+    name: str | None = None
+    username: str | None = None
+
+
+class UserAccountSyncRequest(BaseModel):
+    auth_user_id: str
+    email: str
+    email_verified: bool = False
+    name: str | None = None
+    username: str | None = None
+
+
+class UserAccountProfileUpdate(BaseModel):
+    name: str | None = None
+    username: str | None = None
 
 
 class TeamGameRow(BaseModel):
@@ -458,7 +533,7 @@ class TeamGameRow(BaseModel):
     opponent_team_id: int | None = None
     matchup: str
     result: str | None = None
-    points: float
+    points: float | None = None
 
 
 class LeagueLeaderRow(BaseModel):

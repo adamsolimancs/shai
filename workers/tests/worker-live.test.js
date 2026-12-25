@@ -1,7 +1,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { chmodSync, mkdtempSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
 
 process.env.CACHE_KEY_PREFIX = "nba:serve:";
+process.env.STATS_TRANSPORT = "fetch";
 
 const worker = require("../worker-live");
 
@@ -23,12 +27,73 @@ test("toText serializes non-strings", () => {
   assert.equal(worker.toText(null), null);
 });
 
+test("formatErrorForLog preserves nested fetch causes", () => {
+  const cause = Object.assign(new Error("connect ETIMEDOUT 23.201.187.245:443"), {
+    code: "ETIMEDOUT",
+    errno: -110,
+    address: "23.201.187.245",
+    port: 443,
+  });
+  const error = new TypeError("fetch failed", { cause });
+  const details = worker.formatErrorForLog(error);
+
+  assert.equal(details.error, "TypeError: fetch failed");
+  assert.equal(details.error_name, "TypeError");
+  assert.equal(details.error_message, "fetch failed");
+  assert.deepEqual(details.cause, {
+    error: "Error: connect ETIMEDOUT 23.201.187.245:443",
+    error_name: "Error",
+    error_message: "connect ETIMEDOUT 23.201.187.245:443",
+    error_code: "ETIMEDOUT",
+    error_errno: -110,
+    error_address: "23.201.187.245",
+    error_port: 443,
+  });
+});
+
+test("a team is named for itself and not for its arena's city", async t => {
+  // Stands in for nba_api's bundled team list.
+  const bridge = join(mkdtempSync(join(tmpdir(), "bridge-")), "python");
+  writeFileSync(bridge, `#!${process.execPath}
+    const teams = [
+      { id: 1610612744, abbreviation: "GSW", nickname: "Warriors", city: "San Francisco", full_name: "Golden State Warriors" },
+      { id: 1610612757, abbreviation: "POR", nickname: "Trail Blazers", city: "Portland", full_name: "Portland Trail Blazers" },
+    ];
+    console.log(JSON.stringify({ ready: true }));
+    require("node:readline").createInterface({ input: process.stdin }).on("line", line => {
+      const { id, op } = JSON.parse(line);
+      console.log(JSON.stringify({ id, ok: op === "static_teams", data: teams }));
+    });`);
+  chmodSync(bridge, 0o755);
+  const before = process.env.PYTHON_BIN;
+  process.env.PYTHON_BIN = bridge;
+  t.after(async () => {
+    if (before === undefined) delete process.env.PYTHON_BIN;
+    else process.env.PYTHON_BIN = before;
+    await worker.closeWorkerResources();
+  });
+  const teams = await worker.fetchStaticTeams();
+  assert.deepEqual(teams.map(team => [team.team_id, team.city, team.name, team.abbreviation]), [
+    [1610612744, "Golden State", "Warriors", "GSW"], [1610612757, "Portland", "Trail Blazers", "POR"]]);
+});
+
+test("compactObject removes nullish values", () => {
+  assert.deepEqual(worker.compactObject({ keep: 1, skipNull: null, skipUndefined: undefined }), {
+    keep: 1,
+  });
+});
+
 test("seasonToYear handles formats", () => {
   assert.equal(worker.seasonToYear("2024-25"), 2024);
   assert.equal(worker.seasonToYear("2024"), 2024);
   assert.equal(worker.seasonToYear("22024"), 2024);
   assert.equal(worker.seasonToYear(2024.9), 2024);
   assert.equal(worker.seasonToYear(""), null);
+});
+
+test("toDateText and inferSeasonYear normalize game dates", () => {
+  assert.equal(worker.toDateText("2026-04-08T19:00:00.000Z"), "2026-04-08");
+  assert.equal(worker.inferSeasonYear("2026-04-08T19:00:00.000Z"), 2025);
 });
 
 test("normalizeBooleanText returns normalized strings", () => {
@@ -101,6 +166,16 @@ test("status helpers", () => {
   assert.equal(worker.isLiveStatus("Scheduled"), false);
 });
 
+test("missing RPC function errors are recognized", () => {
+  assert.equal(
+    worker.isMissingRpcFunctionError(
+      'Supabase rpc publish_game_snapshot failed: 404 {"code":"PGRST202"}'
+    ),
+    true
+  );
+  assert.equal(worker.isMissingRpcFunctionError("other error"), false);
+});
+
 test("season list helpers", () => {
   assert.deepEqual(worker.parseSeasonList("2022-23, 2023-24"), ["2022-23", "2023-24"]);
   assert.deepEqual(worker.normalizeSeasonList(["2023-24", "2022-23", "2023-24"]), [
@@ -119,6 +194,81 @@ test("buildSupportedSeasons uses configured year range", () => {
     }),
     ["2024-25", "2025-26", "2026-27"],
   );
+});
+
+test("parseStatsEndpointUrl preserves endpoint and blank params", () => {
+  assert.deepEqual(
+    worker.parseStatsEndpointUrl(
+      "https://stats.nba.com/stats/leaguegamefinder?LeagueID=00&DateFrom=&DateTo=04%2F09%2F2026"
+    ),
+    {
+      endpoint: "leaguegamefinder",
+      parameters: {
+        LeagueID: "00",
+        DateFrom: "",
+        DateTo: "04/09/2026",
+      },
+    },
+  );
+});
+
+test("fetchGames sources fresh game lists from stats.nba.com", { concurrency: false }, async () => {
+  const originalFetch = global.fetch;
+  const requests = [];
+
+  global.fetch = async (url) => {
+    requests.push(String(url));
+    return {
+      ok: true,
+      json: async () => ({
+        resultSets: [
+          {
+            name: "LeagueGameFinder",
+            headers: ["GAME_ID", "GAME_DATE", "TEAM_ID", "TEAM_NAME", "TEAM_ABBREVIATION", "MATCHUP", "PTS"],
+            rowSet: [
+              ["0022500001", "2026-04-08", 10, "Knicks", "NYK", "NYK vs. BOS", 110],
+              ["0022500001", "2026-04-08", 20, "Celtics", "BOS", "BOS @ NYK", 102],
+            ],
+          },
+        ],
+      }),
+      text: async () => "",
+      headers: {
+        get: () => null,
+      },
+    };
+  };
+
+  try {
+    const started = Date.now();
+    const games = await worker.fetchGames("2025-26", {
+      dateFrom: "2026-04-08",
+      dateTo: "2026-04-08",
+    });
+
+    assert.equal(requests.length, 1);
+    assert.match(requests[0], /^https:\/\/stats\.nba\.com\/stats\/leaguegamefinder\?/);
+    assert.ok(!requests[0].includes("/v1/games"));
+    assert.ok(Date.parse(games[0].observed_at) >= started);
+    assert.ok(Date.parse(games[0].observed_at) <= Date.now());
+    assert.deepEqual(games, [
+      {
+        game_id: "0022500001",
+        observed_at: games[0].observed_at,
+        date: "2026-04-08",
+        start_time: null,
+        home_team_id: 10,
+        home_team_name: "Knicks",
+        home_team_score: 110,
+        away_team_id: 20,
+        away_team_name: "Celtics",
+        away_team_score: 102,
+        season: "2025-26",
+      },
+    ]);
+  } finally {
+    global.fetch = originalFetch;
+  }
 });
 
 test("normalizeActiveFlag handles nba roster statuses", () => {
@@ -143,6 +293,7 @@ test("row mappers normalize payloads", () => {
   });
   assert.deepEqual(worker.mapGameRow({ game_id: "001", date: "2024-10-10" }, "2024-25"), {
     game_id: "001",
+    observed_at: null,
     date: "2024-10-10",
     start_time: null,
     home_team_id: null,
@@ -153,6 +304,59 @@ test("row mappers normalize payloads", () => {
     away_team_score: null,
     season: 2024,
   });
+});
+
+test("buildGameSnapshotGameRow derives a scoreboard row from a boxscore", () => {
+  assert.deepEqual(
+    worker.buildGameSnapshotGameRow({
+      game_id: "001",
+      game_date: "2026-04-08T19:00:00.000Z",
+      start_time: "2026-04-08T19:00:00.000Z",
+      home_team: { team_id: 10, team_name: "Knicks", score: 110 },
+      away_team: { team_id: 20, team_name: "Celtics", score: 102 },
+    }),
+    {
+      game_id: "001",
+      date: "2026-04-08",
+      start_time: "2026-04-08T19:00:00.000Z",
+      home_team_id: 10,
+      home_team_name: "Knicks",
+      home_team_score: 110,
+      away_team_id: 20,
+      away_team_name: "Celtics",
+      away_team_score: 102,
+      season: 2025,
+    }
+  );
+});
+
+test("buildGameSnapshotPayload bundles the transactional write payload", () => {
+  const payload = worker.buildGameSnapshotPayload({
+    game_id: "001",
+    status: "Final",
+    game_date: "2026-04-08T19:00:00.000Z",
+    start_time: "2026-04-08T19:00:00.000Z",
+    home_team: { team_id: 10, team_name: "Knicks", score: 110, is_home: true, leaders: [] },
+    away_team: { team_id: 20, team_name: "Celtics", score: 102, is_home: false, leaders: [] },
+    line_score: [],
+    team_totals: [],
+    traditional_players: [
+      {
+        player_id: 1,
+        player_name: "Player One",
+        team_id: 10,
+        team_abbreviation: "NYK",
+        minutes: "30:00",
+        points: 30,
+      },
+    ],
+    advanced_players: [],
+  });
+
+  assert.equal(payload.p_game.game_id, "001");
+  assert.equal(payload.p_boxscore.game_id, "001");
+  assert.equal(payload.p_players[0].game_id, "001");
+  assert.equal(payload.p_players[0].player_id, "1");
 });
 
 test("normalizeLeagueStanding enriches rows with team directory data", () => {
@@ -386,4 +590,18 @@ test("parseCursor and chunkArray", () => {
   assert.deepEqual(worker.parseCursor({ last_cursor: "{\"page\":1}" }), { page: 1 });
   assert.equal(worker.parseCursor({ last_cursor: "invalid" }), null);
   assert.deepEqual(worker.chunkArray([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
+});
+
+
+test("source observation survives persistence mapping and mixed sources remain unknown", () => {
+  const observed_at = "2026-01-15T18:30:00.000Z";
+  const box = { game_id: "001", observed_at, game_date: "2026-01-15" };
+  const payload = worker.buildGameSnapshotPayload(box);
+  assert.equal(payload.p_game.observed_at, observed_at);
+  assert.equal(payload.p_boxscore.observed_at, observed_at);
+  assert.equal(worker.mapGameRow({ game_id: "001", observed_at }).observed_at, observed_at);
+  assert.equal(worker.sourceObservedAt([{ observed_at }, { observed_at: "2026-01-16T00:00:00Z" }]), observed_at);
+  assert.equal(worker.sourceObservedAt([{ observed_at }, {}]), null);
+  assert.equal(worker.sourceObservedAt([]), null);
+  assert.equal(worker.sourceObservedAt({ updated_at: observed_at }), null);
 });

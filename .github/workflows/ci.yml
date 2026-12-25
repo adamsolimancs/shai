@@ -34,6 +34,13 @@ jobs:
               - '.github/workflows/ci.yml'
             workers:
               - 'workers/**'
+              - '.github/workflows/ingest.yml'
+              - '.github/workflows/nba-data.yml'
+              - 'backend/app/serving_cache.py'
+              - 'database/build_baseline.py'
+              - 'database/compare_schema_exports.py'
+              - 'database/schema.sql'
+              - 'database/supabase/migrations/**'
               - '.github/workflows/ci.yml'
 
   backend:
@@ -63,8 +70,14 @@ jobs:
       - name: Black
         run: black --check .
 
+      - name: Install PostgreSQL and Redis for integration tests
+        run: sudo apt-get update && sudo apt-get install -y redis-server redis-tools postgresql postgresql-contrib
+
       - name: Pytest
         run: pytest
+
+      - name: Atomic Redis visitor and service rate limits
+        run: python -m integration.rate_limit_redis
 
   frontend:
     needs: changes
@@ -91,13 +104,51 @@ jobs:
       - name: Frontend tests
         run: npm run test
 
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Production build with a sleeping backend
+        run: npm run test:e2e:production
+
       - name: Frontend build
         env:
-          NBA_API_BASE_URL: http://localhost:8080
-          NBA_API_KEY: test-key
-          NBA_DEFAULT_SEASON: 2025-26
+          BACKEND_API_BASE_URL: http://localhost:8080
+          BACKEND_API_KEY: test-key
+          BACKEND_API_TIMEOUT_MS: 10000
           AUTH_SECRET: test-auth-secret
         run: npm run build
+
+  # The browser tests share one fixture backend and run one at a time, so each screen size
+  # gets its own machine.
+  frontend-browser:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    name: frontend-browser (${{ matrix.size }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [desktop, mobile]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser tests against the fixture backend
+        run: npm run test:e2e -- --project=${{ matrix.size }}
 
   workers:
     needs: changes
@@ -118,5 +169,26 @@ jobs:
       - name: Install worker dependencies
         run: npm ci
 
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
       - name: Worker tests
         run: npm run test
+
+      - name: Install local services for worker integration
+        run: sudo apt-get update && sudo apt-get install -y redis-server redis-tools postgresql postgresql-contrib
+
+      - name: Offline Python worker tests
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python -m pip install -r requirements.txt nba_api==1.11.4
+          python -m unittest discover -s tests
+
+      - name: Real Redis lease integration
+        run: npm run test:lease-integration
+
+      - name: Empty-database resumable bootstrap integration
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          npm run test:bootstrap-integration
