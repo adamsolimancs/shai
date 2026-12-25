@@ -169,7 +169,7 @@ class AssistantLimits:
             raise RateLimitExceeded(
                 exc.retry_after,
                 "ASSISTANT_VISITOR_LIMIT",
-                "You have asked all your questions for today. Come back tomorrow.",
+                "You have asked all your questions for today.",
             ) from None
         try:
             site_left = await self.site_day.check("site")
@@ -177,6 +177,6 @@ class AssistantLimits:
             raise RateLimitExceeded(
                 exc.retry_after,
                 "ASSISTANT_DAILY_LIMIT",
-                "The assistant has answered all it can today. It is back tomorrow.",
+                "The assistant has answered all it can today.",
             ) from None
         return min(visitor_left, site_left)

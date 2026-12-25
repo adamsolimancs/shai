@@ -81,12 +81,17 @@ Every test runs at 1440×1000 and 390×844:
 - `states.spec.ts`: every page with a slow, empty, unavailable or rate-limited backend.
 - `pages.spec.ts`: what each page shows for old seasons, moved clubs, unusual players and
   addresses, and every control by keyboard and pointer.
+- `ask.spec.ts`: from the search box to an answer, follow-ups, stopping, every way a question can fail, and
+  answers that try to smuggle in a link.
 - `accounts.spec.ts`: sign-in pages, saving a profile, and signing out. The tests start from
   a session cookie. Google itself is never contacted, so its side of sign-in is not covered.
 
 `checkPage` in `app.ts` also checks each page for sideways scrolling, console errors,
 stray `null` or `undefined`, and the data credits. A test chooses how the backend behaves
 with `backend.set({ standings: 'failed' })`; the modes are listed in `e2e/backend.mjs`.
+
+Questions are answered by a stand-in for the Claude API at `http://127.0.0.1:18081` (`e2e/claude.mjs`), so
+the tests need no key and cost nothing. The production suite runs without a key, as a first deploy does.
 
 ```bash
 npm run test:e2e:production

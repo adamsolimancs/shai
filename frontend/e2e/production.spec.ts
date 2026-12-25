@@ -1,4 +1,4 @@
-import { checkPage, expect, open, signIn, test } from './app';
+import { checkPage, expect, open, openSearch, signIn, test } from './app';
 
 // Behaviour that the development server does not have, or has differently.
 test.beforeEach(async ({ backend }) => backend.set({}));
@@ -32,7 +32,7 @@ test('the unfinished stats search is not public', async ({ page, request }) => {
 
 test('search engines get the sitemap and stay out of the API', async ({ request }) => {
   const sitemap = await (await request.get('/sitemap.xml')).text();
-  expect(sitemap.match(/<loc>/g)).toHaveLength(35);
+  expect(sitemap.match(/<loc>/g)).toHaveLength(36);
   expect(sitemap).toContain('/teams/los-angeles-lakers</loc>');
   expect(await (await request.get('/robots.txt')).text()).toMatch(/Disallow: \/api\/[\s\S]*sitemap\.xml/);
   expect((await request.get('/api/search/suggestions?q=LeBron')).headers()['x-robots-tag']).toBe('noindex, nofollow');
@@ -50,4 +50,34 @@ test('a profile is saved, and only its owner sees it', async ({ page, context, b
   const stranger = await browser.newContext({ baseURL });
   expect((await stranger.request.get('/profile', { maxRedirects: 0 })).status()).toBe(307);
   await stranger.close();
+});
+
+// Production starts without a Claude key, and this build has none either.
+test('without the assistant the site offers no questions, and search still finds pages', async ({ page, request, baseURL }) => {
+  await open(page, '/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Find any player or team' })).toBeVisible();
+  await expect(page.locator('a[href^="/ask"]')).toHaveCount(0);
+  const input = page.getByRole('combobox', { name: 'Search players and teams' });
+  await input.fill('lebr');
+  await expect(page.getByRole('option', { name: /LeBron James/ })).toBeVisible();
+  await expect(page.getByRole('option', { name: /Ask ShAI/ })).toHaveCount(0);
+  await input.press('Tab');
+  await expect(input).toHaveValue(/^lebron james$/i);
+  await input.press('Enter');
+  await expect(page).toHaveURL(/\/players\/2544$/);
+
+  await openSearch(page);
+  await input.fill('who leads the league in scoring');
+  await expect(page.locator('form p').filter({ hasText: 'No player or team matches that.' })).toBeVisible();
+  await input.press('Enter');
+  await expect(page).toHaveURL(/\/players\/2544$/);
+  await page.getByRole('option', { name: /League leaders/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'League leaders' })).toBeVisible();
+
+  await open(page, '/ask?q=Who+leads%3F');
+  await expect(page.getByRole('heading', { level: 1, name: 'Questions are turned off right now' })).toBeVisible();
+  await expect(page.getByRole('textbox')).toHaveCount(0);
+  await checkPage(page);
+  const refused = await request.post('/api/ask', { headers: { origin: baseURL! }, data: { messages: [{ role: 'user', content: 'Who leads?' }] } });
+  expect([refused.status(), (await refused.json()).error.code]).toEqual([503, 'disabled']);
 });

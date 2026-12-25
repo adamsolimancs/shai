@@ -79,7 +79,8 @@ export function describeGame(links: LinkBook, game: GameView, today = easternDat
   const side = ({ id, name, abbreviation, score }: GameSide) => ({
     teamId: id, name, abbreviation, score: game.hasScore ? score : null,
   });
-  const path = links.add({
+  // Only a game that has been played has a box score to open. Before that, its day has a page.
+  const path = game.phase !== "final" && game.phase !== "live" ? links.addWithoutCard(`/scores?date=${game.date}`) : links.add({
     type: "game",
     href: `/boxscore/${game.id}`,
     gameId: game.id,

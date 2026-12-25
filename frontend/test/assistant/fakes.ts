@@ -2,68 +2,23 @@ import { vi } from "vitest";
 
 import { readEvents, type AssistantEvent, type ChatMessage } from "@/lib/assistant/protocol";
 
+import { claudeStream, type Block, type StreamedReply } from "./claudeStream.mjs";
+
 // Stands in for both services the assistant calls: the Claude API, which streams scripted
 // replies, and the ShAI backend, which answers from a table of paths.
 
-type Block =
-  | { type: "text"; text: string }
-  | { type: "thinking"; thinking: string; signature: string }
-  | { type: "fallback"; from: { model: string }; to: { model: string } }
-  | { type: "tool_use"; id: string; name: string; input: unknown };
-
-export type Reply = {
-  blocks?: Block[];
-  stop?: string;
-  // Pieces the text arrives in. Whole blocks unless given.
-  chunk?: number;
+export type Reply = StreamedReply & {
   // An error status, sent instead of a stream.
   status?: number;
   errorType?: string;
   errorDetails?: Record<string, unknown>;
   headers?: Record<string, string>;
-  // An error event after the blocks, where the stream would have ended.
-  breaks?: string;
-  // Never finishes.
-  hangs?: boolean;
-  model?: string;
 };
 
 export type ModelRequest = { body: Record<string, any>; headers: Headers }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export const text = (value: string): Block => ({ type: "text", text: value });
 export const toolCall = (name: string, input: unknown, id = `toolu_${name}`): Block => ({ type: "tool_use", id, name, input });
-
-const pieces = (value: string, size: number) => value.match(new RegExp(`[\\s\\S]{1,${size}}`, "g")) ?? [];
-
-function* sse(reply: Reply, model: string) {
-  const event = (data: { type: string } & Record<string, unknown>) => `event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`;
-  yield event({
-    type: "message_start",
-    message: {
-      id: "msg_1", type: "message", role: "assistant", model: reply.model ?? model, content: [], stop_reason: null, stop_sequence: null,
-      usage: { input_tokens: 100, output_tokens: 1, cache_read_input_tokens: 4000, cache_creation_input_tokens: 0 },
-    },
-  });
-  for (const [index, block] of (reply.blocks ?? []).entries()) {
-    const start = block.type === "text" ? { type: "text", text: "" }
-      : block.type === "tool_use" ? { ...block, input: {} }
-        : block.type === "thinking" ? { type: "thinking", thinking: "", signature: "" } : block;
-    yield event({ type: "content_block_start", index, content_block: start });
-    const delta = (value: Record<string, unknown>) => event({ type: "content_block_delta", index, delta: value });
-    if (block.type === "text") for (const piece of pieces(block.text, reply.chunk ?? 1e6)) yield delta({ type: "text_delta", text: piece });
-    if (block.type === "tool_use") yield delta({ type: "input_json_delta", partial_json: JSON.stringify(block.input) });
-    if (block.type === "thinking") yield delta({ type: "signature_delta", signature: block.signature });
-    yield event({ type: "content_block_stop", index });
-  }
-  if (reply.hangs) return;
-  if (reply.breaks) {
-    yield event({ type: "error", error: { type: reply.breaks, message: "secret detail" } });
-    return;
-  }
-  const calls = reply.blocks?.some((block) => block.type === "tool_use");
-  yield event({ type: "message_delta", delta: { stop_reason: reply.stop ?? (calls ? "tool_use" : "end_turn"), stop_sequence: null }, usage: { output_tokens: 50 } });
-  yield event({ type: "message_stop" });
-}
 
 function modelResponse(reply: Reply, model: string, signal?: AbortSignal | null): Response {
   if (reply.status) {
@@ -73,7 +28,7 @@ function modelResponse(reply: Reply, model: string, signal?: AbortSignal | null)
     );
   }
   const encoder = new TextEncoder();
-  const events = sse(reply, model);
+  const events = claudeStream(reply, model);
   return new Response(new ReadableStream({
     start(controller) {
       signal?.addEventListener("abort", () => {

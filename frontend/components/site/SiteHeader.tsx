@@ -5,6 +5,7 @@ import AccountMenu from "@/components/site/AccountMenu";
 import Logo from "@/components/site/Logo";
 import SearchDialog from "@/components/site/SearchDialog";
 import SiteNav from "@/components/site/SiteNav";
+import { assistantEnabled } from "@/lib/assistant/config";
 
 export default function SiteHeader() {
   return (
@@ -19,7 +20,7 @@ export default function SiteHeader() {
           <span className="text-xl font-semibold tracking-tight">ShAI</span>
         </Link>
         <SiteNav className="order-last w-full md:order-none md:mr-auto md:w-auto" />
-        <SearchDialog />
+        <SearchDialog assistant={assistantEnabled()} />
         <ThemeToggle />
         <AccountMenu />
       </div>

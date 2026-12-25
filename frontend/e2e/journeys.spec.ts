@@ -239,9 +239,10 @@ for (const mode of ['empty', 'failed', 'stalled', 'limited']) {
     await open(page, '/scores');
     const input = await openSearch(page);
     await input.fill('LeBron');
-    const message = mode === 'empty' ? 'No matching players or teams.' : 'Suggestions are unavailable. Press Enter to search players.';
-    await expect(page.locator('form p').filter({ hasText: message })).toBeVisible({ timeout: 8000 });
-    await expect(page.getByRole('option')).toHaveCount(0);
+    if (mode !== 'empty') await expect(page.locator('form p').filter({ hasText: 'Names can’t be looked up right now.' })).toBeVisible({ timeout: 8000 });
+    // No page is offered that nobody found. The text can still be asked about.
+    await expect(page.getByRole('option', { name: 'Ask ShAI: LeBron' })).toBeVisible();
+    await expect(page.getByRole('option', { name: /Player, / })).toHaveCount(0);
     await backend.set({});
     await input.fill('LeBron James');
     await page.getByRole('option', { name: /LeBron James/ }).click();

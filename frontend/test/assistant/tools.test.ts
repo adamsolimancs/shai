@@ -143,7 +143,10 @@ describe("games", () => {
     expect(games).toEqual([expect.objectContaining({ score: "Jazz 127, Knicks 114", winner: "Jazz", path: "/boxscore/0022600429" })]);
     const today = (await run("get_games", {})).games;
     expect(today).toHaveLength(1);
-    expect(today[0]).toMatchObject({ date: "2026-12-25", tip_off: "12:00 PM EST" });
+    // There is no box score to open before the game, so the address is that day's schedule.
+    expect(today[0]).toMatchObject({ date: "2026-12-25", tip_off: "12:00 PM EST", path: "/scores?date=2026-12-25" });
+    expect(links.has("/scores?date=2026-12-25")).toBe(true);
+    expect(links.has("/boxscore/0022600010")).toBe(false);
     expect(today[0]).not.toHaveProperty("score");
     expect(links.get("/boxscore/0022600429")).toMatchObject({ type: "game", away: { score: 127 }, home: { score: 114 } });
   });

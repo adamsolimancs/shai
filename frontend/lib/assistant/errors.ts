@@ -5,7 +5,7 @@ import type { AssistantError, AssistantErrorCode } from "@/lib/assistant/protoco
 export const MESSAGES = {
   disabled: "The assistant is turned off right now. You can still search for any player or team.",
   visitor_limit: "You have asked a lot of questions in a short time. Take a break and try again later.",
-  daily_limit: "The assistant has answered all the questions it can for today. It will be back tomorrow.",
+  daily_limit: "The assistant has answered all the questions it can for today.",
   busy: "The assistant is busy. Try again in a minute.",
   unavailable: "The assistant is not available right now. Try again in a few minutes.",
   refused: "The assistant can't help with that one. Try asking about basketball in another way.",

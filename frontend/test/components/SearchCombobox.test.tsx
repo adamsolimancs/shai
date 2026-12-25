@@ -9,218 +9,291 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
 }));
 
-const suggestions: SearchSuggestion[] = [
-  {
-    type: "player",
-    id: 2544,
-    name: "LeBron James",
-    subtitle: "LAL",
-    url: "/players/2544",
-  },
-  {
-    type: "team",
-    id: 1610612747,
-    name: "Los Angeles Lakers",
-    subtitle: "LAL",
-    url: "/teams/los-angeles-lakers",
-  },
-];
+const LEBRON: SearchSuggestion = { type: "player", id: 2544, name: "LeBron James", subtitle: "LAL", url: "/players/2544", match: "prefix" };
+const LAKERS: SearchSuggestion = { type: "team", id: 1610612747, name: "Los Angeles Lakers", subtitle: "LAL", url: "/teams/los-angeles-lakers", match: "word" };
+const LUKA: SearchSuggestion = { type: "player", id: 1629029, name: "Luka Dončić", subtitle: "LAL", url: "/players/1629029", match: "prefix" };
 
-const successfulResponse = (data: SearchSuggestion[]) => ({
-  ok: true,
-  status: 200,
-  json: async () => data,
+const successfulResponse = (data: SearchSuggestion[]) => ({ ok: true, status: 200, json: async () => data });
+const failedResponse = { ok: false, status: 502 };
+const never = new Promise(() => undefined);
+
+// Answers for each name that is looked up. Anything else finds nothing.
+const names = (found: Record<string, SearchSuggestion[]>) => {
+  const spy = vi.fn(async (url: string) => successfulResponse(found[new URL(url, "https://shai.example").searchParams.get("q")!] ?? []));
+  vi.stubGlobal("fetch", spy);
+  return spy;
+};
+const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const open = (assistant = true) => {
+  render(<SearchCombobox size="hero" assistant={assistant} />);
+  const input = screen.getByRole<HTMLInputElement>("combobox");
+  fireEvent.focus(input);
+  return input;
+};
+const change = (input: HTMLInputElement, value: string) => {
+  fireEvent.change(input, { target: { value } });
+  input.setSelectionRange(value.length, value.length);
+};
+const type = async (input: HTMLInputElement, value: string) => { change(input, value); await wait(175); };
+// React works out a changed selection from the keys and the pointer, on the field in focus.
+const select = (input: HTMLInputElement, from: number, to: number) => {
+  input.focus();
+  input.setSelectionRange(from, to);
+  fireEvent.keyUp(input);
+};
+const press = (element: HTMLElement) => { fireEvent.mouseDown(element); fireEvent.mouseUp(screen.getAllByRole("search")[0]); };
+const enter = () => fireEvent.submit(screen.getByRole("search"));
+const rows = () => screen.queryAllByRole("option").map((option) => option.textContent);
+const selected = () => screen.getAllByRole("option").findIndex((option) => option.getAttribute("aria-selected") === "true");
+const completion = () => document.querySelector("[data-completion]")?.lastElementChild?.textContent ?? null;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  push.mockReset();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
-describe("SearchCombobox", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    push.mockReset();
-    window.sessionStorage.clear();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
-
-  it("waits for two characters and debounces suggestion requests", async () => {
-    const fetchSpy = vi.fn(async () => successfulResponse(suggestions));
-    vi.stubGlobal("fetch", fetchSpy);
-    render(<SearchCombobox size="hero" />);
-
-    const input = screen.getByRole("combobox", { name: /search players and teams/i });
-    fireEvent.focus(input);
-    fireEvent.change(input, { target: { value: "l" } });
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(300);
-    });
+describe("looking names up", () => {
+  it("waits for two characters and debounces requests", async () => {
+    const fetchSpy = names({ zo: [] });
+    const input = open();
+    change(input, "z");
+    await wait(300);
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(screen.getByText(/type one more character/i)).toBeInTheDocument();
 
-    fireEvent.change(input, { target: { value: "le" } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(174);
-    });
+    change(input, "zo");
+    await wait(174);
     expect(fetchSpy).not.toHaveBeenCalled();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(fetchSpy).toHaveBeenCalledWith(
-      expect.stringContaining("q=le&limit=8"),
-      expect.any(Object),
-    );
-    expect(screen.getByRole("listbox", { name: /search suggestions/i })).toBeInTheDocument();
+    await wait(1);
+    expect(fetchSpy.mock.calls).toEqual([[expect.stringContaining("q=zo&limit=6"), expect.any(Object)]]);
   });
 
-  it("supports listbox keyboard navigation and canonical result URLs", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => successfulResponse(suggestions)));
-    render(<SearchCombobox size="hero" />);
+  it("aborts an in-flight request when the text changes", async () => {
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => { signals.push(init.signal!); return never; }));
+    const input = open();
+    await type(input, "kaw");
+    expect(signals.map(({ aborted }) => aborted)).toEqual([false]);
+    change(input, "kawhi");
+    expect(signals[0].aborted).toBe(true);
+    await wait(175);
+    expect(signals).toHaveLength(2);
+  });
+});
 
-    const input = screen.getByRole("combobox", { name: /search players and teams/i });
-    fireEvent.focus(input);
-    fireEvent.change(input, { target: { value: "la" } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(175);
-    });
-
+describe("the list", () => {
+  it("says where each line goes: names first, then the question", async () => {
+    names({ lak: [LAKERS, LEBRON] });
+    const input = open();
+    await type(input, "lak");
     expect(input).toHaveAttribute("aria-expanded", "true");
-    const options = screen.getAllByRole("option");
-    expect(options).toHaveLength(2);
-    expect(options[0]).toHaveAttribute("aria-selected", "true");
+    expect(rows()).toEqual([expect.stringMatching(/Los Angeles Lakers.*Team/), expect.stringMatching(/LeBron James.*Player, LAL/), "Ask ShAI: lakAnswer"]);
+    expect(selected()).toBe(0);
+  });
 
-    fireEvent.keyDown(input, { key: "ArrowDown" });
-    expect(options[1]).toHaveAttribute("aria-selected", "true");
-    expect(input.getAttribute("aria-activedescendant")).toBe(options[1].id);
+  it("puts the question first when it is one, and opens the chat with it", async () => {
+    names({});
+    const input = open();
+    await type(input, "who leads the league in assists");
+    expect(rows()[0]).toBe("Ask ShAI: who leads the league in assistsAnswer");
+    enter();
+    expect(push.mock.calls).toEqual([["/ask?q=who+leads+the+league+in+assists"]]);
+  });
 
-    fireEvent.keyDown(input, { key: "Enter" });
+  it("goes round with the arrows, and Enter opens the highlighted line", async () => {
+    names({ lu: [LUKA, LAKERS] });
+    const input = open();
+    await type(input, "lu");
+    const seen = ["ArrowUp", "ArrowDown", "ArrowDown"].map((key) => { fireEvent.keyDown(input, { key }); return selected(); });
+    expect(seen).toEqual([2, 0, 1]);
+    expect(input.getAttribute("aria-activedescendant")).toBe(screen.getAllByRole("option")[1].id);
+    enter();
     expect(push).toHaveBeenCalledWith("/teams/los-angeles-lakers");
   });
 
-  it("aborts an in-flight request when the query changes", async () => {
-    let firstSignal: AbortSignal | undefined;
-    const fetchSpy = vi
-      .fn()
-      .mockImplementationOnce((_url: string, init: RequestInit) => {
-        firstSignal = init.signal as AbortSignal;
-        return new Promise(() => undefined);
-      })
-      .mockResolvedValueOnce(successfulResponse([]));
-    vi.stubGlobal("fetch", fetchSpy);
-    render(<SearchCombobox size="hero" />);
-
-    const input = screen.getByRole("combobox", { name: /search players and teams/i });
-    fireEvent.focus(input);
-    fireEvent.change(input, { target: { value: "le" } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(175);
-    });
-    expect(firstSignal?.aborted).toBe(false);
-
-    fireEvent.change(input, { target: { value: "lebron" } });
-    expect(firstSignal?.aborted).toBe(true);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(175);
-    });
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  it("leaves Home and End to the text", async () => {
+    names({ lu: [LUKA, LAKERS] });
+    const input = open();
+    await type(input, "lu");
+    expect(["Home", "End"].map((key) => fireEvent.keyDown(input, { key }))).toEqual([true, true]);
+    expect(selected()).toBe(0);
   });
 
-  const open = () => {
-    render(<SearchCombobox size="hero" />);
-    const input = screen.getByRole("combobox", { name: /search players and teams/i });
-    fireEvent.focus(input);
-    return input;
-  };
-  const type = async (input: HTMLElement, value: string) => {
-    fireEvent.change(input, { target: { value } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(175);
-    });
-  };
-  const selected = () => screen.getAllByRole("option").findIndex((option) => option.getAttribute("aria-selected") === "true");
-
-  it("goes round the list with the arrows, and to its ends with Home and End", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => successfulResponse([...suggestions, { ...suggestions[0], id: 1629029, name: "Luka Dončić", url: "/players/1629029" }])));
+  it("closes with Escape without losing the text, and opens again with an arrow", async () => {
+    names({ lu: [LUKA] });
     const input = open();
-    await type(input, "la");
-    const seen = ["ArrowUp", "ArrowDown", "End", "Home", "ArrowDown"].map((key) => {
-      fireEvent.keyDown(input, { key });
-      return selected();
-    });
-    expect(seen).toEqual([2, 0, 2, 0, 1]);
-  });
-
-  it("closes with Escape and opens again with an arrow", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => successfulResponse(suggestions)));
-    const input = open();
-    await type(input, "la");
+    await type(input, "lu");
     fireEvent.keyDown(input, { key: "Escape" });
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(input).toHaveAttribute("aria-expanded", "false");
-    expect(input).toHaveValue("la");
+    expect(input).toHaveValue("lu");
     fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(screen.getByRole("listbox")).toBeInTheDocument();
   });
 
-  it("follows the pointer and opens what it presses", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => successfulResponse(suggestions)));
+  it("follows the pointer once it moves, and opens what it presses", async () => {
+    names({ lu: [LUKA, LAKERS] });
     const input = open();
-    await type(input, "la");
+    await type(input, "lu");
+    // A list that opens under a resting pointer must not change what Enter does.
     fireEvent.mouseEnter(screen.getByRole("option", { name: /Lakers/ }));
+    expect(selected()).toBe(0);
+    fireEvent.mouseMove(screen.getByRole("option", { name: /Lakers/ }));
     expect(selected()).toBe(1);
-    fireEvent.mouseDown(screen.getByRole("option", { name: /LeBron James/ }));
-    expect(push).toHaveBeenCalledWith("/players/2544");
+    press(screen.getByRole("option", { name: /Luka/ }));
+    expect(push).toHaveBeenCalledWith("/players/1629029");
     expect(input).toHaveValue("");
   });
+});
 
-  // Enter pressed before suggestions arrive, or while the backend is asleep.
+describe("completing a name", () => {
+  it.each(["Tab", "ArrowRight"])("%s takes the rest of the name", async (key) => {
+    names({ lebr: [LEBRON], "LeBron James": [{ ...LEBRON, match: "exact" }], "lebron James": [{ ...LEBRON, match: "exact" }] });
+    const input = open();
+    expect(input).toHaveAttribute("aria-autocomplete", "both");
+    await type(input, "lebr");
+    expect(completion()).toBe("on James");
+    expect(input).toHaveValue("lebr");
+    expect(fireEvent.keyDown(input, { key })).toBe(false);
+    expect(input.value.toLowerCase()).toBe("lebron james");
+    expect(completion()).toBeNull();
+    // Nothing left to take, so Tab moves the focus on.
+    expect(fireEvent.keyDown(input, { key: "Tab" })).toBe(true);
+  });
+
+  it("lets Backspace remove what was typed, not what was offered", async () => {
+    names({ lebr: [LEBRON], leb: [LEBRON] });
+    const input = open();
+    await type(input, "lebr");
+    expect(fireEvent.keyDown(input, { key: "Backspace" })).toBe(true);
+    await type(input, "leb");
+    expect(input).toHaveValue("leb");
+    expect(completion()).toBe("ron James");
+  });
+
+  it("offers nothing with the cursor inside the text, while a word is being composed, or with Shift held", async () => {
+    names({ lebr: [LEBRON] });
+    const input = open();
+    await type(input, "lebr");
+    expect(fireEvent.keyDown(input, { key: "Tab", shiftKey: true })).toBe(true);
+    select(input, 1, 1);
+    expect(completion()).toBeNull();
+    expect(fireEvent.keyDown(input, { key: "ArrowRight" })).toBe(true);
+    select(input, 0, 4);
+    expect(completion()).toBeNull();
+    select(input, 4, 4);
+    expect(completion()).toBe("on James");
+    fireEvent.compositionStart(input);
+    expect(completion()).toBeNull();
+    expect(fireEvent.keyDown(input, { key: "Tab", isComposing: true })).toBe(true);
+  });
+});
+
+describe("Enter before the names are here", () => {
+  it("waits for them, shows that it does, and opens the page once", async () => {
+    let answer!: (value: unknown) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => { answer = resolve; })));
+    const input = open();
+    change(input, "wembanyama");
+    enter();
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Search" })).toHaveAttribute("aria-busy", "true");
+    await wait(0);
+    answer(successfulResponse([{ ...LEBRON, id: 1641705, name: "Victor Wembanyama", url: "/players/1641705", match: "word" }]));
+    await wait(0);
+    expect(push.mock.calls).toEqual([["/players/1641705"]]);
+  });
+
+  it("sends a clear question, and a team it knows, at once", () => {
+    vi.stubGlobal("fetch", vi.fn(() => never));
+    const input = open();
+    change(input, "why is a three pointer worth three?");
+    enter();
+    change(input, "lakers");
+    enter();
+    expect(push.mock.calls).toEqual([["/ask?q=why+is+a+three+pointer+worth+three%3F"], ["/teams/los-angeles-lakers"]]);
+  });
+
+  it("goes nowhere if the text changes or Escape is pressed while it waits", async () => {
+    let answer!: (value: unknown) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => { answer = resolve; })));
+    const input = open();
+    change(input, "embiid");
+    enter();
+    await wait(0);
+    fireEvent.keyDown(input, { key: "Escape" });
+    answer(successfulResponse([{ ...LEBRON, name: "Joel Embiid", url: "/players/203954", match: "word" }]));
+    await wait(3_000);
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Search" })).toHaveAttribute("aria-busy", "false");
+  });
+
+  // The names never come: the backend is asleep or says no.
   it.each([
     ["lakers", "/teams/los-angeles-lakers"],
     ["LAL", "/teams/los-angeles-lakers"],
-    ["LeBron James", "/players/lebron-james"],
     ["Nikola Đurišić", "/players/nikola-durisic"],
-    ["  Luka Dončić ", "/players/luka-doncic"],
     ["?!", null],
-  ])("sends %j to %s without any suggestions", async (query, url) => {
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 502 })));
-    const input = open();
+  ])("opens %j as %s when names cannot be looked up", async (query, url) => {
+    vi.stubGlobal("fetch", vi.fn(async () => failedResponse));
+    const input = open(false);
     await type(input, query);
-    fireEvent.submit(screen.getByRole("search"));
+    enter();
+    await wait(2_500);
     expect(push.mock.calls).toEqual(url ? [[url]] : []);
   });
 
-  it("says when suggestions failed, and when there are none", async () => {
-    const fetchSpy = vi.fn(async (): Promise<unknown> => ({ ok: false, status: 502 }));
-    vi.stubGlobal("fetch", fetchSpy);
-    const input = open();
-    await type(input, "le");
-    expect(screen.getByText("Suggestions are unavailable. Press Enter to search players.")).toBeInTheDocument();
-    fetchSpy.mockResolvedValue(successfulResponse([]));
-    await type(input, "zzz");
-    expect(screen.getByText("No matching players or teams.", { selector: "p" })).toBeInTheDocument();
+  it("says so when names cannot be looked up", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => failedResponse));
+    await type(open(), "jokic");
+    expect(screen.getByText("Names can’t be looked up right now.", { selector: "p" })).toBeInTheDocument();
   });
 
-  it("never lets Enter open a suggestion for words that have since changed", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(successfulResponse(suggestions)).mockReturnValue(new Promise(() => undefined)));
+  it("never opens a name for words that have since changed", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(successfulResponse([LUKA])).mockReturnValue(never));
     const input = open();
-    await type(input, "le");
-    fireEvent.change(input, { target: { value: "celtics" } });
-    fireEvent.submit(screen.getByRole("search"));
+    await type(input, "luk");
+    change(input, "celtics");
+    enter();
     expect(push.mock.calls).toEqual([["/teams/boston-celtics"]]);
   });
+});
 
-  it("can be on the page twice without sharing an id, and says when the chosen page has opened", () => {
-    const onNavigated = vi.fn();
-    render(<><SearchCombobox size="hero" /><SearchCombobox size="dialog" onNavigated={onNavigated} /></>);
-    const [first, second] = screen.getAllByRole("combobox", { name: "Search players and teams" });
-    expect(first.id).not.toBe(second.id);
-    fireEvent.change(second, { target: { value: "lakers" } });
-    expect(onNavigated).not.toHaveBeenCalled();
-    fireEvent.submit(screen.getAllByRole("search")[1]);
-    expect(push.mock.calls).toEqual([["/teams/los-angeles-lakers"]]);
-    expect(onNavigated).toHaveBeenCalledOnce();
+describe("without the assistant", () => {
+  it("only looks for players and teams", async () => {
+    names({ lak: [LAKERS] });
+    const input = open(false);
+    expect(input).toHaveAccessibleName("Search players and teams");
+    await type(input, "lak");
+    expect(rows()).toEqual([expect.stringContaining("Los Angeles Lakers")]);
   });
+
+  it("says a question matches nothing, and offers pages instead of guessing", async () => {
+    names({});
+    const input = open(false);
+    await type(input, "who leads the league in scoring");
+    expect(screen.getByText(/No player or team matches that/, { selector: "p" })).toBeInTheDocument();
+    expect(screen.getAllByRole("option").every((option) => option.getAttribute("aria-selected") === "false")).toBe(true);
+    enter();
+    await wait(2_500);
+    expect(push).not.toHaveBeenCalled();
+    press(screen.getByRole("option", { name: /Scores/ }));
+    expect(push.mock.calls).toEqual([["/scores"]]);
+  });
+});
+
+it("can be on the page twice without sharing an id, and says when the chosen page has opened", () => {
+  const onNavigated = vi.fn();
+  render(<><SearchCombobox size="hero" assistant /><SearchCombobox size="dialog" assistant onNavigated={onNavigated} /></>);
+  const [first, second] = screen.getAllByRole("combobox", { name: "Search or ask a question" });
+  expect(first.id).not.toBe(second.id);
+  fireEvent.change(second, { target: { value: "lakers" } });
+  expect(onNavigated).not.toHaveBeenCalled();
+  fireEvent.submit(screen.getAllByRole("search")[1]);
+  expect(push.mock.calls).toEqual([["/teams/los-angeles-lakers"]]);
+  expect(onNavigated).toHaveBeenCalledOnce();
 });

@@ -3,50 +3,107 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 
+import AskIcon from "@/components/ask/AskIcon";
 import Headshot from "@/components/ui/Headshot";
 import SearchIcon from "@/components/ui/SearchIcon";
 import TeamLogo from "@/components/ui/TeamLogo";
-import { teamById, teamFromSlug, teamHref } from "@/lib/teams";
-import { cn, slugifySegment } from "@/lib/utils";
+import { CHAT_LIMITS } from "@/lib/assistant/protocol";
+import { askHref, choose, completeName, namesToShow, PLACES, readSearch, type Choice, type Matches, type Place, type Reading } from "@/lib/searchIntent";
+import { teamById } from "@/lib/teams";
+import type { NameMatch } from "@/lib/types";
+import { MIN_NAME_LENGTH, useNameMatches } from "@/lib/useNameMatches";
+import { cn } from "@/lib/utils";
 
-export type SearchSuggestion = {
-  type: "player" | "team";
-  id: number;
-  name: string;
-  subtitle: string | null;
-  url: string;
-};
+export type SearchSuggestion = NameMatch;
 
-type SearchStatus = "idle" | "loading" | "success" | "error";
-
-const DEBOUNCE_MS = 175;
-const MIN_QUERY_LENGTH = 2;
+// How long Enter waits for the names when the text could be one.
+const ENTER_WAIT_MS = 2_000;
 
 type SearchComboboxProps = {
   // The large box at the top of the home page, or the one inside the search dialog.
   size: "hero" | "dialog";
+  // Whether questions can be answered. Without it the box only finds pages.
+  assistant: boolean;
   // Called once the page that was chosen has opened.
   onNavigated?: () => void;
   className?: string;
 };
 
 const FIELD = {
-  hero: "h-14 rounded-2xl pl-13 sm:text-lg",
-  dialog: "h-11 rounded-xl border-transparent pl-11 focus-visible:outline-none",
+  hero: "h-14 rounded-2xl pl-13 pr-4 sm:text-lg",
+  dialog: "h-11 rounded-xl border-transparent pl-11 pr-3 focus-visible:outline-none",
 };
 
-export default function SearchCombobox({ size, onNavigated, className }: SearchComboboxProps) {
+// One line of the list: what it is, and where it goes.
+type Row = { key: string; href: string; icon: ReactNode; title: ReactNode; kind: string };
+
+function nameRow(match: NameMatch, href = match.url, section?: string): Row {
+  const team = match.type === "team" ? teamById(match.id) : undefined;
+  return {
+    key: `${match.type}-${match.id}`,
+    href,
+    icon: team ? <TeamLogo team={team} size={28} /> : <Headshot playerId={match.id} name={match.name} width={28} />,
+    title: match.name,
+    kind: section ?? (match.type === "team" ? "Team" : match.subtitle ? `Player, ${match.subtitle}` : "Player"),
+  };
+}
+
+const IconSlot = ({ children }: { children: ReactNode }) => <span className="flex size-7 shrink-0 items-center justify-center text-muted">{children}</span>;
+
+const placeRow = ({ href, label }: Place): Row => ({
+  key: href,
+  href,
+  icon: (
+    <IconSlot>
+      <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="4" y="4.5" width="16" height="15" rx="1.5" />
+        <path d="M4 9h16M8 13h8M8 16h5" />
+      </svg>
+    </IconSlot>
+  ),
+  title: label,
+  kind: "Page",
+});
+
+const askRow = (text: string): Row => ({
+  key: "ask",
+  href: askHref(text),
+  icon: <IconSlot><AskIcon /></IconSlot>,
+  title: <><span className="font-normal text-muted">Ask ShAI:</span> {text}</>,
+  kind: "Answer",
+});
+
+const lookupRow = (name: string, href: string): Row => ({
+  key: "lookup", href, icon: <IconSlot><SearchIcon /></IconSlot>, title: `Look for a player called “${name}”`, kind: "Player",
+});
+
+function rowFor(choice: Choice, reading: Reading, assistant: boolean): Row | null {
+  switch (choice.kind) {
+    case "name": return nameRow(choice.match, choice.href, choice.section);
+    case "place": return placeRow(choice.place);
+    case "lookup": return lookupRow(reading.name, choice.href);
+    case "ask": return assistant ? askRow(reading.text) : null;
+    default: return null;
+  }
+}
+
+export default function SearchCombobox({ size, assistant, onNavigated, className }: SearchComboboxProps) {
   const inputId = useId();
   const listboxId = `${inputId}-listbox`;
   const statusId = `${inputId}-status`;
+  const label = assistant ? "Search or ask a question" : "Search players and teams";
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
-  const [status, setStatus] = useState<SearchStatus>("idle");
-  const [activeIndex, setActiveIndex] = useState(-1);
+  // The row picked with the arrows or the pointer. Until then the first one is what Enter does.
+  const [pickedKey, setPickedKey] = useState<string | null>(null);
   const [isFocused, setIsFocused] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
+  const [isComposing, setIsComposing] = useState(false);
+  const [caretAtEnd, setCaretAtEnd] = useState(true);
+  // Enter came before the names did.
+  const [isWaiting, setIsWaiting] = useState(false);
+  const waitTicket = useRef(0);
   const [isPending, startTransition] = useTransition();
   const wasPending = useRef(false);
 
@@ -55,143 +112,134 @@ export default function SearchCombobox({ size, onNavigated, className }: SearchC
     wasPending.current = isPending;
   }, [isPending, onNavigated]);
 
-  useEffect(() => {
-    const trimmedQuery = query.trim();
-    if (trimmedQuery.length < MIN_QUERY_LENGTH) {
-      setSuggestions([]);
-      setActiveIndex(-1);
-      setStatus("idle");
-      return;
-    }
+  const reading = readSearch(query);
+  const { matches, earlier, settle } = useNameMatches(reading.name);
+  const choice = choose(reading, matches);
+  const longEnough = reading.text.length >= MIN_NAME_LENGTH;
+  const chosen = longEnough ? rowFor(choice, reading, assistant) : null;
+  const isLoading = choice.kind === "wait";
+  const nothingFound = choice.kind === "ask" && !assistant;
 
-    const controller = new AbortController();
-    setSuggestions([]);
-    setActiveIndex(-1);
-    setStatus("loading");
+  const names = namesToShow(reading, Array.isArray(matches) ? matches : earlier);
+  const rows = [
+    chosen,
+    ...names.map((match) => nameRow(match)),
+    ...(nothingFound ? Object.values(PLACES).map(placeRow) : []),
+    assistant && reading.text ? askRow(reading.text) : null,
+  ].filter((row, index, all): row is Row => row !== null && all.findIndex((other) => other?.key === row.key) === index);
+  const picked = rows.findIndex((row) => row.key === pickedKey);
+  const activeIndex = picked !== -1 ? picked : chosen ? 0 : -1;
 
-    const timer = window.setTimeout(async () => {
-      try {
-        const params = new URLSearchParams({ q: trimmedQuery, limit: "8" });
-        const response = await fetch(`/api/search/suggestions?${params.toString()}`, {
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        if (!response.ok) {
-          throw new Error(`Search request failed with ${response.status}`);
-        }
-        const data = (await response.json()) as SearchSuggestion[];
-        if (controller.signal.aborted) {
-          return;
-        }
-        const nextSuggestions = Array.isArray(data) ? data : [];
-        setSuggestions(nextSuggestions);
-        setActiveIndex(nextSuggestions.length > 0 ? 0 : -1);
-        setStatus("success");
-      } catch (error) {
-        if (
-          controller.signal.aborted ||
-          (error instanceof DOMException && error.name === "AbortError")
-        ) {
-          return;
-        }
-        setSuggestions([]);
-        setActiveIndex(-1);
-        setStatus("error");
-      }
-    }, DEBOUNCE_MS);
+  const panelOpen = isFocused && isOpen && reading.text.length > 0;
+  const listboxOpen = panelOpen && longEnough && rows.length > 0;
 
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [query]);
+  // The rest of the best name, drawn after the cursor.
+  const best = pickedKey ? undefined : choice.kind === "name" ? choice.match : isLoading ? names[0] : undefined;
+  const completion = best && !isComposing && reading.name === reading.text ? completeName(query, best.name) : null;
+  const showsCompletion = Boolean(completion) && isFocused && caretAtEnd;
 
-  const trimmedQuery = query.trim();
-  const meetsMinimum = trimmedQuery.length >= MIN_QUERY_LENGTH;
-  const panelOpen = isFocused && isOpen && meetsMinimum && status !== "idle";
-  const listboxOpen = panelOpen && status === "success" && suggestions.length > 0;
-  const activeSuggestion = activeIndex >= 0 ? suggestions[activeIndex] : undefined;
+  const stopWaiting = () => {
+    waitTicket.current += 1;
+    setIsWaiting(false);
+  };
 
-  const navigate = (suggestion: SearchSuggestion | null) => {
-    // Enter before any suggestion arrives: a team name is known locally, anything else is
-    // tried as a player.
-    const slug = slugifySegment(query);
-    const team = teamFromSlug(slug);
-    const url = suggestion?.url ?? (team ? teamHref(team) : slug ? `/players/${slug}` : "");
-    if (!url) return;
+  const changeQuery = (value: string) => {
+    setQuery(value);
+    setPickedKey(null);
+    setIsOpen(true);
+    stopWaiting();
+  };
+
+  const go = (href: string) => {
     setQuery("");
+    setPickedKey(null);
     setIsOpen(false);
+    stopWaiting();
     inputRef.current?.blur();
-    startTransition(() => router.push(url));
+    startTransition(() => router.push(href));
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    navigate(activeSuggestion ?? suggestions[0] ?? null);
+  const submit = async () => {
+    if (longEnough && activeIndex >= 0) return go(rows[activeIndex].href);
+    if (!longEnough || !isLoading) return setIsOpen(true);
+    const ticket = ++waitTicket.current;
+    setIsWaiting(true);
+    const found: Matches = await settle(ENTER_WAIT_MS);
+    // The text changed or was let go in the meantime.
+    if (ticket !== waitTicket.current) return;
+    setIsWaiting(false);
+    const row = rowFor(choose(reading, found), reading, assistant);
+    if (row) go(row.href);
+    else setIsOpen(true);
   };
+
+  const isAtEnd = (input: HTMLInputElement) => input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    // While an input method is open, its keys belong to it.
+    if (event.nativeEvent.isComposing) return;
+    const plain = !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
+
     if (event.key === "Escape") {
-      if (isOpen) {
-        event.preventDefault();
-        setIsOpen(false);
-        setActiveIndex(-1);
-      }
-      return;
-    }
-
-    if (!suggestions.length) {
-      return;
-    }
-
-    if (event.key === "Enter" && activeSuggestion) {
+      if (isWaiting) stopWaiting();
+      if (!isOpen || !panelOpen) return;
       event.preventDefault();
-      navigate(activeSuggestion);
-    } else if (event.key === "ArrowDown") {
+      setIsOpen(false);
+      setPickedKey(null);
+    } else if ((event.key === "Tab" || event.key === "ArrowRight") && plain) {
+      if (!completion || !showsCompletion || !isAtEnd(event.currentTarget)) return;
+      event.preventDefault();
+      changeQuery(completion.value);
+    } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && plain && rows.length) {
       event.preventDefault();
       setIsOpen(true);
-      setActiveIndex((current) => (current + 1) % suggestions.length);
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      setIsOpen(true);
-      setActiveIndex((current) =>
-        current <= 0 ? suggestions.length - 1 : current - 1,
-      );
-    } else if (event.key === "Home") {
-      event.preventDefault();
-      setIsOpen(true);
-      setActiveIndex(0);
-    } else if (event.key === "End") {
-      event.preventDefault();
-      setIsOpen(true);
-      setActiveIndex(suggestions.length - 1);
+      if (!listboxOpen) return;
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      const next = activeIndex === -1 && step === -1 ? rows.length - 1 : (activeIndex + step + rows.length) % rows.length;
+      setPickedKey(rows[next].key);
+      document.getElementById(`${listboxId}-option-${next}`)?.scrollIntoView?.({ block: "nearest" });
     }
   };
 
-  const statusText =
-    !meetsMinimum
-      ? "Enter at least two characters to search."
-      : status === "loading"
-        ? "Searching players and teams."
-        : status === "error"
-          ? "Suggestions are unavailable."
-          : suggestions.length > 0
-            ? `${suggestions.length} suggestions available.`
-            : "No matching players or teams.";
+  const note = !longEnough
+    ? "Type one more character to search."
+    : isLoading && !rows.some((row) => row.key !== "ask")
+      ? "Searching…"
+      : matches === "failed" && choice.kind !== "name" && choice.kind !== "place"
+        ? "Names can’t be looked up right now."
+        : nothingFound
+          ? names.length ? "No exact match. Did you mean one of these?" : "No player or team matches that. These pages may help:"
+          : null;
+
+  const statusText = !longEnough
+    ? "Enter at least two characters to search."
+    : isWaiting || isLoading
+      ? "Searching players and teams."
+      : [note, `${rows.length} ${rows.length === 1 ? "choice" : "choices"} available.`, showsCompletion && completion ? `Press Tab to complete ${completion.value}.` : null]
+          .filter(Boolean)
+          .join(" ");
+  const isBusy = isPending || isWaiting;
 
   return (
-    <form role="search" className={cn(size === "hero" && "relative", className)} onSubmit={handleSubmit}>
+    <form
+      role="search"
+      className={cn(size === "hero" && "relative", className)}
+      onSubmit={(event: FormEvent) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
       <label htmlFor={inputId} className="sr-only">
-        Search players and teams
+        {label}
       </label>
       <div className="relative">
         <button
           type="submit"
           aria-label="Search"
-          aria-busy={isPending}
-          className={cn("absolute left-0 top-0 flex items-center justify-center text-muted hover:text-ink", size === "hero" ? "size-14" : "size-11")}
+          aria-busy={isBusy}
+          className={cn("absolute left-0 top-0 z-10 flex items-center justify-center text-muted hover:text-ink", size === "hero" ? "size-14" : "size-11")}
         >
-          {isPending ? (
+          {isBusy ? (
             <span className="size-4 animate-spin rounded-full border-2 border-line-strong border-t-primary" aria-hidden="true" />
           ) : (
             <SearchIcon />
@@ -202,90 +250,97 @@ export default function SearchCombobox({ size, onNavigated, className }: SearchC
           id={inputId}
           // Not type="search": there Escape first empties the field, then closes the dialog around it.
           type="text"
-          enterKeyHint="search"
+          enterKeyHint="go"
           role="combobox"
-          aria-autocomplete="list"
+          aria-autocomplete="both"
           aria-controls={listboxOpen ? listboxId : undefined}
           aria-describedby={statusId}
           aria-expanded={listboxOpen}
-          aria-activedescendant={listboxOpen && activeSuggestion ? `${listboxId}-option-${activeIndex}` : undefined}
+          aria-activedescendant={listboxOpen && activeIndex >= 0 ? `${listboxId}-option-${activeIndex}` : undefined}
           autoComplete="off"
-          placeholder="Search players, teams"
+          autoCorrect="off"
+          spellCheck={false}
+          maxLength={CHAT_LIMITS.userChars}
+          placeholder={label}
           value={query}
           onFocus={() => {
             setIsFocused(true);
-            if (meetsMinimum) setIsOpen(true);
+            setIsOpen(true);
           }}
           onBlur={() => {
             setIsFocused(false);
             setIsOpen(false);
+            stopWaiting();
           }}
           onChange={(event) => {
-            setQuery(event.target.value);
-            setIsOpen(true);
+            changeQuery(event.target.value);
+            setCaretAtEnd(isAtEnd(event.target));
           }}
+          onSelect={(event) => setCaretAtEnd(isAtEnd(event.currentTarget))}
+          onCompositionStart={() => setIsComposing(true)}
+          onCompositionEnd={() => setIsComposing(false)}
           onKeyDown={handleKeyDown}
           // Never under 16px: iOS zooms the page into any smaller field.
           className={cn("field text-base", FIELD[size])}
         />
+        {showsCompletion && completion ? <Completion typed={query} rest={completion.rest} className={FIELD[size]} /> : null}
       </div>
 
       <span id={statusId} className="sr-only" aria-live="polite">
         {statusText}
       </span>
 
-      {isFocused && isOpen && trimmedQuery.length === 1 ? (
-        <SearchPanel>
-          <p className="px-4 py-3 text-sm text-muted">Type one more character to search.</p>
-        </SearchPanel>
-      ) : null}
-
-      {panelOpen ? (
-        <SearchPanel>
-          {status === "loading" ? (
-            <p className="px-4 py-3 text-sm text-muted">Searching…</p>
-          ) : status === "error" ? (
-            <p className="px-4 py-3 text-sm text-muted">Suggestions are unavailable. Press Enter to search players.</p>
-          ) : suggestions.length === 0 ? (
-            <p className="px-4 py-3 text-sm text-muted">No matching players or teams.</p>
-          ) : (
+      {panelOpen && (note || rows.length) ? (
+        // As wide as the box it hangs from: this form on the home page, the whole panel in the dialog.
+        <div className="panel absolute -inset-x-px top-[calc(100%+0.5rem)] z-50 max-h-[min(70vh,28rem)] overflow-y-auto shadow-popover">
+          {note ? <p className="px-4 pb-1 pt-3 text-sm text-muted last:pb-3">{note}</p> : null}
+          {listboxOpen ? (
             <ul id={listboxId} role="listbox" aria-label="Search suggestions" className="py-1.5">
-              {suggestions.map((suggestion, index) => {
-                const team = suggestion.type === "team" ? teamById(suggestion.id) : undefined;
-                return (
-                  <li
-                    id={`${listboxId}-option-${index}`}
-                    key={`${suggestion.type}-${suggestion.id}`}
-                    role="option"
-                    aria-selected={activeIndex === index}
-                    onMouseDown={(event) => {
-                      event.preventDefault();
-                      navigate(suggestion);
-                    }}
-                    onMouseEnter={() => setActiveIndex(index)}
-                    className="flex cursor-pointer items-center gap-3 px-4 py-2 aria-selected:bg-sunken"
-                  >
-                    {team ? <TeamLogo team={team} size={28} /> : <Headshot playerId={suggestion.id} name={suggestion.name} width={28} />}
-                    <span className="min-w-0 flex-1 truncate font-medium">{suggestion.name}</span>
-                    <span className="shrink-0 text-sm text-muted">
-                      {suggestion.type === "team" ? "Team" : suggestion.subtitle || "Player"}
-                    </span>
-                  </li>
-                );
-              })}
+              {rows.map((row, index) => (
+                <li
+                  id={`${listboxId}-option-${index}`}
+                  key={row.key}
+                  role="option"
+                  aria-selected={activeIndex === index}
+                  onMouseDown={(event) => {
+                    // Keeps the focus in the field, so the list is still there for the click.
+                    event.preventDefault();
+                    if (event.button === 0) go(row.href);
+                  }}
+                  onMouseMove={() => setPickedKey(row.key)}
+                  className="flex cursor-pointer items-center gap-3 px-4 py-2 aria-selected:bg-sunken"
+                >
+                  {row.icon}
+                  <span className="min-w-0 flex-1 truncate font-medium">{row.title}</span>
+                  <span className="shrink-0 text-sm text-muted">{row.kind}</span>
+                </li>
+              ))}
             </ul>
-          )}
-        </SearchPanel>
+          ) : null}
+        </div>
       ) : null}
     </form>
   );
 }
 
-// As wide as the box it hangs from: this form on the home page, the whole panel in the dialog.
-function SearchPanel({ children }: { children: ReactNode }) {
+// Lies exactly over the field. The typed part is there, unseen, only to push the rest into place.
+function Completion({ typed, rest, className }: { typed: string; rest: string; className: string }) {
+  const line = useRef<HTMLSpanElement>(null);
+  const [fits, setFits] = useState(true);
+  useEffect(() => {
+    // Once the text is longer than the field, the field scrolls and this would not.
+    const element = line.current;
+    if (element) setFits(element.scrollWidth <= element.clientWidth);
+  }, [typed, rest]);
   return (
-    <div className="panel absolute -inset-x-px top-[calc(100%+0.5rem)] z-50 max-h-[70vh] overflow-y-auto shadow-popover">
-      {children}
-    </div>
+    <span
+      ref={line}
+      aria-hidden="true"
+      data-completion
+      className={cn("field pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre border-transparent bg-transparent text-base", className, !fits && "invisible")}
+    >
+      <span className="invisible">{typed}</span>
+      <span className="text-muted">{rest}</span>
+    </span>
   );
 }

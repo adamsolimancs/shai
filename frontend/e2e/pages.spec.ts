@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { checkPage, expect, open, openSearch, test, WAKING } from './app';
+import { checkPage, expect, open, openSearch, searchBox as box, test, WAKING } from './app';
 import { addDays, lastNightsGame, seasonOf, today } from './fixtures.mjs';
 
 const season = seasonOf(today());
@@ -418,7 +418,6 @@ test('search works with Enter alone, before or without suggestions', async ({ pa
 });
 
 test.describe('the search box', () => {
-  const box = (page: Page) => page.getByRole('combobox', { name: 'Search players and teams' });
   const button = (page: Page) => page.getByRole('banner').getByRole('button', { name: 'Search', exact: true });
 
   test('is at the top of the home page, above the scores, in every season', async ({ page }) => {
@@ -486,7 +485,7 @@ test.describe('the search box', () => {
 
 test('no page scrolls sideways on the smallest phones', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  for (const path of ['/?offseason=0', '/?offseason=1', '/scores', `/boxscore/${lastNightsGame()!.game_id}`, '/teams', '/teams/los-angeles-lakers', '/players', '/players?stat=PTS', '/players/2544', '/news', '/signin', '/logout', '/stats-search', '/nope']) {
+  for (const path of ['/?offseason=0', '/?offseason=1', '/scores', `/boxscore/${lastNightsGame()!.game_id}`, '/teams', '/teams/los-angeles-lakers', '/players', '/players?stat=PTS', '/players/2544', '/news', '/ask', '/ask?q=Compare+them', '/signin', '/logout', '/stats-search', '/nope']) {
     await open(page, path);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), path).toBeLessThanOrEqual(0);
   }

@@ -5,7 +5,10 @@ type State = Record<string, string | number>;
 type Recorded = { method: string; path: string; query: string; body: unknown; visitor: string | null; shared: string | null };
 type Fixtures = {
   backendUrl: string;
+  claudeUrl: string;
   backend: { set: (state: State) => Promise<void>; requests: () => Promise<Recorded[]> };
+  // The stand-in for the Claude API. Its scenarios are listed in e2e/claude.mjs.
+  claude: { set: (state: State) => Promise<void>; requests: () => Promise<{ question: string; messages: number; looked: boolean }[]> };
 };
 
 // The real Next server, router, server fetches and components run. Only the backend and
@@ -18,12 +21,21 @@ export const test = base.extend<Fixtures>({
       requests: async () => (await request.get(`${backendUrl}/__requests`)).json(),
     });
   },
+  claudeUrl: ['http://127.0.0.1:18081', { option: true }],
+  claude: async ({ request, claudeUrl }, provide) => {
+    await provide({
+      set: async state => { await request.post(`${claudeUrl}/__scenario`, { data: state }); },
+      requests: async () => (await request.get(`${claudeUrl}/__requests`)).json(),
+    });
+  },
   page: async ({ page, request, backendUrl }, provide) => {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => {
       // Pages that do not exist and failed searches answer with an error status on purpose.
       // The development server repeats what Auth.js logs about a session that ran out.
+      // Every way a question can be turned away is an error status too.
+      if (message.location().url.endsWith('/api/ask') && message.text().startsWith('Failed to load resource:')) return;
       if (message.type() === 'error' && !/Failed to load resource:.*(?:404|429|502)|\[auth\]\[(?:error|cause|details)\]/.test(message.text())) errors.push(message.text());
     });
     await page.route('**/*', async route => {
@@ -42,7 +54,7 @@ export { expect };
 // Typing before React takes over a field loses the text, so wait until every control is live.
 export async function open(page: Page, path: string) {
   const response = await page.goto(path);
-  await page.waitForFunction(() => [...document.querySelectorAll('a, button, input:not([type=hidden]), select')]
+  await page.waitForFunction(() => [...document.querySelectorAll('a, button, input:not([type=hidden]), textarea, select')]
     .every(element => Object.keys(element).some(key => key.startsWith('__reactFiber$'))));
   return response;
 }
@@ -50,8 +62,9 @@ export async function open(page: Page, path: string) {
 // Every page but home keeps its search box in a dialog behind the header's button.
 export async function openSearch(page: Page) {
   await page.getByRole('banner').getByRole('button', { name: 'Search', exact: true }).click();
-  return page.getByRole('combobox', { name: 'Search players and teams' });
+  return searchBox(page);
 }
+export const searchBox = (page: Page) => page.getByRole('combobox', { name: 'Search or ask a question' });
 
 // Google is outside these tests, so they start from the cookie a sign-in would have left.
 const FAN = { sub: 'google:1', name: 'Fixture Fan', email: 'fixture@example.com', provider: 'google' };
