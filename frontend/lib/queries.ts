@@ -4,6 +4,7 @@ import { cache } from "react";
 
 import { addDays, easternDate, weekOf } from "@/lib/dates";
 import { visitorReader, type Reader } from "@/lib/backendHeaders";
+import type { CacheTag } from "@/lib/cacheTags";
 import { NbaApiError, nbaFetchEnvelope } from "@/lib/nbaApi";
 import { seasonForDate, seasonForGameDate, seasonStartYear, type SeasonType } from "@/lib/seasons";
 import {
@@ -26,14 +27,19 @@ import type {
   Game,
   GameLogRow,
   Leader,
+  LeagueAward,
+  NameMatch,
   NewsArticle,
   PlayerBio,
+  PlayerGameRow,
   PlayerInfo,
+  PlayerSeasonRow,
   PlayerStats,
   Standing,
   TeamDetail,
   TeamSeason,
   TeamStats,
+  Video,
 } from "@/lib/types";
 import { containsBannedTerm, slugifySegment, unslugifySegment } from "@/lib/utils";
 import { isGameDate, isGameId, isNameSlug, isSupportedSeason } from "@/lib/validate";
@@ -296,3 +302,23 @@ export const findPlayerId = cache(async (rawName: string): Promise<Loaded<number
     }
   });
 });
+
+// League-wide lookups, for the assistant. The caller checks every value first, and the
+// visitor chose them, so they use that visitor's budget.
+
+type Filters = Record<string, string | number | undefined>;
+
+const lookup = async <T>(path: string, params: Filters, tag: CacheTag): Promise<Loaded<T>> =>
+  loadStats<T>(query(path, params), { reader: await visitorReader(), tags: [tag] });
+
+export const findNames = (name: string) => lookup<NameMatch[]>("/v1/search/suggestions", { q: name, limit: 8 }, "players");
+
+export const getPlayerSeasons = (filters: Filters) => lookup<PlayerSeasonRow[]>("/v1/stats/player-seasons", filters, "players");
+
+export const getPlayerGames = (filters: Filters) => lookup<PlayerGameRow[]>("/v1/stats/player-games", filters, "scores");
+
+export const getLeagueAwards = (filters: Filters) => lookup<LeagueAward[]>("/v1/awards", filters, "players");
+
+export const getVideos = cache((): Promise<Loaded<Video[]>> =>
+  loadStats<Video[]>("/v1/videos?limit=50", { reader: "shared", tags: ["news"], revalidate: 1800 }),
+);

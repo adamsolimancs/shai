@@ -305,3 +305,70 @@ export type NewsArticle = {
   published_at?: string | null;
   image_url?: string | null;
 };
+
+// How a search result's name matched what was typed, best first.
+export type NameMatchKind = "exact" | "prefix" | "word" | "nickname" | "partial" | "fuzzy";
+
+export type NameMatch = {
+  type: "player" | "team";
+  id: number;
+  name: string;
+  subtitle?: string | null;
+  url: string;
+  match?: NameMatchKind;
+};
+
+export type Video = {
+  id: string; // The YouTube video id.
+  title: string;
+  channel: string;
+  url: string;
+  thumbnail_url?: string | null;
+  published_at?: string | null;
+};
+
+type RankedLine = {
+  season: string;
+  season_type?: string | null;
+  player_id: number;
+  player_name: string;
+  team_id?: number | null;
+  team_abbreviation?: string | null;
+  minutes?: number | null;
+  points?: number | null;
+  rebounds?: number | null;
+  assists?: number | null;
+  steals?: number | null;
+  blocks?: number | null;
+  turnovers?: number | null;
+};
+
+// One player's season. Per game, with percentages as fractions.
+export type PlayerSeasonRow = RankedLine & {
+  games_played: number;
+  field_goal_pct?: number | null;
+  three_point_pct?: number | null;
+  free_throw_pct?: number | null;
+  true_shooting_pct?: number | null;
+};
+
+// One player's game.
+export type PlayerGameRow = RankedLine & {
+  game_id: string;
+  date: string;
+  opponent_abbreviation?: string | null;
+  field_goals_made?: number | null;
+  field_goals_attempted?: number | null;
+  three_point_made?: number | null;
+  three_point_attempted?: number | null;
+  free_throws_made?: number | null;
+  free_throws_attempted?: number | null;
+};
+
+export type LeagueAward = {
+  season: string;
+  award: string;
+  player_id?: number | null;
+  player_name?: string | null;
+  detail?: string | null;
+};
