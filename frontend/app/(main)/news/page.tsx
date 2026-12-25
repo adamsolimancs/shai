@@ -21,8 +21,8 @@ export const dynamic = "force-dynamic";
 export default function NewsPage() {
   return (
     <>
-      <h1 className="mb-6 text-3xl font-extrabold">NBA news</h1>
-      <Suspense fallback={<div className="skeleton h-[36rem] rounded-lg" role="status" aria-label="Loading news" />}>
+      <h1 className="mb-6">NBA news</h1>
+      <Suspense fallback={<div className="skeleton h-[36rem] rounded-xl" role="status" aria-label="Loading news" />}>
         <Stories />
       </Suspense>
     </>
@@ -40,7 +40,7 @@ async function Stories() {
         <li key={story.id} className="border-t border-line py-5">
           <article className="flex items-start gap-4">
             <div className="min-w-0 flex-1 space-y-1.5">
-              <h2 className="text-lg font-bold leading-snug [font-stretch:100%]">
+              <h2 className="text-[1.0625rem] leading-snug text-pretty">
                 <a href={story.url} target="_blank" rel="noopener noreferrer" className="underline-offset-3 hover:underline">
                   {storyTitle(story.title)}
                 </a>
@@ -49,7 +49,7 @@ async function Stories() {
               <StorySource article={story} />
             </div>
             {story.image_url ? (
-              <RemoteImage src={story.image_url} className="aspect-[4/3] w-28 shrink-0 rounded-md bg-sunken object-cover sm:w-36" />
+              <RemoteImage src={story.image_url} className="aspect-[4/3] w-28 shrink-0 rounded-lg bg-sunken object-cover sm:w-36" />
             ) : null}
           </article>
         </li>

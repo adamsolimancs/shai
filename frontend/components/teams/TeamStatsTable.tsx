@@ -69,7 +69,7 @@ export default function TeamStatsTable({ rows, season }: { rows: TeamStats[]; se
                     title={title}
                     aria-label={`Sort by ${title.toLowerCase()}`}
                     onClick={() => setSort({ key, down: active ? !sort.down : !lowFirst })}
-                    className={`-my-1 inline-flex items-center gap-1 py-1 font-semibold hover:text-ink ${active ? "text-ink" : ""}`}
+                    className={`-my-3 inline-flex items-center gap-1 py-3 font-medium hover:text-ink ${active ? "text-ink" : ""}`}
                   >
                     {active ? (
                       <svg viewBox="0 0 8 8" className={`size-2 ${sort.down ? "" : "rotate-180"}`} fill="currentColor" aria-hidden="true">
@@ -105,7 +105,7 @@ export default function TeamStatsTable({ rows, season }: { rows: TeamStats[]; se
                         )}
                       </Link>
                     ) : (
-                      <span className="font-semibold">{name}</span>
+                      <span className="font-medium">{name}</span>
                     )}
                   </span>
                 </th>

@@ -30,13 +30,13 @@ export default function QuerySelect({ label, name, value, fallback, options, hid
   };
 
   return (
-    <label className="inline-flex items-center gap-2 text-sm font-semibold" aria-busy={isPending}>
+    <label className="inline-flex items-center gap-2.5 text-sm" aria-busy={isPending}>
       <span className={hideLabel ? "sr-only" : "text-muted"}>{label}</span>
       <span className="relative">
         <select
           value={value}
           onChange={(event) => change(event.target.value)}
-          className="button appearance-none pr-9 font-semibold"
+          className="button appearance-none pr-9"
         >
           {options.map((option) => (
             <option key={option.value} value={option.value}>
@@ -44,7 +44,7 @@ export default function QuerySelect({ label, name, value, fallback, options, hid
             </option>
           ))}
         </select>
-        <svg viewBox="0 0 12 12" className="pointer-events-none absolute right-3 top-1/2 size-3 -translate-y-1/2" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+        <svg viewBox="0 0 12 12" className="pointer-events-none absolute right-3 top-1/2 size-3 -translate-y-1/2 text-muted" fill="none" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
           <path d="m2 4 4 4 4-4" />
         </svg>
       </span>

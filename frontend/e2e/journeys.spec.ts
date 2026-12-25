@@ -1,4 +1,4 @@
-import { checkPage, expect, open, test, WAKING } from './app';
+import { checkPage, expect, open, openSearch, test, WAKING } from './app';
 import { lowContrastText } from './contrast';
 import { addDays, lastNightsGame, seasonOf, today } from './fixtures.mjs';
 
@@ -10,7 +10,7 @@ test.beforeEach(async ({ backend }) => backend.set({}));
 
 test('home answers last night, today, leaders, standings and your team', async ({ page }) => {
   await open(page, home);
-  await expect(page.getByRole('heading', { level: 1, name: 'Last night’s scores' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Last night’s scores' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Celtics 102, Lakers 110, Final. Box score' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Knicks 121, Heat 118, Final\/OT/ })).toBeVisible();
   await expect(page.getByText(/^Results through last night\. Updated every morning\./)).toBeVisible();
@@ -28,7 +28,7 @@ test('home answers last night, today, leaders, standings and your team', async (
 
 test('the summer home page recaps the season', async ({ page }) => {
   await open(page, '/?offseason=1');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${seasonOf(today())} season recap`);
+  await expect(page.getByRole('heading', { level: 2, name: `${seasonOf(today())} season recap` })).toBeVisible();
   await expect(page.getByText('Knicks beat the Nuggets 4-1')).toBeVisible();
   await expect(page.getByText('Game 5', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'LeBron James' }).first()).toBeVisible();
@@ -215,7 +215,7 @@ test('leaders: every list, then one in full', async ({ page }) => {
 
 test('search by keyboard and by pointer', async ({ page }) => {
   await open(page, '/scores');
-  const input = page.getByRole('combobox', { name: 'Search players and teams' });
+  const input = await openSearch(page);
   await input.fill('LeBron');
   const option = page.getByRole('option', { name: /LeBron James/ });
   await expect(option).toBeVisible();
@@ -226,6 +226,8 @@ test('search by keyboard and by pointer', async ({ page }) => {
   await input.press('ArrowUp');
   await input.press('Enter');
   await expect(page).toHaveURL(/\/players\/2544$/);
+  await expect(input).toBeHidden();
+  await openSearch(page);
   await input.fill('Lakers');
   await page.getByRole('option', { name: /Los Angeles Lakers/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Los Angeles Lakers' })).toBeVisible();
@@ -235,7 +237,7 @@ for (const mode of ['empty', 'failed', 'stalled', 'limited']) {
   test(`search ${mode} and recovery`, async ({ page, backend }) => {
     await backend.set({ search: mode });
     await open(page, '/scores');
-    const input = page.getByRole('combobox', { name: 'Search players and teams' });
+    const input = await openSearch(page);
     await input.fill('LeBron');
     const message = mode === 'empty' ? 'No matching players or teams.' : 'Suggestions are unavailable. Press Enter to search players.';
     await expect(page.locator('form p').filter({ hasText: message })).toBeVisible({ timeout: 8000 });

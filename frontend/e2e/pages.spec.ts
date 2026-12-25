@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { checkPage, expect, open, test, WAKING } from './app';
+import { checkPage, expect, open, openSearch, test, WAKING } from './app';
 import { addDays, lastNightsGame, seasonOf, today } from './fixtures.mjs';
 
 const season = seasonOf(today());
@@ -406,11 +406,88 @@ test('the keyboard can skip the header', async ({ page }) => {
 test('search works with Enter alone, before or without suggestions', async ({ page, backend }) => {
   await backend.set({ search: 'failed' });
   await open(page, '/news');
-  const input = page.getByRole('combobox', { name: 'Search players and teams' });
+  const input = await openSearch(page);
   await input.fill('Lakers');
   await input.press('Enter');
   await expect(page).toHaveURL(/\/teams\/los-angeles-lakers$/);
+  await expect(input).toBeHidden();
+  await openSearch(page);
   await input.fill('Luka Dončić');
   await input.press('Enter');
   await expect(page).toHaveURL(/\/players\/1629029$/);
+});
+
+test.describe('the search box', () => {
+  const box = (page: Page) => page.getByRole('combobox', { name: 'Search players and teams' });
+  const button = (page: Page) => page.getByRole('banner').getByRole('button', { name: 'Search', exact: true });
+
+  test('is at the top of the home page, above the scores, in every season', async ({ page }) => {
+    for (const [path, below] of [['/?offseason=0', 'Last night’s scores'], ['/?offseason=1', `${season} season recap`]]) {
+      await open(page, path);
+      await expect(page.getByRole('heading', { level: 1, name: 'Ask anything about basketball' })).toBeVisible();
+      await expect(button(page)).toHaveCount(0);
+      const [search, scores] = [await box(page).boundingBox(), await page.getByRole('heading', { name: below }).boundingBox()];
+      expect(search!.y + search!.height).toBeLessThan(scores!.y);
+      // Nobody has to scroll to find out that the scores are there.
+      expect(scores!.y + scores!.height).toBeLessThan(844);
+    }
+    await box(page).fill('LeBron');
+    await page.getByRole('option', { name: /LeBron James/ }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'LeBron James' })).toBeVisible();
+    await expect(button(page)).toBeVisible();
+  });
+
+  test('opens from the header elsewhere, and gives the focus back when closed', async ({ page }) => {
+    const list = page.getByRole('listbox', { name: 'Search suggestions' });
+    await open(page, '/teams');
+    await expect(box(page)).toBeHidden();
+    await button(page).press('Enter');
+    await expect(box(page)).toBeFocused();
+    await box(page).fill('LeBron');
+    await expect(list).toBeVisible();
+    // The first Escape closes the list, the second the dialog.
+    await page.keyboard.press('Escape');
+    await expect(list).toBeHidden();
+    await expect(box(page)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(box(page)).toBeHidden();
+    await expect(button(page)).toBeFocused();
+
+    await button(page).click();
+    await page.getByRole('button', { name: 'Close search' }).click();
+    await expect(box(page)).toBeHidden();
+    await button(page).click();
+    await page.mouse.click(5, page.viewportSize()!.height - 5);
+    await expect(box(page)).toBeHidden();
+    await expect(page).toHaveURL(/\/teams$/);
+  });
+
+  test('has a shortcut that stays out of the way of typing', async ({ page }) => {
+    await open(page, '/scores');
+    for (const key of ['/', 'Control+k', 'Meta+k']) {
+      await page.keyboard.press(key);
+      await expect(box(page), key).toBeFocused();
+      await expect(box(page)).toHaveValue('');
+      await page.keyboard.press('Escape');
+      await expect(box(page)).toBeHidden();
+    }
+    await page.getByLabel('Go to a date').focus();
+    await page.keyboard.press('/');
+    await page.keyboard.press('Control+k');
+    await expect(box(page)).toBeHidden();
+
+    await open(page, '/?offseason=0');
+    await page.keyboard.press('/');
+    await expect(box(page)).toBeFocused();
+    await page.keyboard.type('1/2');
+    await expect(box(page)).toHaveValue('1/2');
+  });
+});
+
+test('no page scrolls sideways on the smallest phones', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const path of ['/?offseason=0', '/?offseason=1', '/scores', `/boxscore/${lastNightsGame()!.game_id}`, '/teams', '/teams/los-angeles-lakers', '/players', '/players?stat=PTS', '/players/2544', '/news', '/signin', '/logout', '/stats-search', '/nope']) {
+    await open(page, path);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), path).toBeLessThanOrEqual(0);
+  }
 });

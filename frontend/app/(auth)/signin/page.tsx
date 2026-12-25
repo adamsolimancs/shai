@@ -12,7 +12,7 @@ export default async function SignInPage() {
   return (
     <>
       <div>
-        <h1 className="text-2xl font-extrabold">Sign in</h1>
+        <h1>Sign in</h1>
         {user ? null : <p className="mt-2 text-muted">You can use all of ShAI without an account. Signing in lets you set a display name and username.</p>}
       </div>
       {user ? (

@@ -14,7 +14,7 @@ export default function SiteNav({ className = "" }: { className?: string }) {
   const pathname = usePathname() ?? "/";
   return (
     <nav aria-label="Main" className={className}>
-      <ul className="flex items-stretch gap-1">
+      <ul className="-mx-2 flex items-stretch min-[22rem]:-mx-2.5 sm:gap-1 md:mx-0">
         {LINKS.map(({ href, label, also }) => {
           const current = [href, ...also].some((path) => pathname === path || pathname.startsWith(`${path}/`));
           return (
@@ -22,7 +22,7 @@ export default function SiteNav({ className = "" }: { className?: string }) {
               <Link
                 href={href}
                 aria-current={current ? (pathname === href ? "page" : "true") : undefined}
-                className="relative flex h-11 items-center px-3 font-semibold text-muted hover:text-ink aria-[current]:text-ink aria-[current]:after:absolute aria-[current]:after:inset-x-3 aria-[current]:after:bottom-1.5 aria-[current]:after:h-0.5 aria-[current]:after:bg-primary"
+                className="relative flex h-11 items-center px-2 font-medium text-muted after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 hover:text-ink focus-visible:-outline-offset-2 aria-[current]:text-ink aria-[current]:after:bg-accent min-[22rem]:px-2.5 min-[22rem]:after:inset-x-2.5 md:h-16 md:px-3 md:after:inset-x-3"
               >
                 {label}
               </Link>

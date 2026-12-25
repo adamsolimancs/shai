@@ -21,7 +21,7 @@ export default async function SeasonRecap() {
   ]);
   const boards = LEADER_STATS.map((stat, index) => ({ stat, rows: dataOr(seasonLeaders[index], []) })).filter((board) => board.rows.length);
   const series = summarizeSeries(dataOr(finals, []).filter((game) => isFinalsGame(game.game_id)).map((game) => toGameView(game)));
-  const heading = <h1 className="text-3xl font-extrabold">{season} season recap</h1>;
+  const heading = <h2 className="text-2xl">{season} season recap</h2>;
 
   const results = [finals, playoffScoring, ...seasonLeaders];
   if (!series && !boards.length && results.some((result) => result.state === "down")) {
@@ -35,13 +35,13 @@ export default async function SeasonRecap() {
 
   const topScorers = dataOr(playoffScoring, []).slice(0, 6);
   return (
-    <div className="space-y-12">
+    <div className="space-y-14">
       <div className="space-y-6">
         {heading}
         <Section title="NBA Finals">
           {series ? (
             <div className="space-y-4">
-              <p className="flex flex-wrap items-center gap-3 text-xl font-bold">
+              <p className="flex flex-wrap items-center gap-3 text-lg font-medium">
                 <TeamLogo team={series.leader.franchise} abbreviation={series.leader.abbreviation} size={44} />
                 <span>
                   {series.leader.franchise ? (
@@ -72,7 +72,7 @@ export default async function SeasonRecap() {
               <li key={player.player_id} className="flex items-baseline gap-3 border-t border-line py-2.5">
                 <Link href={`/players/${player.player_id}`} className="name-link min-w-0 flex-1 truncate">{player.player_name}</Link>
                 <span className="text-sm text-muted">{player.team_abbreviation}</span>
-                <span className="num font-bold">{decimal(player.stat_value)}</span>
+                <span className="num font-semibold">{decimal(player.stat_value)}</span>
               </li>
             ))}
           </ol>

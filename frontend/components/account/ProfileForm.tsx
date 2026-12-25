@@ -17,7 +17,7 @@ export default function ProfileForm({ email, initialName, initialUsername, fromG
   // Controlled, because React resets plain fields after an action and would undo the edit.
   const [name, setName] = useState(initialName);
   const [username, setUsername] = useState(initialUsername);
-  const label = "mb-1.5 block text-sm font-semibold";
+  const label = "mb-1.5 block text-sm font-medium";
 
   return (
     <form action={formAction} className="panel space-y-5 p-5 sm:p-6">

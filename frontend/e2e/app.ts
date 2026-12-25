@@ -47,6 +47,12 @@ export async function open(page: Page, path: string) {
   return response;
 }
 
+// Every page but home keeps its search box in a dialog behind the header's button.
+export async function openSearch(page: Page) {
+  await page.getByRole('banner').getByRole('button', { name: 'Search', exact: true }).click();
+  return page.getByRole('combobox', { name: 'Search players and teams' });
+}
+
 // Google is outside these tests, so they start from the cookie a sign-in would have left.
 const FAN = { sub: 'google:1', name: 'Fixture Fan', email: 'fixture@example.com', provider: 'google' };
 export async function signIn(context: BrowserContext, baseURL: string, token: Record<string, unknown> = FAN, maxAge?: number) {

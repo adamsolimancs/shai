@@ -2,45 +2,52 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* ShAI's identity is navy ink on cream paper, and cream ink on navy at night.
-   Components use these names only; raw colors belong here or in lib/teams.ts. */
+/* ShAI is navy ink on white paper. Cobalt marks what can be pressed, and basketball orange
+   marks only what is live or where you are. Components use these names only; raw colors
+   belong here or in lib/teams.ts. */
 :root {
   color-scheme: light;
-  --paper: #f5ecd9;
-  --surface: #fffaf0;
-  --sunken: #ebdfc6;
-  --line: #ddceb0;
-  --line-strong: #a8987a;
-  --ink: #0a1f44;
-  --muted: #4b5873;
-  --primary: #0f3d91;
-  --primary-hover: #0b2f70;
-  --on-primary: #fffaf0;
-  --highlight: #f3ead5;
-  --good: #17653a;
-  --bad: #a32a22;
+  --paper: #ffffff;
+  --surface: #ffffff;
+  --sunken: #f4f6fa;
+  --line: #e4e8ef;
+  --line-strong: #7f8ca3;
+  --ink: #0b1b36;
+  --muted: #566379;
+  --primary: #1746a2;
+  --primary-hover: #103682;
+  --on-primary: #ffffff;
+  --accent: #c2480c;
+  --highlight: #f6f8fc;
+  --court: #ccd6e6;
+  --good: #17693b;
+  --bad: #b3261e;
   --warn-ink: #6b4300;
-  --warn-surface: #fbe6b8;
-  --shadow: 0 12px 32px rgb(10 31 68 / 0.18);
+  --warn-surface: #fdf0d2;
+  --backdrop: rgb(11 27 54 / 0.4);
+  --shadow: 0 1px 2px rgb(11 27 54 / 0.06), 0 12px 32px rgb(11 27 54 / 0.14);
 }
 
 .dark {
   color-scheme: dark;
-  --paper: #071530;
-  --surface: #0d2147;
-  --sunken: #0a1a3a;
-  --line: #21386a;
-  --line-strong: #5d74a4;
-  --ink: #f5edd8;
-  --muted: #b0bbd2;
-  --primary: #f5d7a4;
-  --primary-hover: #ffe6bd;
-  --on-primary: #071530;
-  --highlight: #14305f;
+  --paper: #0b1424;
+  --surface: #111d33;
+  --sunken: #17253f;
+  --line: #22314d;
+  --line-strong: #6b7ea1;
+  --ink: #eaf0fa;
+  --muted: #a5b3ca;
+  --primary: #8fb6ff;
+  --primary-hover: #b3cdff;
+  --on-primary: #0b1424;
+  --accent: #ff9552;
+  --highlight: #16233c;
+  --court: #2a3c5c;
   --good: #7fd6a2;
   --bad: #ff9d94;
   --warn-ink: #ffe0a3;
   --warn-surface: #3a2d10;
+  --backdrop: rgb(4 9 18 / 0.65);
   --shadow: 0 12px 32px rgb(0 0 0 / 0.5);
 }
 
@@ -55,12 +62,15 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-on-primary: var(--on-primary);
+  --color-accent: var(--accent);
   --color-highlight: var(--highlight);
+  --color-court: var(--court);
   --color-good: var(--good);
   --color-bad: var(--bad);
+  --color-backdrop: var(--backdrop);
   --color-warn-ink: var(--warn-ink);
   --color-warn-surface: var(--warn-surface);
-  --font-sans: var(--font-archivo), "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-hanken), "Helvetica Neue", Arial, sans-serif;
   --text-table: 0.8125rem;
   --text-table--line-height: 1.25rem;
   --shadow-popover: var(--shadow);
@@ -86,12 +96,35 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* Size and color carry the hierarchy. 600 is the heaviest weight on the site. */
   h1,
   h2,
   h3 {
-    font-stretch: 112%;
-    line-height: 1.15;
+    font-weight: 600;
     text-wrap: balance;
+  }
+
+  h1 {
+    font-size: 1.75rem;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+
+  h2 {
+    font-size: 1.25rem;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+
+  h3 {
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+
+  @media (min-width: 40rem) {
+    h1 {
+      font-size: 2rem;
+    }
   }
 
   button:not(:disabled),
@@ -114,11 +147,6 @@
     background: var(--primary);
     color: var(--on-primary);
   }
-
-  /* Browsers draw their own clear button in search fields. */
-  input[type="search"]::-webkit-search-cancel-button {
-    display: none;
-  }
 }
 
 @layer components {
@@ -140,15 +168,29 @@
     text-decoration-line: underline;
     text-decoration-color: color-mix(in srgb, var(--primary) 35%, transparent);
     text-underline-offset: 3px;
+    font-weight: 500;
   }
 
   .link:hover {
     text-decoration-color: currentColor;
   }
 
+  /* A short link that stands alone. On a phone the area that answers a tap is larger than the words. */
+  @media (max-width: 39.99rem) {
+    .tap {
+      position: relative;
+    }
+
+    .tap::after {
+      content: "";
+      position: absolute;
+      inset: -0.75rem -0.5rem;
+    }
+  }
+
   /* Names inside tables and lists: read as text, answer as links. */
   .name-link {
-    font-weight: 600;
+    font-weight: 500;
     text-underline-offset: 3px;
   }
 
@@ -161,11 +203,11 @@
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    min-height: 2.5rem;
+    min-height: 2.75rem;
     padding-inline: 1rem;
-    border-radius: 6px;
+    border-radius: 8px;
     font-size: 0.875rem;
-    font-weight: 600;
+    font-weight: 500;
     border: 1px solid var(--line-strong);
     background: var(--surface);
     color: var(--ink);
@@ -190,9 +232,61 @@
     background: var(--primary-hover);
   }
 
+  /* A choice between two or three views. The chosen one is lifted out of the tray. */
+  .segments {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 10px;
+    background: var(--sunken);
+  }
+
+  .segment {
+    min-height: 2.75rem;
+    padding-inline: 0.875rem;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .segment:hover {
+    color: var(--ink);
+  }
+
+  .segment:is([aria-pressed="true"], [aria-selected="true"]) {
+    border-color: var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+  }
+
+  .icon-button {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 8px;
+    color: var(--muted);
+  }
+
+  .icon-button:hover {
+    background: var(--sunken);
+    color: var(--ink);
+  }
+
+  /* The drawing gives way to the words on its left and to the page below it. */
+  .court-fade {
+    mask-image: linear-gradient(to top, transparent, #000 35%), linear-gradient(to right, rgb(0 0 0 / 0.4) 40%, #000 65%);
+    mask-composite: intersect;
+  }
+
   .panel {
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: 12px;
     background: var(--surface);
   }
 
@@ -208,7 +302,6 @@
   /* Figures that sit in columns or change between renders. */
   .num {
     font-variant-numeric: tabular-nums lining-nums;
-    font-stretch: 92%;
   }
 
   /* Stat tables. The frame scrolls sideways; the first column stays put. */
@@ -216,7 +309,7 @@
     overflow-x: auto;
     overscroll-behavior-x: contain;
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: 12px;
     background: var(--surface);
   }
 
@@ -227,11 +320,10 @@
     font-size: var(--text-table);
     line-height: 1.25rem;
     font-variant-numeric: tabular-nums lining-nums;
-    font-stretch: 94%;
   }
 
   .stat-table :is(th, td) {
-    padding: 0.4375rem 0.625rem;
+    padding: 0.75rem 0.625rem;
     text-align: right;
     white-space: nowrap;
     border-bottom: 1px solid var(--line);
@@ -239,17 +331,24 @@
 
   .stat-table :is(th, td):first-child {
     text-align: left;
-    padding-left: 0.875rem;
+    padding-left: 1rem;
   }
 
   .stat-table :is(th, td):last-child {
-    padding-right: 0.875rem;
+    padding-right: 1rem;
   }
 
   .stat-table thead th {
+    padding-block: 0.625rem;
     color: var(--muted);
-    font-weight: 600;
-    background: var(--sunken);
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+
+  /* The whole height of a row answers a tap, without making the row taller. */
+  .stat-table tbody a {
+    margin-block: -0.75rem;
+    padding-block: 0.75rem;
   }
 
   .stat-table tbody th {
@@ -261,7 +360,7 @@
   }
 
   .stat-table tfoot tr:first-child > * {
-    font-weight: 700;
+    font-weight: 600;
     border-top: 1px solid var(--line-strong);
   }
 
@@ -270,7 +369,7 @@
   }
 
   .stat-table .strong {
-    font-weight: 700;
+    font-weight: 600;
   }
 
   .stat-table.sticky-first :is(th, td):first-child {
@@ -280,8 +379,19 @@
     background: var(--surface);
   }
 
-  .stat-table.sticky-first thead th:first-child {
-    background: var(--sunken);
+  @media (min-width: 40rem) {
+    .stat-table :is(th, td) {
+      padding-block: 0.5rem;
+    }
+
+    .stat-table {
+      font-size: 0.875rem;
+    }
+
+    .stat-table tbody a {
+      margin-block: 0;
+      padding-block: 0;
+    }
   }
 
   @media (hover: hover) {
@@ -296,20 +406,38 @@
     display: none;
   }
 
+  .first-rows .stat-table tbody tr:nth-child(10) > * {
+    border-bottom: 0;
+  }
+
   .skeleton {
-    border-radius: 6px;
+    border-radius: 8px;
     background: var(--sunken);
     animation: skeleton-pulse 1.6s ease-in-out infinite;
   }
 
   .field {
     width: 100%;
-    min-height: 2.5rem;
+    min-height: 2.75rem;
     border: 1px solid var(--line-strong);
-    border-radius: 6px;
+    border-radius: 8px;
     background: var(--surface);
     padding-inline: 0.75rem;
     color: var(--ink);
+  }
+
+  select.field {
+    appearance: none;
+    padding-right: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%237f8ca3' stroke-width='1.6'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right 0.75rem center;
+    background-repeat: no-repeat;
+    background-size: 0.75rem;
+  }
+
+  .field:focus-visible {
+    border-color: var(--primary);
+    outline-offset: -1px;
   }
 
   .field::placeholder {
@@ -321,6 +449,18 @@
     background: var(--sunken);
     border-color: var(--line);
     color: var(--muted);
+  }
+
+  /* Comfortable to tap on a phone, tighter once there is a pointer and room. */
+  @media (min-width: 40rem) {
+    .button,
+    .field {
+      min-height: 2.5rem;
+    }
+
+    .segment {
+      min-height: 2.25rem;
+    }
   }
 }
 

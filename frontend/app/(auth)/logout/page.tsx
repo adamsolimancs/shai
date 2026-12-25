@@ -15,7 +15,7 @@ export default async function LogoutPage() {
   if (!user) {
     return (
       <>
-        <h1 className="text-2xl font-extrabold">You’re signed out</h1>
+        <h1>You’re signed out</h1>
         <p className="flex flex-wrap gap-3">
           <Link href="/" className="button button-primary">Go to the home page</Link>
           <Link href="/signin" className="button">Sign in</Link>
@@ -26,9 +26,9 @@ export default async function LogoutPage() {
   return (
     <>
       <div>
-        <h1 className="text-2xl font-extrabold">Sign out of ShAI?</h1>
+        <h1>Sign out of ShAI?</h1>
         <p className="mt-2 text-muted">
-          You’re signed in as <span className="font-semibold break-words text-ink">{user.email ?? user.name}</span>. This signs you out on this device.
+          You’re signed in as <span className="font-medium break-words text-ink">{user.email ?? user.name}</span>. This signs you out on this device.
         </p>
       </div>
       <form action={endSession} className="flex flex-wrap gap-3">

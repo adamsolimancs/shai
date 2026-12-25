@@ -34,7 +34,7 @@ function TeamCell({ row, short, season }: { row: Standing; short: boolean; seaso
           )}
         </Link>
       ) : (
-        <span className="font-semibold">{short ? row.team_name : fullName}</span>
+        <span className="font-medium">{short ? row.team_name : fullName}</span>
       )}
     </span>
   );

@@ -50,7 +50,7 @@ async function BoxScoreContent({ id }: { id: string }) {
   if (result.state === "down") {
     return (
       <>
-        <h1 className="mb-5 text-2xl font-extrabold sm:text-3xl">Box score</h1>
+        <h1 className="mb-5">Box score</h1>
         <WakingUp what="this box score" retryAfter={result.retryAfter} />
       </>
     );
@@ -75,12 +75,12 @@ function BoxScoreView({ box }: { box: BoxScore }) {
     </div>
   );
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <div>
         <h1 className="sr-only">{score}</h1>
         <Scoreboard game={game} season={season === currentSeason() ? undefined : season}>
           <p className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-            <span className="font-semibold">
+            <span className="font-medium">
               {game.phase === "scheduled" ? <GameTime start={game.startTime} date={game.date} /> : game.statusText}
               {game.note ? <span className="font-normal text-muted">, {game.note}</span> : null}
             </span>
@@ -133,9 +133,9 @@ function BoxScoreView({ box }: { box: BoxScore }) {
 function BoxScoreSkeleton() {
   return (
     <div className="space-y-8" role="status" aria-label="Loading box score">
-      <div className="skeleton h-52 rounded-lg sm:h-40" />
+      <div className="skeleton h-52 rounded-xl sm:h-40" />
       <div className="skeleton h-10 w-48" />
-      <div className="skeleton h-[28rem] rounded-lg" />
+      <div className="skeleton h-[28rem] rounded-xl" />
     </div>
   );
 }

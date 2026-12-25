@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo } from "next/font/google";
+import { Hanken_Grotesk } from "next/font/google";
 
 import "./globals.css";
 import SiteFooter from "@/components/site/SiteFooter";
@@ -56,28 +56,27 @@ export const metadata: Metadata = {
   },
 };
 
-const archivo = Archivo({
+const hanken = Hanken_Grotesk({
   subsets: ["latin", "latin-ext"],
-  axes: ["wdth"],
-  variable: "--font-archivo",
+  variable: "--font-hanken",
   display: "swap",
 });
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fffaf0" },
-    { media: "(prefers-color-scheme: dark)", color: "#0d2147" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b1424" },
   ],
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     // ThemeScript sets the theme class before React loads, hence suppressHydrationWarning.
-    <html lang="en" className={archivo.variable} suppressHydrationWarning>
+    <html lang="en" className={hanken.variable} suppressHydrationWarning>
       <body>
         <ThemeScript />
         <SiteHeader />
-        <main id="content" tabIndex={-1} className="shell flex-1 pb-16 pt-6 outline-none md:pt-8">
+        <main id="content" tabIndex={-1} className="shell flex-1 pb-20 pt-6 outline-none md:pt-10">
           {children}
         </main>
         <SiteFooter />

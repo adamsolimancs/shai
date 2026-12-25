@@ -54,7 +54,7 @@ export default function GameLogTable({ rows }: { rows: GameLogRow[] }) {
                       <>
                         <span className="w-4 text-muted">{opponent.isHome ? "vs" : "at"}</span>
                         <TeamLogo team={team} abbreviation={opponent.abbreviation} size={20} />
-                        <span className="font-semibold">{opponent.abbreviation}</span>
+                        <span className="font-medium">{opponent.abbreviation}</span>
                       </>
                     ) : null}
                   </Link>
@@ -63,7 +63,7 @@ export default function GameLogTable({ rows }: { rows: GameLogRow[] }) {
                   <td>
                     {result ? (
                       <>
-                        <span className={result.won ? "font-semibold text-good" : "font-semibold text-bad"}>{result.won ? "W" : "L"}</span> {result.score}
+                        <span className={result.won ? "font-medium text-good" : "font-medium text-bad"}>{result.won ? "W" : "L"}</span> {result.score}
                       </>
                     ) : (
                       "–"

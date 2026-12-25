@@ -48,7 +48,7 @@ export default async function PlayersPage({ searchParams }: PlayersProps) {
   return (
     <>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
-        <h1 className="text-3xl font-extrabold">{view.stat ? `${LEADER_LABELS[view.stat].title} leaders` : "League leaders"}</h1>
+        <h1>{view.stat ? `${LEADER_LABELS[view.stat].title} leaders` : "League leaders"}</h1>
         <div className="flex flex-wrap gap-3">
           <QuerySelect
             hideLabel
@@ -69,14 +69,14 @@ export default async function PlayersPage({ searchParams }: PlayersProps) {
         </div>
       </div>
       {view.stat ? (
-        <nav aria-label="Categories" className="mb-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
-          <Link href={hrefFor({ ...view, stat: null })} className="link">All categories</Link>
+        <nav aria-label="Categories" className="-mx-4 mb-2 flex gap-x-5 overflow-x-auto px-4 text-sm font-medium [scrollbar-width:none] *:shrink-0 sm:mx-0 sm:mb-4 sm:flex-wrap sm:px-0">
+          <Link href={hrefFor({ ...view, stat: null })} className="link py-3 sm:py-1.5">All categories</Link>
           {LEADER_STATS.map((stat) => (
             <Link
               key={stat}
               href={hrefFor({ ...view, stat })}
               aria-current={stat === view.stat ? "page" : undefined}
-              className="underline-offset-4 hover:underline aria-[current]:underline aria-[current]:decoration-2"
+              className="py-3 text-muted underline-offset-6 hover:text-ink aria-[current]:text-ink aria-[current]:underline aria-[current]:decoration-accent aria-[current]:decoration-2 sm:py-1.5"
             >
               {LEADER_LABELS[stat].title}
             </Link>
@@ -121,5 +121,5 @@ async function OneStat({ view, stat }: { view: View; stat: LeaderStat }) {
 }
 
 function LeadersSkeleton() {
-  return <div className="skeleton h-[22rem] rounded-lg" role="status" aria-label="Loading leaders" />;
+  return <div className="skeleton h-[22rem] rounded-xl" role="status" aria-label="Loading leaders" />;
 }

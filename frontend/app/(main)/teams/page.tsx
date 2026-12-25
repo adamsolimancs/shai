@@ -33,7 +33,7 @@ export default async function TeamsPage({ searchParams }: TeamsProps) {
   return (
     <>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-extrabold">Standings</h1>
+        <h1>Standings</h1>
         <QuerySelect
           label="Season"
           name="season"
@@ -84,8 +84,8 @@ async function Season({ season }: { season: string }) {
 function StandingsSkeleton() {
   return (
     <div className="grid gap-8 xl:grid-cols-2" role="status" aria-label="Loading standings">
-      <div className="skeleton h-[36.5rem] rounded-lg" />
-      <div className="skeleton h-[36.5rem] rounded-lg" />
+      <div className="skeleton h-[36.5rem] rounded-xl" />
+      <div className="skeleton h-[36.5rem] rounded-xl" />
     </div>
   );
 }

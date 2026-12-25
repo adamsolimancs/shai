@@ -8,9 +8,9 @@ export default function Honors({ honors, monthly }: { honors: Honor[]; monthly: 
         {honors.map((honor) => (
           <li key={honor.key} className="flex items-baseline gap-3 border-t border-line py-2.5">
             {/* The count is the news for anything won more than once. */}
-            <span className="num w-7 shrink-0 text-right text-lg font-bold">{honor.key === "hall" ? "" : honor.count}</span>
+            <span className="num w-7 shrink-0 text-lg font-semibold">{honor.key === "hall" ? "" : honor.count}</span>
             <span className="min-w-0">
-              <span className="font-semibold">{honor.label}</span>
+              <span className="font-medium">{honor.label}</span>
               {honor.detail ? <span className="text-sm text-muted">, {honor.detail}</span> : null}
               {honor.years ? <span className="block text-sm text-muted">{honor.years}</span> : null}
             </span>

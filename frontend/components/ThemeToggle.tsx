@@ -37,7 +37,7 @@ function forgetTheme() {
   document.cookie = `${THEME_COOKIE}=; Max-Age=0; Path=/; SameSite=Lax`;
 }
 
-export default function ThemeToggle({ className = "" }: { className?: string }) {
+export default function ThemeToggle() {
   const [mode, setMode] = useState<ThemeMode>("light");
   const [consent, setConsent] = useState<ConsentState | null>(null);
   const [asking, setAsking] = useState(false);
@@ -81,13 +81,13 @@ export default function ThemeToggle({ className = "" }: { className?: string }) 
         type="button"
         onClick={toggle}
         aria-label={mode === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-        className={`inline-flex size-10 shrink-0 items-center justify-center rounded-md text-muted hover:bg-sunken hover:text-ink ${className}`}
+        className="icon-button"
       >
         {/* Which icon shows follows the page's own class, so it is right before hydration too. */}
-        <svg viewBox="0 0 24 24" className="size-5 dark:hidden" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" className="size-5 dark:hidden" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinejoin="round" aria-hidden="true">
           <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />
         </svg>
-        <svg viewBox="0 0 24 24" className="hidden size-5 dark:block" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" className="hidden size-5 dark:block" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden="true">
           <circle cx="12" cy="12" r="4" />
           <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" />
         </svg>

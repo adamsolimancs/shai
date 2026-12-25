@@ -16,15 +16,12 @@ export default function Section({ title, aside, link, className, children }: Sec
   const id = useId();
   return (
     <section aria-labelledby={id} className={cn("min-w-0", className)}>
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <div className="flex flex-wrap items-baseline gap-x-3">
-          <h2 id={id} className="text-xl font-bold">
-            {title}
-          </h2>
-          {aside ? <span className="text-sm text-muted">{aside}</span> : null}
-        </div>
+      <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 id={id}>{title}</h2>
+        {/* A whole sentence gets its own line on a phone, below the title and the link. */}
+        {aside ? <div className="text-sm text-muted max-sm:has-[p]:order-last max-sm:has-[p]:basis-full">{aside}</div> : null}
         {link ? (
-          <Link href={link.href} className="link text-sm font-semibold">
+          <Link href={link.href} className="link tap ml-auto text-sm">
             {link.label}
           </Link>
         ) : null}
@@ -36,5 +33,5 @@ export default function Section({ title, aside, link, className, children }: Sec
 
 // One line in place of content that is not there.
 export function Note({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={cn("panel px-4 py-3 text-sm text-muted", className)}>{children}</p>;
+  return <p className={cn("panel px-4 py-3.5 text-sm text-muted", className)}>{children}</p>;
 }

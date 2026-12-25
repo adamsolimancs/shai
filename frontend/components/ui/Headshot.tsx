@@ -49,7 +49,7 @@ export default function Headshot({
         <span
           aria-hidden="true"
           style={{ fontSize: Math.max(10, Math.round(height * 0.34)) }}
-          className={cn("font-bold leading-none", on === "band" ? "text-white" : "text-muted")}
+          className={cn("font-semibold leading-none", on === "band" ? "text-white" : "text-muted")}
         >
           {initials(name)}
         </span>

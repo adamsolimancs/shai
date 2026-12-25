@@ -142,7 +142,7 @@ async function OneDay({ date }: { date: string }) {
 function Heading({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
     <div className="mb-5 space-y-1.5">
-      <h1 className="text-2xl font-extrabold sm:text-3xl">{title}</h1>
+      <h1>{title}</h1>
       {children}
     </div>
   );
@@ -151,9 +151,9 @@ function Heading({ title, children }: { title: string; children?: React.ReactNod
 function Day({ heading, date, children }: { heading: string; date: string; children: React.ReactNode }) {
   return (
     <section aria-labelledby={`day-${date}`}>
-      <h2 id={`day-${date}`} className="mb-3 flex flex-wrap items-baseline gap-x-3 text-xl font-bold">
+      <h2 id={`day-${date}`} className="mb-4 flex flex-wrap items-baseline gap-x-3">
         {heading}
-        <span className="text-sm font-normal text-muted [font-stretch:100%]">{formatDate(date)}</span>
+        <span className="text-sm font-normal text-muted">{formatDate(date)}</span>
       </h2>
       {children}
     </section>
@@ -164,7 +164,7 @@ function ScoresSkeleton() {
   return (
     <div>
       <div className="skeleton mb-5 h-9 w-72 max-w-full" />
-      <div className="skeleton mb-8 h-[4.25rem] rounded-lg" />
+      <div className="skeleton mb-8 h-[4.25rem] rounded-xl" />
       <GameGridSkeleton count={8} />
     </div>
   );

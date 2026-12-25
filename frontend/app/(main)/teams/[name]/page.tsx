@@ -46,18 +46,18 @@ export default async function TeamPage({ params, searchParams }: TeamProps) {
   if (name !== team.slug) permanentRedirect(season === current ? teamHref(team) : `${teamHref(team)}?season=${season}`);
 
   return (
-    <div className="space-y-8">
-      <header style={{ backgroundColor: team.band }} className="on-band flex items-center gap-5 rounded-lg px-5 py-6 text-white sm:gap-8 sm:px-8">
+    <div className="space-y-10">
+      <header style={{ backgroundColor: team.band }} className="on-band flex items-center gap-5 rounded-xl px-5 py-6 text-white sm:gap-8 sm:px-8">
         <TeamLogo team={team} size={96} on="band" className="size-18! sm:size-24!" />
         <div className="min-w-0">
-          <h1 className="text-2xl font-extrabold leading-tight sm:text-4xl">{teamFullName(team)}</h1>
+          <h1 className="leading-tight sm:text-4xl">{teamFullName(team)}</h1>
           <Suspense key={season} fallback={<p className="mt-2 min-h-13" />}>
             <Standing team={team} season={season} />
           </Suspense>
         </div>
       </header>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2 className="text-2xl font-extrabold">{season} season</h2>
+        <h2 className="text-2xl">{season} season</h2>
         <QuerySelect
           hideLabel
           label="Season"
@@ -110,7 +110,7 @@ async function Standing({ team, season }: { team: Franchise; season: string }) {
   ].filter(Boolean);
   return (
     <>
-      <p className="mt-2 text-lg font-bold"><Facts items={standingFacts(row, team)} /></p>
+      <p className="mt-2 text-lg font-semibold"><Facts items={standingFacts(row, team)} /></p>
       {splits.length ? <p className="text-white/85"><Facts items={splits} /></p> : null}
     </>
   );
@@ -140,7 +140,7 @@ async function Season({ team, season, isCurrent }: { team: Franchise; season: st
       <Section title="Players" aside={players.length ? "Per game" : null}>
         {players.length ? <RosterTable players={players} /> : <Note>{roster.state === "down" ? "Player stats are still loading." : `Player stats for ${season} aren’t available yet.`}</Note>}
       </Section>
-      <div className="space-y-8">
+      <div className="space-y-10">
         {upcoming.length ? (
           <Section title="Next games">
             <TeamGameList games={upcoming.slice(0, 5)} teamId={team.id} />
@@ -231,8 +231,8 @@ async function Details({ team }: { team: Franchise }) {
 function SeasonSkeleton() {
   return (
     <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]" role="status" aria-label="Loading season">
-      <div className="skeleton h-[32rem] rounded-lg" />
-      <div className="skeleton h-60 rounded-lg" />
+      <div className="skeleton h-[32rem] rounded-xl" />
+      <div className="skeleton h-60 rounded-xl" />
     </div>
   );
 }

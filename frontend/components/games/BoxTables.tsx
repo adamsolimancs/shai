@@ -72,7 +72,7 @@ function PlayerTable<Row>({ caption, side, columns, rowFor, totals }: TableProps
       <tbody>
         {split ? (
           <tr>
-            <th scope="rowgroup" className="pt-3! text-xs font-semibold! text-muted">{label}</th>
+            <th scope="rowgroup" className="pt-3! text-xs font-medium! text-muted">{label}</th>
             <td colSpan={shown.length} />
           </tr>
         ) : null}
@@ -117,7 +117,7 @@ function PlayerTable<Row>({ caption, side, columns, rowFor, totals }: TableProps
 
 function TeamHeading({ team }: { team: GameSide }) {
   return (
-    <h2 className="mb-3 flex items-center gap-2.5 text-xl font-bold">
+    <h2 className="mb-3 flex items-center gap-2.5">
       <TeamLogo team={team.franchise} abbreviation={team.abbreviation} size={32} />
       {team.name}
     </h2>
@@ -159,7 +159,7 @@ export function LineScore({ game, periods }: { game: GameView; periods: Period[]
         <tbody>
           {(["away", "home"] as const).map((key) => (
             <tr key={key}>
-              <th scope="row" className="font-semibold!">{game[key].name}</th>
+              <th scope="row" className="font-medium!">{game[key].name}</th>
               {periods.map((period) => <td key={period.label}>{period[key]}</td>)}
               <td className="strong">{game[key].score}</td>
             </tr>

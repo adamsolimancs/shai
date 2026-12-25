@@ -27,7 +27,7 @@ export default function Switcher({ label, views, children }: SwitcherProps) {
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className="inline-flex rounded-md border border-line-strong bg-surface p-0.5">
+        <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className="segments">
           {views.map((view, index) => (
             <button
               key={view.name}
@@ -41,7 +41,7 @@ export default function Switcher({ label, views, children }: SwitcherProps) {
               aria-selected={index === active}
               tabIndex={index === active ? 0 : -1}
               onClick={() => setActive(index)}
-              className="min-h-9 rounded px-3.5 text-sm font-semibold text-muted hover:text-ink aria-selected:bg-primary aria-selected:text-on-primary"
+              className="segment"
             >
               {view.name}
             </button>

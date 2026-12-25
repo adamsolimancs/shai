@@ -25,7 +25,7 @@ export default function TeamHistory({ team, seasons }: { team: Franchise; season
             return (
               <tr key={row.season}>
                 <th scope="row">
-                  <span className="font-semibold">{row.season}</span>
+                  <span className="font-medium">{row.season}</span>
                   {name === current ? null : <span className="ml-2 text-muted">{name}</span>}
                 </th>
                 <td>{row.wins}</td>

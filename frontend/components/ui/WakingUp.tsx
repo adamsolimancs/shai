@@ -51,7 +51,7 @@ export default function WakingUp({ what, retryAfter }: WakingUpProps) {
   const { gaveUp, isPending, restart } = useRetry({ retryAfter });
   return (
     <div className="panel flex flex-col items-start gap-3 px-5 py-8 sm:px-8" role="status">
-      <p className="text-lg font-semibold">{gaveUp ? `We still can’t load ${what}` : `Loading ${what}`}</p>
+      <p className="text-lg font-medium">{gaveUp ? `We still can’t load ${what}` : `Loading ${what}`}</p>
       <p className="max-w-prose text-muted">
         {gaveUp
           ? "The stats service isn’t answering. Try again in a few minutes."

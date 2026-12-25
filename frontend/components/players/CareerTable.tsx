@@ -100,7 +100,7 @@ export default function CareerTable({ regular, playoffs }: { regular: CareerPart
             <tbody>
               {part.lines.map((line) => (
                 <tr key={line.season}>
-                  <th scope="row" className="font-semibold!">{line.season}</th>
+                  <th scope="row" className="font-medium!">{line.season}</th>
                   <td className="left"><Teams line={line} /></td>
                   <td>{whole(line.perGame.games)}</td>
                   {stats.map(({ key }) => (

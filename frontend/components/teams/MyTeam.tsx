@@ -60,7 +60,7 @@ export default function MyTeam({ briefs }: { briefs: TeamBrief[] }) {
   if (!team || changing) {
     return (
       <div className="panel flex min-h-44 flex-col justify-center gap-3 p-5">
-        <label htmlFor="my-team" className="font-semibold">Follow a team</label>
+        <label htmlFor="my-team" className="font-medium">Follow a team</label>
         <p className="text-sm text-muted">Its record, last result and next game will show here on this device.</p>
         <select id="my-team" className="field" value={team ? String(team.id) : ""} onChange={(event) => choose(event.target.value)}>
           <option value="" disabled>Choose a team</option>
@@ -83,7 +83,7 @@ export default function MyTeam({ briefs }: { briefs: TeamBrief[] }) {
           <Link href={teamHref(team)} className="name-link text-lg leading-tight">{teamFullName(team)}</Link>
           {standing ? <p className="text-sm text-muted">{standing}</p> : null}
         </div>
-        <button type="button" className="link text-sm" onClick={() => setChanging(true)}>Change</button>
+        <button type="button" className="link tap text-sm" onClick={() => setChanging(true)}>Change</button>
       </div>
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
         {brief?.streak ? <><dt className="text-muted">Streak</dt><dd>{brief.streak}</dd></> : null}

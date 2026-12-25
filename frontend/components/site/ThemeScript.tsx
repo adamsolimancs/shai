@@ -3,7 +3,7 @@
 import { useServerInsertedHTML } from "next/navigation";
 import { useRef } from "react";
 
-// Runs before first paint so a dark-theme visitor never sees a cream flash. It follows the
+// Runs before first paint so a dark-theme visitor never sees a white flash. It follows the
 // same rule as ThemeToggle: a saved choice counts only if the visitor agreed to save one.
 const script = `(function(){try{
 var d=document.documentElement,m=null;

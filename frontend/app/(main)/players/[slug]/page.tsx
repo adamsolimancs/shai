@@ -78,7 +78,7 @@ async function PlayerByName({ slug }: { slug: string }) {
 function PlayerDown({ retryAfter }: { retryAfter?: number }) {
   return (
     <>
-      <h1 className="mb-5 text-2xl font-extrabold sm:text-3xl">Player stats</h1>
+      <h1 className="mb-5">Player stats</h1>
       <WakingUp what="this player’s stats" retryAfter={retryAfter} />
     </>
   );
@@ -147,16 +147,16 @@ function PlayerHeader({ player, latest }: { player: PlayerCore; latest?: SeasonL
   const name = player.name ?? "Unknown player";
   const facts = playerFacts(info, bio, easternDate());
   return (
-    <header className="overflow-hidden rounded-lg border border-line">
+    <header className="overflow-hidden rounded-xl border border-line">
       <div style={{ backgroundColor: team?.band ?? "#0a1f44" }} className="on-band flex items-end gap-4 px-4 pt-5 text-white sm:gap-7 sm:px-8 sm:pt-7">
         <Headshot playerId={player.id} name={name} width={200} shape="photo" on="band" eager className="h-auto! w-28! aspect-[260/190] sm:w-50!" />
         <div className="min-w-0 flex-1 self-center pb-5 sm:pb-7">
-          <h1 className="text-2xl font-extrabold leading-tight sm:text-4xl">{name}</h1>
+          <h1 className="leading-tight sm:text-4xl">{name}</h1>
           <p className="mt-1.5 text-white/90 sm:text-lg">
             {[info?.jersey && club ? `No. ${info.jersey}` : "", info?.position ?? ""].filter(Boolean).join(", ")}
           </p>
           {club ? (
-            <Link href={teamHref(club)} className="font-semibold underline-offset-4 hover:underline">{teamFullName(club)}</Link>
+            <Link href={teamHref(club)} className="tap font-medium underline-offset-4 hover:underline">{teamFullName(club)}</Link>
           ) : null}
         </div>
         {club ? <TeamLogo team={club} size={88} on="band" className="mb-7 self-center max-md:hidden" /> : null}
@@ -166,7 +166,7 @@ function PlayerHeader({ player, latest }: { player: PlayerCore; latest?: SeasonL
           {facts.map(([label, value]) => (
             <div key={label} className="min-w-0">
               <dt className="text-xs text-muted">{label}</dt>
-              <dd className="font-semibold">{value}</dd>
+              <dd className="font-medium">{value}</dd>
             </div>
           ))}
         </dl>
@@ -198,7 +198,7 @@ function SeasonStrip({ line }: { line: SeasonLine }) {
         {known.map(([label, value]) => (
           <div key={label} className="flex flex-col-reverse items-center gap-1 text-center">
             <dt className="text-xs text-muted">{label}</dt>
-            <dd className="num text-xl font-bold leading-none sm:text-2xl">{value}</dd>
+            <dd className="num text-xl font-semibold leading-none sm:text-2xl">{value}</dd>
           </div>
         ))}
       </dl>
@@ -217,7 +217,7 @@ function GameLogSection({ player, regular, playoffs, search }: { player: PlayerC
   return (
     <section aria-labelledby="game-log">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <h2 id="game-log" className="text-xl font-bold">Game log</h2>
+        <h2 id="game-log">Game log</h2>
         <div className="flex flex-wrap gap-3">
           <QuerySelect hideLabel label="Season" name="season" value={season} fallback={fallback} options={seasons.map((value) => ({ value, label: value }))} />
           <QuerySelect
@@ -230,7 +230,7 @@ function GameLogSection({ player, regular, playoffs, search }: { player: PlayerC
           />
         </div>
       </div>
-      <Suspense key={`${season}-${type}`} fallback={<div className="skeleton h-96 rounded-lg" role="status" aria-label="Loading game log" />}>
+      <Suspense key={`${season}-${type}`} fallback={<div className="skeleton h-96 rounded-xl" role="status" aria-label="Loading game log" />}>
         <GameLog id={player.id} season={season} type={type} />
       </Suspense>
     </section>
@@ -256,9 +256,9 @@ function Rating({ value }: { value: number }) {
   return (
     <Section title="ShAI career rating">
       <div className="panel flex items-center gap-5 px-5 py-4">
-        <p className="num text-4xl font-extrabold leading-none">{value}</p>
+        <p className="num text-4xl font-semibold leading-none">{value}</p>
         <div>
-          {title ? <p className="font-semibold">{title}</p> : null}
+          {title ? <p className="font-medium">{title}</p> : null}
           <p className="max-w-prose text-sm text-muted">
             Our own score out of 98. It weighs the latest season, the best years, All-Star picks and championships. It isn’t an official statistic.
           </p>
@@ -271,9 +271,9 @@ function Rating({ value }: { value: number }) {
 function PlayerSkeleton() {
   return (
     <div className="space-y-10" role="status" aria-label="Loading player">
-      <div className="skeleton h-60 rounded-lg" />
-      <div className="skeleton h-28 rounded-lg" />
-      <div className="skeleton h-80 rounded-lg" />
+      <div className="skeleton h-60 rounded-xl" />
+      <div className="skeleton h-28 rounded-xl" />
+      <div className="skeleton h-80 rounded-xl" />
     </div>
   );
 }

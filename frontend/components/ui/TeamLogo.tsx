@@ -35,7 +35,7 @@ export default function TeamLogo({ team, abbreviation, size = 28, on = "page", c
         aria-hidden="true"
         style={{ ...box, fontSize: Math.max(9, Math.round(size * 0.32)) }}
         className={cn(
-          "inline-flex shrink-0 items-center justify-center rounded font-bold leading-none",
+          "inline-flex shrink-0 items-center justify-center rounded font-semibold leading-none",
           on === "band" ? "bg-white/15 text-white" : "bg-sunken text-muted",
           className,
         )}

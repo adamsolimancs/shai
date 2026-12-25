@@ -47,7 +47,7 @@ describe("SearchCombobox", () => {
   it("waits for two characters and debounces suggestion requests", async () => {
     const fetchSpy = vi.fn(async () => successfulResponse(suggestions));
     vi.stubGlobal("fetch", fetchSpy);
-    render(<SearchCombobox />);
+    render(<SearchCombobox size="hero" />);
 
     const input = screen.getByRole("combobox", { name: /search players and teams/i });
     fireEvent.focus(input);
@@ -78,7 +78,7 @@ describe("SearchCombobox", () => {
 
   it("supports listbox keyboard navigation and canonical result URLs", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => successfulResponse(suggestions)));
-    render(<SearchCombobox />);
+    render(<SearchCombobox size="hero" />);
 
     const input = screen.getByRole("combobox", { name: /search players and teams/i });
     fireEvent.focus(input);
@@ -110,7 +110,7 @@ describe("SearchCombobox", () => {
       })
       .mockResolvedValueOnce(successfulResponse([]));
     vi.stubGlobal("fetch", fetchSpy);
-    render(<SearchCombobox />);
+    render(<SearchCombobox size="hero" />);
 
     const input = screen.getByRole("combobox", { name: /search players and teams/i });
     fireEvent.focus(input);
@@ -129,7 +129,7 @@ describe("SearchCombobox", () => {
   });
 
   const open = () => {
-    render(<SearchCombobox />);
+    render(<SearchCombobox size="hero" />);
     const input = screen.getByRole("combobox", { name: /search players and teams/i });
     fireEvent.focus(input);
     return input;
@@ -210,5 +210,17 @@ describe("SearchCombobox", () => {
     fireEvent.change(input, { target: { value: "celtics" } });
     fireEvent.submit(screen.getByRole("search"));
     expect(push.mock.calls).toEqual([["/teams/boston-celtics"]]);
+  });
+
+  it("can be on the page twice without sharing an id, and says when the chosen page has opened", () => {
+    const onNavigated = vi.fn();
+    render(<><SearchCombobox size="hero" /><SearchCombobox size="dialog" onNavigated={onNavigated} /></>);
+    const [first, second] = screen.getAllByRole("combobox", { name: "Search players and teams" });
+    expect(first.id).not.toBe(second.id);
+    fireEvent.change(second, { target: { value: "lakers" } });
+    expect(onNavigated).not.toHaveBeenCalled();
+    fireEvent.submit(screen.getAllByRole("search")[1]);
+    expect(push.mock.calls).toEqual([["/teams/los-angeles-lakers"]]);
+    expect(onNavigated).toHaveBeenCalledOnce();
   });
 });

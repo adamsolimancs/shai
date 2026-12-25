@@ -20,7 +20,7 @@ function BoxScore({ game }: { game: Game }) {
   const columns = ["Player", "Team", "MIN", "PTS", "REB", "AST", "STL", "BLK", "FG", "3PT", "FT"];
   return (
     <section id={`game-${game.id}`} className="scroll-mt-6">
-      <h3 className="mb-2.5 font-bold">{game.away} {game.awayScore}, {game.home} {game.homeScore}</h3>
+      <h3 className="mb-2.5 font-semibold">{game.away} {game.awayScore}, {game.home} {game.homeScore}</h3>
       <div className="table-frame" tabIndex={0} role="region" aria-label={`${game.away} at ${game.home} box score`}>
         <table className="stat-table sticky-first">
           <thead>
@@ -29,7 +29,7 @@ function BoxScore({ game }: { game: Game }) {
           <tbody>
             {game.players.map(player => (
               <tr key={player.id}>
-                <th scope="row" className="font-semibold!">{player.name}</th>
+                <th scope="row" className="font-medium!">{player.name}</th>
                 {[player.team, player.minutes, player.points, player.rebounds, player.assists, player.steals,
                   player.blocks, player.fg.join("–"), player.three.join("–"), player.ft.join("–")]
                   .map((value, index) => <td key={columns[index + 1]}>{value}</td>)}
@@ -37,7 +37,7 @@ function BoxScore({ game }: { game: Game }) {
             ))}
             {game.didNotPlay?.map(player => (
               <tr key={player.id}>
-                <th scope="row" className="font-semibold!">{player.name}</th>
+                <th scope="row" className="font-medium!">{player.name}</th>
                 <td>{player.team}</td>
                 <td colSpan={9} className="text-muted">Did not play</td>
               </tr>
@@ -66,7 +66,7 @@ export default async function StatsSearchPage({ searchParams }: {
   return (
     <div className="space-y-8">
       <header className="space-y-1.5">
-        <h1 className="text-3xl font-extrabold">Stats search</h1>
+        <h1>Stats search</h1>
         {slate && <p className="text-sm text-muted">
           {dateLabel.format(new Date(slate.date))}, {plural(slate.games.length, "game")}
         </p>}
@@ -89,7 +89,7 @@ export default async function StatsSearchPage({ searchParams }: {
             <div className="flex flex-wrap gap-2">
               {EXAMPLES.map(example => (
                 <a key={example.label} href={questionLink(slate.date, example.question)}
-                  className="button min-h-9 px-3">
+                  className="button px-3 sm:min-h-9">
                   {example.label}
                 </a>
               ))}
@@ -100,7 +100,7 @@ export default async function StatsSearchPage({ searchParams }: {
             {slates.map(item => (
               <a key={item.date} aria-current={item.date === slate.date ? "page" : undefined}
                 href={questionLink(item.date, question)}
-                className={item.date === slate.date ? "font-semibold underline" : "hover:underline"}>
+                className={item.date === slate.date ? "py-2 font-medium text-ink underline decoration-accent decoration-2 underline-offset-6 sm:py-0" : "py-2 text-muted hover:text-ink sm:py-0"}>
                 {dateLabel.format(new Date(item.date))}
               </a>
             ))}
@@ -109,7 +109,7 @@ export default async function StatsSearchPage({ searchParams }: {
           {!intent && <p>Try one of the sample questions about scoring, minutes, or final scores.</p>}
           {intent && intent.kind !== "scores" && (
             <section className="space-y-3" aria-labelledby="scoring-results">
-              <h2 id="scoring-results" className="text-xl font-bold">
+              <h2 id="scoring-results">
                 {intent.kind === "relative" ? "Biggest scoring jumps" : "Top scorers"}
               </h2>
               {intent.maxMinutes !== undefined && <p>Players under {intent.maxMinutes} minutes</p>}
@@ -133,7 +133,7 @@ export default async function StatsSearchPage({ searchParams }: {
           )}
 
           <section className="space-y-6" aria-labelledby="overnight-box-scores">
-            <h2 id="overnight-box-scores" className="text-xl font-bold">Final scores and player box scores</h2>
+            <h2 id="overnight-box-scores">Final scores and player box scores</h2>
             {slate.games.map(game => <BoxScore key={game.id} game={game} />)}
           </section>
         </>

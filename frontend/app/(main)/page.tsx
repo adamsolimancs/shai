@@ -4,12 +4,12 @@ import { Suspense } from "react";
 
 import FreshnessLine from "@/components/games/FreshnessLine";
 import { GameGrid, GameGridSkeleton, TipOffList } from "@/components/games/GameTile";
+import Hero from "@/components/home/Hero";
 import SeasonRecap from "@/components/home/SeasonRecap";
 import Headlines from "@/components/news/Headlines";
 import LeaderBoards from "@/components/players/LeaderBoards";
 import MyTeam from "@/components/teams/MyTeam";
 import StandingsTable, { byConference } from "@/components/teams/StandingsTable";
-import Link from "@/components/ui/Link";
 import Section, { Note } from "@/components/ui/Section";
 import WakingUp, { RetryQuietly } from "@/components/ui/WakingUp";
 import { formatDate, relativeDay } from "@/lib/dates";
@@ -34,20 +34,16 @@ export default async function HomePage({ searchParams }: HomeProps) {
   const preview = process.env.NODE_ENV === "production" ? undefined : (await searchParams).offseason;
   const mode = resolveSeasonalMode(new Date(), typeof preview === "string" ? preview : undefined);
   return (
-    <div className="space-y-12">
-      {mode === "offseason" ? (
-        <Suspense fallback={<TopSkeleton />}>
-          <SeasonRecap />
+    <div className="space-y-14">
+      {/* The scores belong to the search box above them, so they sit closer than the sections do. */}
+      <div>
+        <Hero />
+        <Suspense fallback={<TopSkeleton />}>{mode === "offseason" ? <SeasonRecap /> : <Scoreboard />}</Suspense>
+      </div>
+      {mode === "offseason" ? null : (
+        <Suspense fallback={<BlockSkeleton title="League leaders" className="h-64" />}>
+          <Leaders />
         </Suspense>
-      ) : (
-        <>
-          <Suspense fallback={<TopSkeleton />}>
-            <Scoreboard />
-          </Suspense>
-          <Suspense fallback={<BlockSkeleton title="League leaders" className="h-64" />}>
-            <Leaders />
-          </Suspense>
-        </>
       )}
       <Suspense fallback={<BlockSkeleton title="Standings" className="h-[34rem]" />}>
         <Standings />
@@ -60,16 +56,15 @@ export default async function HomePage({ searchParams }: HomeProps) {
 }
 
 const headingFor = (date: string, today: string) =>
-  relativeDay(date, today) === "yesterday" ? "Last night’s scores" : `Scores from ${formatDate(date)}`;
+  relativeDay(date, today) === "yesterday" ? "Last night’s scores" : `Scores from ${formatDate(date, "weekdayShort")}`;
 
 async function Scoreboard() {
   const [current, standings] = await Promise.all([getCurrentSlates(), getStandings(currentSeason())]);
   if (current.state === "down") {
     return (
-      <>
-        <h1 className="mb-4 text-3xl font-extrabold">NBA scores</h1>
+      <Section title="NBA scores">
         <WakingUp what="scores" retryAfter={current.retryAfter} />
-      </>
+      </Section>
     );
   }
 
@@ -81,25 +76,20 @@ async function Scoreboard() {
       : undefined;
   return (
     <div className="grid gap-x-10 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <section aria-labelledby="latest-scores">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-          <div className="space-y-1.5">
-            <h1 id="latest-scores" className="text-2xl font-extrabold sm:text-3xl">
-              {latest ? headingFor(latest.date, today) : "NBA scores"}
-            </h1>
-            <FreshnessLine freshness={freshness} />
-          </div>
-          <Link href="/scores" className="link text-sm font-semibold">All scores</Link>
-        </div>
+      <Section
+        title={latest ? headingFor(latest.date, today) : "NBA scores"}
+        aside={<FreshnessLine freshness={freshness} />}
+        link={{ href: "/scores", label: "All scores" }}
+      >
         {latest ? <GameGrid games={latest.games} /> : <Note>No results yet this season.</Note>}
         {previous ? (
           <div className="max-sm:hidden">
-            <h2 className="mb-2.5 mt-6 font-bold">{formatDate(previous.date)}</h2>
+            <h3 className="mb-2.5 mt-6">{formatDate(previous.date)}</h3>
             <GameGrid games={previous.games} />
           </div>
         ) : null}
-      </section>
-      <div className="grid content-start gap-x-10 gap-y-8 sm:max-lg:grid-cols-2">
+      </Section>
+      <div className="grid content-start gap-x-10 gap-y-10 sm:max-lg:grid-cols-2">
         <Today current={current} />
         <Section title="Your team">
           <MyTeam briefs={buildTeamBriefs(dataOr(standings, []), slates, today)} />
@@ -118,7 +108,7 @@ function Today({ current }: { current: CurrentSlates }) {
       {games.length ? <TipOffList games={games} /> : <Note>{scheduleLoaded ? "No games today." : "The schedule for the coming days isn’t available yet."}</Note>}
       {next ? (
         <>
-          <h3 className="mb-2 mt-4 text-sm font-bold [font-stretch:100%]">Next up, {formatDate(next.date)}</h3>
+          <h3 className="mb-2 mt-5 text-sm">Next up, {formatDate(next.date)}</h3>
           <TipOffList games={next.games} />
         </>
       ) : null}
@@ -177,7 +167,7 @@ async function News() {
 function TopSkeleton() {
   return (
     <div className="space-y-4">
-      <div className="skeleton h-9 w-80 max-w-full" />
+      <div className="skeleton h-7 w-80 max-w-full" />
       <GameGridSkeleton count={8} />
     </div>
   );

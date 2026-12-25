@@ -1,7 +1,6 @@
 import DatePicker from "@/components/games/DatePicker";
 import Link from "@/components/ui/Link";
 import { addDays, formatDate, weekOf } from "@/lib/dates";
-import { cn } from "@/lib/utils";
 
 type DateNavProps = {
   // The day the week is built around.
@@ -19,7 +18,7 @@ const hrefFor = (date: string) => `/scores?date=${date}`;
 
 function Arrow({ direction }: { direction: "left" | "right" }) {
   return (
-    <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={direction === "left" ? "M10 3 5 8l5 5" : "m6 3 5 5-5 5"} />
     </svg>
   );
@@ -33,7 +32,7 @@ export default function DateNav({ date, selected, today, counts, complete }: Dat
       <Link href={hrefFor(addDays(step, -1))} className={arrow} aria-label="Previous day">
         <Arrow direction="left" />
       </Link>
-      <ol className="order-last grid w-full grid-cols-7 overflow-hidden rounded-lg border border-line bg-surface sm:order-none sm:w-auto sm:flex-1">
+      <ol className="order-last grid w-full grid-cols-7 overflow-hidden rounded-xl border border-line bg-surface sm:order-none sm:w-auto sm:flex-1">
         {weekOf(date).map((day) => {
           const count = counts[day] ?? 0;
           const label = count ? `${count} ${count === 1 ? "game" : "games"}` : complete && day <= addDays(today, 7) ? "None" : "";
@@ -41,16 +40,14 @@ export default function DateNav({ date, selected, today, counts, complete }: Dat
             <li key={day} className="border-l border-line first:border-l-0">
               <Link
                 href={hrefFor(day)}
-               
                 aria-current={day === selected ? "date" : undefined}
                 aria-label={`${formatDate(day)}${day === today ? ", today" : ""}${label ? `, ${count ? label : "no games"}` : ""}`}
-                className="flex h-16 flex-col items-center justify-center text-sm leading-tight hover:bg-highlight focus-visible:-outline-offset-2 aria-[current]:bg-primary aria-[current]:text-on-primary"
+                className="relative flex h-16 flex-col items-center justify-center text-sm leading-tight after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 hover:bg-highlight focus-visible:-outline-offset-2 aria-[current]:bg-sunken aria-[current]:after:bg-accent"
               >
-                <span className="text-center font-semibold">
-                  <span className="max-sm:block max-sm:text-xs max-sm:font-normal">{formatDate(day, "weekday")}</span>{" "}
-                  <span className={cn(day === today && "underline decoration-2 underline-offset-4")}>{formatDate(day, "day")}</span>
+                <span className="text-center font-medium">
+                  <span className="max-sm:block max-sm:text-xs max-sm:font-normal">{day === today ? "Today" : formatDate(day, "weekday")}</span> {formatDate(day, "day")}
                 </span>
-                <span className="min-h-4 text-xs sm:mt-1">
+                <span className="min-h-4 text-xs text-muted sm:mt-1">
                   <span className="max-sm:hidden">{label}</span>
                   <span className="sm:hidden">{count || ""}</span>
                 </span>
