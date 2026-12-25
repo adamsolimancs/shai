@@ -70,7 +70,7 @@ export async function answer(
   const signal = AbortSignal.any([visitor, deadline]);
   const options = modelOptions();
   const links = new LinkBook();
-  const filter = new LinkFilter(links);
+  const filter = new LinkFilter(links, (href) => emit({ type: "link", href }));
   const log = { model: options.model, served_by: options.model, rounds: 0, tools: 0, input: 0, cache_read: 0, cache_write: 0, output: 0 };
 
   let spoke = false;

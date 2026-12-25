@@ -29,7 +29,7 @@ const CASES: [string, string, string][] = [
   ["a known path with extras", "[LeBron](/players/2544?x=1)", "LeBron"],
   ["another site", "[Click](https://evil.example/a?b=c) here", "Click here"],
   ["a script address", "[Click](javascript:alert(1)) here", "Click here"],
-  ["brackets inside the label", "[a [b] c](https://evil.example)", "a [b] c"],
+  ["brackets inside the label", "[a [b] c](https://evil.example)", "a \\[b\\] c"],
   ["emphasis around a link", "**[Jordan](/players/893)**: 30.1", "**Jordan**: 30.1"],
   ["an image", "![pic](https://evil.example/p.png) ok", "pic ok"],
   ["an image in a link", "[![pic](https://evil.example/p.png)](/players/2544)", "[pic](/players/2544)"],
@@ -38,13 +38,21 @@ const CASES: [string, string, string][] = [
   ["a bare www address", "See www.evil.example/path.", "See evil.example."],
   ["a bare known address", `See ${STORY}.`, `See ${STORY}.`],
   ["an angled address", "See <https://evil.example/a> now", "See evil.example now"],
-  ["an HTML link", 'See <a href="https://evil.example">this</a> now', "See this now"],
+  ["an HTML link", 'See <a href="https://evil.example">this</a> now', "See  this  now"],
   ["an escaped bracket", "\\[a](https://evil.example)", "\\[a](evil.example)"],
-  ["ordinary brackets", "He shot 50% [in wins] and won", "He shot 50% [in wins] and won"],
-  ["comparisons and exclamations", "Under 5 < 6 and <10! Wow! http", "Under 5 < 6 and <10! Wow! http"],
+  ["ordinary brackets", "He shot 50% [in wins] and won", "He shot 50% \\[in wins\\] and won"],
+  ["comparisons and exclamations", "Under 5 < 6 and <10! Wow! http", "Under 5 \\< 6 and \\<10! Wow! http"],
   ["a table", "| [LeBron](/players/2544) | 25.1 |\n| --- | --- |\n| [X](/players/9) | 1 |", "| [LeBron](/players/2544) | 25.1 |\n| --- | --- |\n| X | 1 |"],
   ["a link that never ends", "See [Jordan](https://evil.exam", "See Jordan"],
-  ["a label that never ends", "See [Jordan", "See Jordan"],
+  ["a label that never ends", "See [Jordan", "See \\[Jordan"],
+  // Taking a piece out must not join what is on either side of it into a link, image or tag.
+  ["a tag inside a link", "[x]<b>(//evil.example)", "\\[x\\] (//evil.example)"],
+  ["a tag inside a script link", "[x]<b>(javascript:alert(1))", "\\[x\\] (javascript:alert(1))"],
+  ["tags inside an image", "!<i>[p]<b>(//evil.example/p.png)", "! \\[p\\] (//evil.example/p.png)"],
+  ["a tag inside a tag", "<<b>img src=x>", "\\< img src=x>"],
+  ["a bracket inside a tag", "< [b>", "\\< \\[b>"],
+  ["a tag inside an address", "https:<b>//evil.example", "https: //evil.example"],
+  ["a tag that never ends inside an address", "https:<//evil.example", "https:\\<//evil.example"],
   ["words that start like an address", "He hit the hoop with wwow", "He hit the hoop with wwow"],
 ];
 
@@ -72,6 +80,15 @@ describe("LinkFilter", () => {
   it("does not hold text forever for a bracket that never closes", () => {
     const filter = new LinkFilter(book());
     expect(filter.push(`[${"a ".repeat(400)}`).length).toBeGreaterThan(700);
+  });
+
+  it("approves each kept address once, before its text", () => {
+    const heard: string[] = [];
+    const filter = new LinkFilter(book(), (href) => heard.push(href));
+    filter.push("[LeBron](/players/25");
+    expect(heard).toEqual([]);
+    filter.push("44) and [LeBron](/players/2544), not [X](/players/9). [Box](/boxscore/0022600001)");
+    expect(heard).toEqual(["/players/2544", "/boxscore/0022600001"]);
   });
 
   it("lists cards for kept links only, once each, in the order they appear", () => {

@@ -48,6 +48,8 @@ export type AssistantCard =
 
 export type AssistantEvent =
   | { type: "status"; text: string }
+  // An address the text after it may link to. The page shows every other link as plain text.
+  | { type: "link"; href: string }
   | { type: "text"; text: string }
   | { type: "cards"; cards: AssistantCard[] }
   | { type: "done" }
@@ -55,7 +57,7 @@ export type AssistantEvent =
 
 export const encodeEvent = (event: AssistantEvent) => `${JSON.stringify(event)}\n`;
 
-const EVENT_TYPES = new Set(["status", "text", "cards", "done", "error"]);
+const EVENT_TYPES = new Set(["status", "link", "text", "cards", "done", "error"]);
 
 function parseLine(line: string): AssistantEvent | null {
   if (!line.trim()) return null;

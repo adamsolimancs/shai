@@ -64,11 +64,17 @@ function scanBrackets(text: string, start: number, open: string, close: string, 
 // Turns every link in streamed Markdown that no tool returned into plain text. Text goes out
 // as soon as it cannot be the start of a link, so a link cut in half by the stream is held
 // until the rest arrives.
+//
+// Brackets and "<" that are only text go out escaped, and a removed tag leaves a space, so what
+// is left on either side cannot join into a new link. A Markdown reader still finds addresses in
+// ways this cannot foresee ("https:\\//" for one), so the page has the last word: it makes a link
+// only of the addresses passed to `approve`, which hears of each one before its text is sent.
 export class LinkFilter {
   private held = "";
+  private readonly approved = new Set<string>();
   private readonly used = new Map<string, AssistantCard>();
 
-  constructor(private readonly links: LinkBook) {}
+  constructor(private readonly links: LinkBook, private readonly approve: (href: string) => void = () => {}) {}
 
   push(chunk: string): string {
     this.held += chunk;
@@ -92,9 +98,14 @@ export class LinkFilter {
   }
 
   private keep(href: string): boolean {
+    if (!this.links.has(href)) return false;
     const card = this.links.get(href);
     if (card) this.used.set(href, card);
-    return this.links.has(href);
+    if (!this.approved.has(href)) {
+      this.approved.add(href);
+      this.approve(href);
+    }
+    return true;
   }
 
   private clean(text: string, final: boolean): { output: string; rest: string } {
@@ -130,8 +141,7 @@ export class LinkFilter {
   private bracket(text: string, start: number, final: boolean, image: boolean): { text: string; next: number } | "wait" {
     const end = scanBrackets(text, start, "[", "]", MAX_LABEL);
     if (end === "wait" && !final) return "wait";
-    // Never closed. Without its bracket it cannot become a link later either.
-    if (typeof end !== "number") return { text: "", next: start + 1 };
+    if (typeof end !== "number") return { text: "\\[", next: start + 1 }; // Never closed.
 
     const inside = () => this.clean(text.slice(start + 1, end), true).output;
     const after = text[end + 1];
@@ -144,7 +154,7 @@ export class LinkFilter {
     }
     // [reference]: address
     if (after === ":") return { text: inside(), next: end + 1 };
-    if (after !== "(") return { text: image ? inside() : `[${inside()}]`, next: end + 1 };
+    if (after !== "(") return { text: image ? inside() : `\\[${inside()}\\]`, next: end + 1 };
 
     const close = scanBrackets(text, end + 1, "(", ")", MAX_ADDRESS);
     if (close === "wait" && !final) return "wait";
@@ -161,12 +171,12 @@ export class LinkFilter {
   // <https://address> or an HTML tag. "<5 games" is neither.
   private angle(text: string, start: number, final: boolean): { text: string; next: number } | "wait" {
     if (start === text.length - 1 && !final) return "wait";
-    if (!/[a-z/!?]/i.test(text[start + 1] ?? "")) return { text: "<", next: start + 1 };
+    if (!/[a-z/!?]/i.test(text[start + 1] ?? "")) return { text: "\\<", next: start + 1 };
     const end = text.slice(start, start + MAX_ADDRESS).search(/[>\n]/);
     if (end === -1 && !final && text.length - start < MAX_ADDRESS) return "wait";
-    if (end === -1 || text[start + end] === "\n") return { text: "", next: start + 1 };
+    if (end === -1 || text[start + end] === "\n") return { text: "\\<", next: start + 1 };
     const inside = text.slice(start + 1, start + end);
-    return { text: /^https?:/i.test(inside) ? this.bare(inside) : "", next: start + end + 1 };
+    return { text: /^https?:/i.test(inside) ? this.bare(inside) : " ", next: start + end + 1 };
   }
 
   private address(text: string, start: number, final: boolean): { text: string; next: number } | "wait" {
