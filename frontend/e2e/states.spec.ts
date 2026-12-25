@@ -121,17 +121,19 @@ test.describe('a backend that never answers', () => {
 });
 
 // The backend asks for 30 seconds. Left to itself a page would try again after 2, 6 and 12.
-for (const { path, part, notice, endpoint } of [
+for (const { path, part, others, notice, endpoint } of [
   { path: '/players/2544', part: 'all', notice: 'There have been a lot of requests in the last minute.', endpoint: '/v1/players/2544/info' },
   { path: '/scores', part: 'games', notice: 'There have been a lot of requests in the last minute.', endpoint: '/v1/games' },
   { path: '/?offseason=0', part: 'leaders', notice: 'Leaders are still loading.', endpoint: '/v1/league/leaders' },
   { path: '/?offseason=0', part: 'standings', notice: 'Standings are still loading.', endpoint: '/v1/league_standings' },
   { path: '/players/2544', part: 'playoffs', notice: 'LeBron James', endpoint: '/v1/players/2544/career' },
   { path: '/teams/los-angeles-lakers', part: 'roster', notice: 'Player stats are still loading.', endpoint: '/v1/players/stats' },
+  // Two parts fail and only the second one names a wait.
+  { path: '/teams/los-angeles-lakers?season=2005-06', part: 'roster', others: { games: 'failed' }, notice: 'There have been a lot of requests in the last minute.', endpoint: '/v1/players/stats' },
 ]) {
   test(`${path}: a limit on ${part} is waited out instead of hammered`, async ({ page, backend }) => {
     const asked = async () => (await backend.requests()).filter((request) => request.path === endpoint).length;
-    await backend.set({ [part]: 'limited' });
+    await backend.set({ ...others, [part]: 'limited' });
     await page.clock.install();
     await open(page, path);
     await expect(page.getByRole('main').getByText(notice).first()).toBeVisible();
