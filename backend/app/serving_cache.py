@@ -44,6 +44,8 @@ class CacheTTLs:
     team_stats: int = 15 * 60
     player_shots: int = 6 * HOUR
     supported_seasons: int = HOUR
+    stat_queries: int = 15 * 60
+    awards: int = 6 * HOUR
     past_season: int = DAY
 
 
@@ -206,6 +208,12 @@ def league_leaders_key(
         stat_category,
         str(limit),
     )
+
+
+def stat_query_key(settings: Settings, name: str, **options: object) -> str:
+    """Key for a question with many optional parts, each written as name=value."""
+    parts = (f"{option}={value}" for option, value in options.items() if value is not None)
+    return cache_key(settings, name, *parts)
 
 
 def team_stats_key(season: str, measure: str, per_mode: str) -> str:

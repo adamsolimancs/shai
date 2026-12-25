@@ -9,10 +9,11 @@ from fastapi import Request
 from .cache import CacheBackend
 from .config import Settings, get_settings
 from .database import DatabaseClient
-from .rate_limit import RateLimiter
+from .rate_limit import AssistantLimits, RateLimiter
 from .resolvers import NameResolver
 from .services.nba import NBAStatsClient
 from .services.news import NewsService
+from .services.videos import VideoService
 
 
 def get_app_state(request: Request) -> dict[str, Any]:
@@ -29,6 +30,10 @@ def get_nba_client(request: Request) -> NBAStatsClient:
 
 def get_news_client(request: Request) -> NewsService:
     return cast(NewsService, request.app.state.news_client)
+
+
+def get_video_client(request: Request) -> VideoService:
+    return cast(VideoService, request.app.state.video_client)
 
 
 def get_cache_backend(request: Request) -> CacheBackend:
@@ -53,3 +58,7 @@ def get_shared_rate_limiter(request: Request) -> RateLimiter:
 
 def get_service_rate_limiter(request: Request) -> RateLimiter:
     return cast(RateLimiter, request.app.state.service_rate_limiter)
+
+
+def get_assistant_limits(request: Request) -> AssistantLimits:
+    return cast(AssistantLimits, request.app.state.assistant_limits)

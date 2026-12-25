@@ -64,6 +64,15 @@ class NewsArticle(BaseModel):
     image_url: str | None = None
 
 
+class Video(BaseModel):
+    id: str = Field(description="YouTube video ID.")
+    title: str
+    channel: str
+    url: str
+    thumbnail_url: str
+    published_at: datetime
+
+
 class Team(BaseModel):
     id: int
     abbreviation: str
@@ -83,12 +92,18 @@ class Player(BaseModel):
     is_active: bool = True
 
 
+# exact: the whole name or abbreviation. prefix: the name starts with the query. word: a later
+# word does. partial: the query is inside a word. fuzzy: a likely misspelling.
+MatchKind = Literal["exact", "prefix", "word", "nickname", "partial", "fuzzy"]
+
+
 class SearchSuggestion(BaseModel):
     type: Literal["player", "team"]
     id: int
     name: str
     subtitle: str | None = None
     url: str
+    match: MatchKind
 
 
 class PlayerBio(BaseModel):
@@ -490,6 +505,7 @@ class ResolutionPayload(BaseModel):
     name: str | None = None
     abbreviation: str | None = None
     confidence: float = 0.0
+    match: MatchKind | None = None
 
 
 class ResolveResult(BaseModel):
@@ -553,3 +569,65 @@ class LeagueLeaderRow(BaseModel):
     efficiency: float | None = None
     stat_value: float
     stat_category: str
+
+
+class PlayerSeasonRow(BaseModel):
+    """One player's season: averages per game, and shooting percentages as fractions."""
+
+    season: str
+    season_type: str
+    player_id: int
+    player_name: str
+    team_id: int | None = None
+    team_abbreviation: str | None = None
+    games_played: int
+    minutes: float | None = None
+    points: float | None = None
+    rebounds: float | None = None
+    assists: float | None = None
+    steals: float | None = None
+    blocks: float | None = None
+    turnovers: float | None = None
+    field_goal_pct: float | None = None
+    three_point_pct: float | None = None
+    free_throw_pct: float | None = None
+    true_shooting_pct: float | None = None
+
+
+class PlayerGameRow(BaseModel):
+    """One player's line in one game."""
+
+    game_id: str
+    date: date
+    season: str
+    season_type: str | None = None
+    player_id: int
+    player_name: str
+    team_id: int | None = None
+    team_abbreviation: str | None = None
+    opponent_abbreviation: str | None = None
+    minutes: float | None = None
+    points: int | None = None
+    rebounds: int | None = None
+    assists: int | None = None
+    steals: int | None = None
+    blocks: int | None = None
+    turnovers: int | None = None
+    field_goals_made: int | None = None
+    field_goals_attempted: int | None = None
+    three_point_made: int | None = None
+    three_point_attempted: int | None = None
+    free_throws_made: int | None = None
+    free_throws_attempted: int | None = None
+
+
+class AwardRow(BaseModel):
+    season: str
+    award: str
+    player_id: int
+    player_name: str
+    detail: str | None = None
+
+
+class AssistantTurn(BaseModel):
+    remaining_today: int

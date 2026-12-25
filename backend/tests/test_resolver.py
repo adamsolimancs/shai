@@ -47,7 +47,7 @@ async def test_resolver_skips_upstream_refresh_when_disabled(monkeypatch):
     assert resolver.resolve_player("LeBron James").id == 2544
 
 
-JOKIC = {"id": 203999, "name": "Nikola Jokić", "team_id": 1610612743}
+JOKIC = {"id": 203999, "name": "Nikola Jokić", "team_id": 1610612743, "prominence": 55.5}
 
 
 def _resolver(cache, database=None):
@@ -85,7 +85,12 @@ class _NameTables:
     async def fetch(self, query, *_args):
         if ".players" in query:
             return [
-                {"player_id": "203999", "full_name": "Nikola Jokić", "current_team_id": 1610612743},
+                {
+                    "player_id": "203999",
+                    "full_name": "Nikola Jokić",
+                    "current_team_id": 1610612743,
+                    "prominence": 55.5,
+                },
                 {"player_id": "not-a-number", "full_name": "Odd Id", "current_team_id": None},
                 {"player_id": "5", "full_name": None, "current_team_id": None},
             ]
@@ -113,6 +118,7 @@ async def test_unusable_rows_do_not_break_the_name_list():
         ("jokic", 203999),
         ("nikola j", 203999),
         ("nikola jokick", 203999),
+        ("The Joker", 203999),
         ("zzzz qqqq", None),
         ("999999", None),
         ("", None),

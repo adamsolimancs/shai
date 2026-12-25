@@ -13,7 +13,8 @@ from pathlib import Path
 import httpx
 
 from app.cache import UpstashRedisClient
-from app.rate_limit import RateLimiter, RateLimitExceeded
+from app.config import Settings
+from app.rate_limit import AssistantLimits, RateLimiter, RateLimitExceeded
 
 
 async def exercise(socket):
@@ -55,7 +56,8 @@ async def exercise(socket):
             *((first if index % 2 else second).check("one") for index in range(20)),
             return_exceptions=True,
         )
-        assert sum(result is None for result in results) == 5, results
+        left = sorted(result for result in results if isinstance(result, int))
+        assert left == [0, 1, 2, 3, 4], results
         assert sum(isinstance(result, RateLimitExceeded) for result in results) == 15
         assert 1 <= await client.ttl(first._key("one")) <= 60
         await first.check("two")
@@ -68,6 +70,23 @@ async def exercise(socket):
         await asyncio.sleep(0.02)
         await first.check("one")
         assert await command("GET", first._key("one")) == "1"
+        # Two replicas share the site's day, and refused questions do not spend it.
+        settings = Settings(
+            _env_file=None,
+            assistant_visitor_questions_per_minute=2,
+            assistant_questions_per_day=3,
+        )
+        replicas = [AssistantLimits.create(settings, client) for _ in range(2)]
+        for index in range(10):
+            try:
+                await replicas[index % 2].take_question("eager")
+            except RateLimitExceeded as error:
+                assert error.detail["code"] == "ASSISTANT_VISITOR_LIMIT"
+        site = replicas[0].site_day
+        key, seconds = site._window("site")
+        assert await command("GET", key) == "2"
+        assert 0 <= seconds - await client.ttl(key) <= 5
+        assert await replicas[1].take_question("patient") == 0
     finally:
         await client.close()
 
@@ -98,7 +117,7 @@ def main():
                 process.wait(timeout=5)
     print(
         "Redis rate limits passed: concurrent replicas, visitor/service isolation, "
-        "expiry and repair."
+        "expiry and repair, daily assistant limits."
     )
 
 

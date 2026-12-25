@@ -130,13 +130,9 @@ async def test_games_http_distinguishes_empty_stale_and_unavailable(monkeypatch,
     app.state.redis = None
     app.include_router(routes.router)
     app.dependency_overrides[routes.require_api_key] = lambda: "fixture-key"
-    app.dependency_overrides[get_rate_limiter] = lambda: RateLimiter(requests_per_minute=1000)
-    app.dependency_overrides[get_service_rate_limiter] = lambda: RateLimiter(
-        requests_per_minute=1000
-    )
-    app.dependency_overrides[get_shared_rate_limiter] = lambda: RateLimiter(
-        requests_per_minute=1000
-    )
+    app.dependency_overrides[get_rate_limiter] = lambda: RateLimiter(limit=1000)
+    app.dependency_overrides[get_service_rate_limiter] = lambda: RateLimiter(limit=1000)
+    app.dependency_overrides[get_shared_rate_limiter] = lambda: RateLimiter(limit=1000)
     app.dependency_overrides[get_settings_dependency] = lambda: settings
     app.dependency_overrides[get_cache_backend] = lambda: cache
     app.dependency_overrides[get_database_client] = lambda: None if mode == "missing" else object()

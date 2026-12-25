@@ -12,7 +12,7 @@ from .store import BOX_MINUTES, GAME_TYPE, PLAYED, SCORED, fetch_observed_api_sn
 
 # NBA leader minimums: 70% of the team's games, or a total over an 82-game season.
 MINIMUM_GAMES_SHARE = 0.7
-_MINIMUM_TOTALS: dict[str, tuple[int, str]] = {
+MINIMUM_TOTALS: dict[str, tuple[int, str]] = {
     "PTS": (1400, "points"),
     "REB": (800, "rebounds"),
     "AST": (400, "assists"),
@@ -21,7 +21,7 @@ _MINIMUM_TOTALS: dict[str, tuple[int, str]] = {
     "MIN": (2000, "minutes"),
 }
 # Percentages qualify on makes alone.
-_MINIMUM_MAKES: dict[str, tuple[int, str]] = {
+MINIMUM_MAKES: dict[str, tuple[int, str]] = {
     "FG_PCT": (300, "field goals made"),
     "FG3_PCT": (82, "three-pointers made"),
     "FT_PCT": (125, "free throws made"),
@@ -81,14 +81,14 @@ _FROM_SEASON_STATS = f"""
 
 def leader_note(category: str, per_mode: str) -> str | None:
     """The minimum applied to derived leaders, for display next to the table."""
-    if category in _MINIMUM_MAKES:
-        minimum, label = _MINIMUM_MAKES[category]
+    if category in MINIMUM_MAKES:
+        minimum, label = MINIMUM_MAKES[category]
         return f"Minimum: {minimum} {label} over 82 games, prorated to games played."
     if per_mode == "Totals":
         return None
     note = "Minimum: 70% of the team's games"
-    if category in _MINIMUM_TOTALS:
-        minimum, label = _MINIMUM_TOTALS[category]
+    if category in MINIMUM_TOTALS:
+        minimum, label = MINIMUM_TOTALS[category]
         note += f", or {minimum:,} {label} over 82 games, prorated to games played"
     return note + "."
 
@@ -107,13 +107,13 @@ async def _derive_leaders(
     if category in _SHOT_COLUMNS:
         made, attempted = _SHOT_COLUMNS[category]
         value = f"{made} / NULLIF({attempted}, 0)"
-        qualified = f"{made} >= {_MINIMUM_MAKES[category][0]} * team_games / 82.0"
+        qualified = f"{made} >= {MINIMUM_MAKES[category][0]} * team_games / 82.0"
     else:
         column = _STAT_COLUMNS[category]
         value = f"{column} * games" if totals else column
         qualified = "true" if totals else f"games >= {MINIMUM_GAMES_SHARE} * team_games"
-        if category in _MINIMUM_TOTALS and not totals:
-            minimum = _MINIMUM_TOTALS[category][0]
+        if category in MINIMUM_TOTALS and not totals:
+            minimum = MINIMUM_TOTALS[category][0]
             qualified += f" OR {column} * games >= {minimum} * team_games / 82.0"
     rows = await database.fetch(
         f"""
@@ -218,7 +218,7 @@ async def fetch_league_leaders(
         "limit": limit,
     }
     rows = []
-    if stat_category in _MINIMUM_TOTALS:
+    if stat_category in MINIMUM_TOTALS:
         rows = await _derive_leaders(database, _FROM_SEASON_STATS, **query)
     if not rows:
         rows = await _derive_leaders(database, _FROM_BOX_SCORES, **query)

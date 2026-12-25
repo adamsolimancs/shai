@@ -19,6 +19,7 @@ T = TypeVar("T")
 
 # Letters that Unicode decomposition leaves alone, unlike accented ones.
 _PLAIN_LETTERS = str.maketrans({"đ": "d", "ø": "o", "ł": "l", "ı": "i"})
+_PUNCTUATION = str.maketrans({"-": " ", **dict.fromkeys(".'’,?!")})
 
 
 def fold_name(value: str) -> str:
@@ -27,6 +28,11 @@ def fold_name(value: str) -> str:
     decomposed = unicodedata.normalize("NFKD", value.replace("\0", "")).lower()
     plain = "".join(char for char in decomposed if not unicodedata.combining(char))
     return plain.translate(_PLAIN_LETTERS).strip()
+
+
+def search_words(value: str) -> str:
+    """Fold a name and its punctuation: "oneal" finds O'Neal, "cj" C.J., "alexander" a hyphen."""
+    return " ".join(fold_name(value).translate(_PUNCTUATION).split())
 
 
 def round_half_up(value: float, digits: int) -> float:

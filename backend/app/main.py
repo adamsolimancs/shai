@@ -18,11 +18,12 @@ from .config import get_settings
 from .database import DatabaseClient
 from .logging import configure_logging
 from .middleware import RequestContextMiddleware
-from .rate_limit import RateLimiter
+from .rate_limit import AssistantLimits, RateLimiter
 from .resolvers import NameResolver
 from .schemas import ErrorDetail, ErrorEnvelope
 from .services.nba import NBAStatsClient
 from .services.news import NewsService
+from .services.videos import VideoService
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     resolver = NameResolver(cache, database, allow_upstream=settings.nba_api_calls_allowed)
     nba_client = NBAStatsClient(settings, cache, resolver)
     news_client = NewsService(settings, cache, database)
+    video_client = VideoService(settings, cache)
     rate_limiter = RateLimiter(
         settings.rate_limit_requests_per_minute,
         redis_client,
@@ -59,9 +61,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.resolver = resolver
     app.state.nba_client = nba_client
     app.state.news_client = news_client
+    app.state.video_client = video_client
     app.state.rate_limiter = rate_limiter
     app.state.shared_rate_limiter = shared_rate_limiter
     app.state.service_rate_limiter = service_rate_limiter
+    app.state.assistant_limits = AssistantLimits.create(settings, redis_client)
 
     # Name lookups query the database; this list only backs them up during an outage, so
     # startup does not wait for it.
@@ -78,6 +82,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if database:
             await database.close()
         await news_client.close()
+        await video_client.close()
 
 
 settings = get_settings()

@@ -27,6 +27,23 @@ FOLDED_NAME = (
     "translate(lower(regexp_replace(normalize({}, NFD), '[\\u0300-\\u036f]', '', 'g')), "
     "'đøłı', 'doli')"
 )
+# How well known a player is, for ranking people who match the same search:
+# career points in thousands, two for each All-Star game, five for each MVP award, and the
+# scoring average of anyone who has played since `season`. Pass last season for it, so that
+# October does not make every player inactive.
+PROMINENCE = """
+  SELECT COALESCE(career.points, 0) / 1000.0 + COALESCE(career.recent, 0)
+    + COALESCE(honors.value, 0) AS prominence
+  FROM (
+    SELECT sum(s.points) AS points, max(s.points_pg) FILTER (WHERE s.season >= {season}) AS recent
+    FROM {{schema}}.player_season_stats s
+    WHERE s.player_id = {player} AND s.season_type = 'Regular Season'
+  ) career, (
+    SELECT sum(CASE a.description WHEN 'NBA All-Star' THEN 2
+      WHEN 'NBA Most Valuable Player' THEN 5 END) AS value
+    FROM {{schema}}.player_awards a WHERE a.player_id = {player}
+  ) honors
+"""
 # A row without minutes is a player who dressed but did not enter the game.
 PLAYED = "NULLIF(p.minutes, '') IS NOT NULL"
 GAME_TYPE = "substr(g.game_id, 3, 1)"

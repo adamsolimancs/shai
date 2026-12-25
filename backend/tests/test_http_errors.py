@@ -21,9 +21,9 @@ from app.rate_limit import RateLimiter
 
 @pytest.fixture
 def budgets(monkeypatch):
-    visitor = RateLimiter(requests_per_minute=2, namespace="visitor")
-    shared = RateLimiter(requests_per_minute=3, namespace="shared")
-    service = RateLimiter(requests_per_minute=4, namespace="service")
+    visitor = RateLimiter(limit=2, namespace="visitor")
+    shared = RateLimiter(limit=3, namespace="shared")
+    service = RateLimiter(limit=4, namespace="service")
 
     async def meta():
         return {
@@ -101,7 +101,7 @@ async def test_unauthenticated_headers_do_not_touch_any_budget(budgets, headers)
 @pytest.mark.asyncio
 async def test_shared_reads_have_their_own_budget(budgets):
     visitor, shared, service = budgets
-    service.requests_per_minute = 100
+    service.limit = 100
     peer = {"x-api-key": "test-key"}
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"

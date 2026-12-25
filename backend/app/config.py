@@ -45,6 +45,13 @@ class Settings(BaseSettings):
         description="Budget for the frontend's own cache refreshes, which have no visitor.",
     )
     rate_limit_service_requests_per_minute: int = Field(6000, ge=1)
+    # Each question to the assistant costs money. Days turn over at midnight in New York, and 0
+    # refuses every question.
+    assistant_visitor_questions_per_minute: int = Field(6, ge=0)
+    assistant_visitor_questions_per_day: int = Field(30, ge=0)
+    assistant_questions_per_day: int = Field(
+        200, ge=0, description="Questions the whole site may ask in a day."
+    )
     readiness_timeout_seconds: float = Field(2.0, ge=0.1, le=30)
     cache_redis_timeout_seconds: float = Field(0.5, ge=0.05, le=5)
     cors_allow_origins: str = Field(
@@ -104,6 +111,13 @@ class Settings(BaseSettings):
         ge=5,
         le=200,
         description="Maximum number of news articles to retain.",
+    )
+    youtube_api_key: str | None = Field(
+        None,
+        description="Reads videos from the YouTube Data API instead of the less reliable feeds.",
+    )
+    videos_cache_ttl_seconds: int = Field(
+        30 * 60, ge=60, description="How long a list of videos is served before a new read."
     )
     enable_docs: bool = True
     request_id_header: str = Field("x-request-id")

@@ -12,7 +12,10 @@ from rapidfuzz import fuzz, process
 
 from .cache import CacheBackend
 from .database import DatabaseClient
-from .utils import fold_name
+from .franchises import previous_season
+from .nicknames import nickname_keys
+from .services.store import PROMINENCE
+from .utils import fold_name, search_words
 
 logger = logging.getLogger(__name__)
 
@@ -165,8 +168,15 @@ class NameResolver:
     async def _fetch_from_db(self) -> dict[str, dict[str, Any]]:
         if not self.supabase:
             raise RuntimeError("Supabase client unavailable")
+        # Least known first, so that a name shared by two players keeps the better known one.
         players_rows = await self.supabase.fetch(
-            "SELECT player_id, full_name, current_team_id FROM {schema}.players ORDER BY full_name"
+            f"""
+            SELECT p.player_id, p.full_name, p.current_team_id, known.prominence::float8
+            FROM {{schema}}.players p
+            CROSS JOIN LATERAL ({PROMINENCE.format(player="p.player_id", season="$1")}) known
+            ORDER BY known.prominence, p.full_name
+            """,
+            previous_season(),
         )
         teams_rows = await self.supabase.fetch(
             "SELECT team_id, city, name, abbreviation FROM {schema}.teams ORDER BY name"
@@ -185,6 +195,7 @@ class NameResolver:
                 "id": player_id,
                 "name": name,
                 "team_id": row.get("current_team_id"),
+                "prominence": row.get("prominence") or 0.0,
             }
         teams = {}
         for row in teams_rows:
@@ -223,10 +234,16 @@ class NameResolver:
         if normalized in self.players:
             record = self.players[normalized]
             return Resolution(id=record["id"], name=record["name"], confidence=1.0)
+        for nickname in nickname_keys(search_words(query))[0]:
+            kind, _, entity_id = nickname.partition(":")
+            if kind == "player" and (known := self.players_by_id.get(int(entity_id))):
+                return Resolution(id=int(entity_id), name=known["name"], confidence=1.0)
+        normalized = search_words(query)
         tokens = [token for token in normalized.split() if token]
         if tokens:
-            best: tuple[float, dict[str, Any]] | None = None
-            for key, record in self.players.items():
+            best: tuple[tuple[float, float], dict[str, Any]] | None = None
+            for name, record in self.players.items():
+                key = search_words(name)
                 name_tokens = key.split()
                 if normalized in name_tokens:
                     score = 0.95
@@ -238,13 +255,14 @@ class NameResolver:
                     score = 0.75
                 else:
                     continue
-                if not best or score > best[0]:
-                    best = (score, record)
+                rank = (score, float(record.get("prominence") or 0))
+                if not best or rank > best[0]:
+                    best = (rank, record)
             if best:
                 return Resolution(
                     id=best[1]["id"],
                     name=best[1]["name"],
-                    confidence=best[0],
+                    confidence=best[0][0],
                 )
         choices = list(self.players.keys())
         match = process.extractOne(normalized, choices, scorer=fuzz.WRatio)
@@ -309,6 +327,15 @@ class NameResolver:
                 abbreviation=record.get("abbreviation"),
                 confidence=1.0,
             )
+        for nickname in nickname_keys(search_words(query))[0]:
+            for record in self.teams.values():
+                if nickname == f"team:{record['id']}":
+                    return Resolution(
+                        id=record["id"],
+                        name=record["name"],
+                        abbreviation=record.get("abbreviation"),
+                        confidence=1.0,
+                    )
         choices = list(self.teams.keys())
         match = process.extractOne(normalized, choices, scorer=fuzz.WRatio)
         if not match:

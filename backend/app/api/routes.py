@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import asdict
 from datetime import date
 from typing import Annotated, Any, Literal
@@ -27,6 +27,7 @@ from ..cache_helpers import (
 from ..config import Settings
 from ..database import DatabaseClient as SupabaseClient
 from ..dependencies import (
+    get_assistant_limits,
     get_cache_backend,
     get_database_client,
     get_nba_client,
@@ -36,11 +37,14 @@ from ..dependencies import (
     get_service_rate_limiter,
     get_settings_dependency,
     get_shared_rate_limiter,
+    get_video_client,
 )
 from ..franchises import canonical_season_type, nba_today, season_for_date, season_label
-from ..rate_limit import RateLimiter
+from ..rate_limit import AssistantLimits, RateLimiter
 from ..resolvers import NameResolver
 from ..schemas import (
+    AssistantTurn,
+    AwardRow,
     BoxScoreGame,
     CacheMeta,
     Envelope,
@@ -55,7 +59,9 @@ from ..schemas import (
     PlayerBio,
     PlayerCareerStatsRow,
     PlayerGameLog,
+    PlayerGameRow,
     PlayerInfo,
+    PlayerSeasonRow,
     PlayerStatsRow,
     ResolutionPayload,
     ResolveResult,
@@ -69,6 +75,7 @@ from ..schemas import (
     UserAccount,
     UserAccountProfileUpdate,
     UserAccountSyncRequest,
+    Video,
 )
 from ..services.nba import NBAStatsClient, ServiceResult
 from ..services.news import NewsService
@@ -79,6 +86,18 @@ from ..services.search import (
     search_resolver_catalog,
 )
 from ..services.season_stats import fetch_league_leaders, fetch_team_stats
+from ..services.stat_queries import (
+    AWARDS,
+    FIRST_NBA_SEASON,
+    GAME_STATS,
+    SEASON_STATS,
+    SEASON_TYPES,
+    Condition,
+    fetch_awards,
+    fetch_player_games,
+    fetch_player_seasons,
+    parse_where,
+)
 from ..services.store import (
     fetch_boxscore,
     fetch_games,
@@ -102,6 +121,7 @@ from ..services.store import (
     update_user_account_profile,
     upsert_user_account,
 )
+from ..services.videos import VideoService
 from ..serving_cache import (
     TTLS,
     boxscore_key,
@@ -120,6 +140,7 @@ from ..serving_cache import (
     scoreboard_key,
     season_ttl,
     standings_key,
+    stat_query_key,
     supported_seasons_key,
     team_details_key,
     team_history_key,
@@ -142,10 +163,18 @@ ServiceRateLimiterDep = Annotated[RateLimiter, Depends(get_service_rate_limiter)
 ApiKeyDep = Annotated[str, Depends(require_api_key)]
 NBAClientDep = Annotated[NBAStatsClient, Depends(get_nba_client)]
 NewsClientDep = Annotated[NewsService, Depends(get_news_client)]
+VideoClientDep = Annotated[VideoService, Depends(get_video_client)]
+AssistantLimitsDep = Annotated[AssistantLimits, Depends(get_assistant_limits)]
 SettingsDep = Annotated[Settings, Depends(get_settings_dependency)]
 CacheDep = Annotated[CacheBackend, Depends(get_cache_backend)]
 SupabaseDep = Annotated[SupabaseClient | None, Depends(get_database_client)]
 ResolverDep = Annotated[NameResolver, Depends(get_resolver)]
+
+
+def _visitor_id(request: Request) -> str | None:
+    """The visitor the frontend vouches for, or None when it named nobody."""
+    visitor = request.headers.get("x-shai-visitor-id", "")
+    return visitor if re.fullmatch(r"[0-9a-f]{64}", visitor) else None
 
 
 async def authenticate_and_rate_limit(
@@ -158,8 +187,8 @@ async def authenticate_and_rate_limit(
     # The api_key dependency rejects a bad key before this body runs, so only the
     # authenticated service reaches a limiter or has its headers honored. The frontend
     # replaces client input with an HMAC of a trusted ingress IP.
-    visitor = request.headers.get("x-shai-visitor-id", "")
-    if re.fullmatch(r"[0-9a-f]{64}", visitor):
+    visitor = _visitor_id(request)
+    if visitor:
         # A visitor identity always wins, so the shared header cannot escape its budget.
         await rate_limiter.check(f"visitor:{visitor}")
     elif request.headers.get("x-shai-shared-read") == "1":
@@ -175,6 +204,7 @@ EntityId = Annotated[int, Interval(ge=0, le=2**31 - 1)]
 GAME_ID = re.compile(r"[0-9]{1,10}")
 MAX_PAGE = 10_000
 MAX_SEARCH_LENGTH = 80
+MAX_WHERE_LENGTH = 300
 
 router = APIRouter(prefix="/v1", dependencies=[Depends(authenticate_and_rate_limit)])
 logger = logging.getLogger("data_source")
@@ -272,6 +302,48 @@ def _season_type(value: str) -> str:
     return canonical
 
 
+def _invalid(code: str, message: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail={"code": code, "message": message, "retryable": False},
+    )
+
+
+# The assistant reads these messages to correct its own request, so they list what is allowed.
+def _one_of(value: str, allowed: Collection[str], name: str) -> str:
+    choice = value.strip().lower()
+    if choice not in allowed:
+        raise _invalid(
+            f"INVALID_{name.upper()}",
+            f"'{value[:40]}' is not a known {name}. Use one of {', '.join(allowed)}.",
+        )
+    return choice
+
+
+def _nba_season(value: str | None, name: str = "season") -> str | None:
+    if value is None:
+        return None
+    current = season_for_date(nba_today())
+    try:
+        season = validate_season(value.strip())
+    except HTTPException:
+        season = ""
+    if not FIRST_NBA_SEASON <= season <= current:
+        raise _invalid(
+            "INVALID_SEASON",
+            f"{name} must look like 2015-16, from {FIRST_NBA_SEASON} to {current}. "
+            "The season that ended in 2016 is 2015-16.",
+        )
+    return season
+
+
+def _conditions(where: str | None, allowed: Collection[str]) -> list[Condition]:
+    try:
+        return parse_where(where, allowed)
+    except ValueError as exc:
+        raise _invalid("INVALID_WHERE", str(exc)) from None
+
+
 def _allow_nocache(request: Request, settings: Settings, nocache: bool) -> bool:
     if not nocache:
         return False
@@ -330,14 +402,18 @@ async def _read_database(
     fetch: Callable[[SupabaseClient], Awaitable[Any]],
     nocache: bool = False,
     fresh_for: FreshFor | None = None,
+    live_source: bool = True,
 ) -> tuple[Any, CacheMeta] | None:
     """Read cache, then database. None means the route may try the live NBA API.
+
+    Routes that have no live equivalent pass ``live_source=False`` and never get None.
 
     With live access off, an empty result is the answer and a failed read is an error:
     reporting "no data" for an outage would hide it from callers.
     """
+    live_allowed = live_source and settings.nba_api_calls_allowed
     if supabase is None:
-        if settings.nba_api_calls_allowed:
+        if live_allowed:
             return None
         raise _database_unavailable("NBA data")
     try:
@@ -352,13 +428,40 @@ async def _read_database(
         )
     except Exception:
         logger.exception("database read failed", extra={"cache_key": key})
-        if settings.nba_api_calls_allowed:
+        if live_allowed:
             return None
         raise _database_unavailable("NBA data") from None
-    if is_empty(data) and settings.nba_api_calls_allowed:
+    if is_empty(data) and live_allowed:
         return None
     _log_data_source(request, _source_from_cache(cache_meta, "db"), cache_meta)
     return data, cache_meta
+
+
+async def _read_stat_query(
+    request: Request,
+    *,
+    cache: CacheBackend,
+    supabase: SupabaseClient | None,
+    settings: Settings,
+    key: str,
+    ttl: int,
+    fetch: Callable[[SupabaseClient], Awaitable[Any]],
+) -> Envelope[Any]:
+    """Answer from cache or database, with the note that says what the rows cover."""
+    stored = await _read_database(
+        request,
+        cache=cache,
+        supabase=supabase,
+        settings=settings,
+        key=key,
+        ttl=ttl,
+        fetch=fetch,
+        live_source=False,
+    )
+    if stored is None:
+        raise _database_unavailable("NBA data")
+    data, cache_meta = stored
+    return success(request, data["rows"], cache=cache_meta, note=data["note"])
 
 
 def _live(request: Request, result: ServiceResult) -> Envelope[Any]:
@@ -701,6 +804,24 @@ async def news(
     default_source = "api" if cache_meta.as_of else "db"
     _log_data_source(request, _source_from_cache(cache_meta, default_source), cache_meta)
     return success(request, articles, cache=cache_meta)
+
+
+@router.get("/videos", response_model=Envelope[list[Video]])
+async def videos(
+    request: Request, client: VideoClientDep, limit: int = Query(24, ge=1, le=50)
+) -> Envelope[list[Video]]:
+    """Recent videos from official NBA channels, newest first."""
+    latest, cache_meta = await client.get_latest()
+    _log_data_source(request, _source_from_cache(cache_meta, "api"), cache_meta)
+    return success(request, latest[:limit], cache=cache_meta)
+
+
+@router.post("/assistant/turns", response_model=Envelope[AssistantTurn])
+async def assistant_turn(request: Request, limits: AssistantLimitsDep) -> Envelope[AssistantTurn]:
+    """Count one question to the assistant, or refuse it with 429 when a limit is reached."""
+    # Callers without an identity share one visitor's budget, or leaving it out would be free.
+    remaining = await limits.take_question(_visitor_id(request) or "unidentified")
+    return success(request, AssistantTurn(remaining_today=remaining))
 
 
 @router.get("/teams", response_model=Envelope[list[Team]])
@@ -1489,6 +1610,143 @@ async def league_leaders(
             stat_category=stat_category,
             limit=limit,
         ),
+    )
+
+
+WhereQuery = Annotated[
+    str | None,
+    Query(
+        max_length=MAX_WHERE_LENGTH,
+        description="Comma-separated conditions, such as points>=25,rebounds>=10",
+    ),
+]
+
+
+@router.get("/stats/player-seasons", response_model=Envelope[list[PlayerSeasonRow]])
+async def player_seasons(
+    request: Request,
+    cache: CacheDep,
+    supabase: SupabaseDep,
+    settings: SettingsDep,
+    stat: str = Query("points", description=f"One of {', '.join(SEASON_STATS)}"),
+    order: Literal["desc", "asc"] = Query("desc"),
+    season: str | None = Query(None, description="One season like 2024-25"),
+    season_from: str | None = Query(None),
+    season_to: str | None = Query(None),
+    season_type: str = Query("Regular Season", description="Regular Season or Playoffs"),
+    team_id: EntityId | None = None,
+    player_id: EntityId | None = None,
+    min_games: int | None = Query(None, ge=1, le=82),
+    where: WhereQuery = None,
+    limit: int = Query(10, ge=1, le=50),
+) -> Envelope[list[PlayerSeasonRow]]:
+    """Player seasons ranked by one stat. Averages are per game, percentages are fractions."""
+    ranked = _one_of(stat, SEASON_STATS, "stat")
+    canonical_type = canonical_season_type(season_type)
+    if canonical_type not in SEASON_TYPES:
+        raise _invalid("INVALID_SEASON_TYPE", f"season_type must be {' or '.join(SEASON_TYPES)}.")
+    if season and (season_from or season_to):
+        raise _invalid("INVALID_SEASON", "Use either season, or season_from and season_to.")
+    first = _nba_season(season or season_from, "season" if season else "season_from")
+    last = _nba_season(season or season_to, "season" if season else "season_to")
+    if first and last and first > last:
+        raise _invalid("INVALID_RANGE", "season_from must not be after season_to.")
+    query: dict[str, Any] = {
+        "stat": ranked,
+        "ascending": order == "asc",
+        "season_from": first,
+        "season_to": last,
+        "season_type": canonical_type,
+        "team_id": team_id,
+        "player_id": player_id,
+        "min_games": min_games,
+        "limit": limit,
+    }
+    conditions = _conditions(where, SEASON_STATS)
+    return await _read_stat_query(
+        request,
+        cache=cache,
+        supabase=supabase,
+        settings=settings,
+        key=stat_query_key(
+            settings, "player_seasons", **query, where=",".join(map(str, conditions))
+        ),
+        ttl=season_ttl(last or season_for_date(nba_today()), TTLS.stat_queries),
+        fetch=lambda database: fetch_player_seasons(database, **query, where=conditions),
+    )
+
+
+@router.get("/stats/player-games", response_model=Envelope[list[PlayerGameRow]])
+async def player_games(
+    request: Request,
+    cache: CacheDep,
+    supabase: SupabaseDep,
+    settings: SettingsDep,
+    stat: str = Query("points", description=f"One of {', '.join(GAME_STATS)}"),
+    order: Literal["desc", "asc"] = Query("desc"),
+    season: str | None = Query(None, description="Season like 2024-25"),
+    season_type: str | None = Query(
+        None, description="Regular Season, Playoffs, PlayIn or NBA Cup; all of them when absent"
+    ),
+    date_from: str | None = Query(None),
+    date_to: str | None = Query(None),
+    team_id: EntityId | None = None,
+    opponent_id: EntityId | None = None,
+    player_id: EntityId | None = None,
+    where: WhereQuery = None,
+    limit: int = Query(10, ge=1, le=50),
+) -> Envelope[list[PlayerGameRow]]:
+    """Single-game lines ranked by one stat."""
+    ranked = _one_of(stat, GAME_STATS, "stat")
+    one_season = _nba_season(season)
+    start, end = parse_date(date_from, "date_from"), parse_date(date_to, "date_to")
+    validate_date_range(start, end)
+    query: dict[str, Any] = {
+        "stat": ranked,
+        "ascending": order == "asc",
+        "season": one_season,
+        "season_type": _season_type(season_type) if season_type else None,
+        "date_from": start,
+        "date_to": end,
+        "team_id": team_id,
+        "opponent_id": opponent_id,
+        "player_id": player_id,
+        "limit": limit,
+    }
+    conditions = _conditions(where, GAME_STATS)
+    last = one_season or season_for_date(min(end or nba_today(), nba_today()))
+    return await _read_stat_query(
+        request,
+        cache=cache,
+        supabase=supabase,
+        settings=settings,
+        key=stat_query_key(settings, "player_games", **query, where=",".join(map(str, conditions))),
+        ttl=season_ttl(last, TTLS.stat_queries),
+        fetch=lambda database: fetch_player_games(database, **query, where=conditions),
+    )
+
+
+@router.get("/awards", response_model=Envelope[list[AwardRow]])
+async def awards(
+    request: Request,
+    cache: CacheDep,
+    supabase: SupabaseDep,
+    settings: SettingsDep,
+    award: str | None = Query(None, description=f"One of {', '.join(AWARDS)}"),
+    season: str | None = Query(None, description="Season like 2015-16"),
+    limit: int = Query(50, ge=1, le=200),
+) -> Envelope[list[AwardRow]]:
+    """Award winners, newest season first. ``detail`` holds the team for all-league awards."""
+    slug = _one_of(award, AWARDS, "award") if award else None
+    one_season = _nba_season(season)
+    return await _read_stat_query(
+        request,
+        cache=cache,
+        supabase=supabase,
+        settings=settings,
+        key=stat_query_key(settings, "awards", award=slug, season=one_season, limit=limit),
+        ttl=TTLS.awards,
+        fetch=lambda database: fetch_awards(database, award=slug, season=one_season, limit=limit),
     )
 
 

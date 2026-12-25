@@ -35,10 +35,36 @@ How derived data is computed:
   `team_advanced_stats`, or are estimated from possessions when a season has none.
   Turnovers use the ingested `team_stats:*` snapshot when it covers the same games,
   because player lines omit turnovers charged to the team.
-- **Names** match without accents or case in `/v1/players`, `/v1/search/suggestions`, and
-  `/v1/resolve`, each with one limited query. The list loaded in the background at startup
-  is only used when the database is down; if it is not loaded either, the answer is 503.
+- **Names** match without accents, case, or punctuation in `/v1/search/suggestions` and
+  `/v1/resolve`, each with one query. A whole name, abbreviation, or nickname comes first,
+  then names with a word that starts with the query, then names that contain it. A spelling
+  check runs only when no word starts with the query. Within a group the better known player
+  comes first: career points, All-Star games, MVP awards, and current scoring
+  (`PROMINENCE` in `services/store.py`). `match` says which kind of match it was. Nicknames
+  live in `app/nicknames.py`. The list loaded in the background at startup ranks the same way
+  and is only used when the database is down; if it is not loaded either, the answer is 503.
+  `/v1/players?search=` stays a plain filter in alphabetical order.
 - **Former franchises** keep the identity of the season shown (Seattle in 2003-04).
+
+### Questions about stats and awards
+
+`/v1/stats/player-seasons`, `/v1/stats/player-games` and `/v1/awards` answer questions such as
+"who averaged 25 and 10" with one bounded query. `stat` and the columns in
+`where=points>=25,rebounds>=10` come from fixed lists, and a 422 names what is allowed, so that
+a language model can correct itself. Percentages are fractions.
+
+- `meta.note` states the minimum applied, how many rows match a `where`, and where the records
+  start. Pass it on with the answer: box scores start in 1996-97, steals and blocks in 1973-74,
+  turnovers in 1977-78, and threes in 1979-80. The dates are read from the data.
+- Player seasons use the league leader minimums, prorated to the team's games. `min_games`
+  replaces the games part, percentages always need their makes, and one player's own seasons
+  (`player_id`) have no minimum.
+- A traded player has one row with his full season, under one team (his last one in 99% of
+  the seasons on record).
+- `player-games` leaves out preseason and All-Star games. Ranking every game on record reads
+  the whole box score table, about 0.5 to 1.3 seconds, and is then cached for 15 minutes.
+- `/v1/awards` gives the team for a champion and "First team" for an all-league award in
+  `detail`. Olympic medals and the Hall of Fame are left out.
 
 ### Cache keys
 
@@ -91,6 +117,17 @@ kept. Requests share one feed read, each feed has `NEWS_HTTP_TIMEOUT_SECONDS` in
 (default 4), and a failed read is not retried for a minute; the last good copy is served
 as stale meanwhile. `NEWS_CACHE_TTL_SECONDS`, `NEWS_MAX_ARTICLES`, and
 `NEWS_FETCH_ENABLED=false` (stored articles only) are the other settings.
+
+## Videos
+
+`/v1/videos` lists recent uploads from four official channels that cover only the NBA: NBA,
+NBA TV, NBA on ESPN, and NBA on NBC (`VideoService.CHANNELS`). With `YOUTUBE_API_KEY` it uses
+`playlistItems.list` from the YouTube Data API, one quota unit per channel and read; the key is
+sent in a header so that no URL or log contains it. Without a key it reads YouTube's public
+feeds, which can fail for hours. The list is kept for `VIDEOS_CACHE_TTL_SECONDS` (default 1800).
+A channel that fails keeps its earlier videos and is tried again after five minutes; when all
+fail, the last good copy is served as stale. Shorts are left out when the feed marks them, or
+when the title says `#shorts`, because the API does not mark them.
 
 ## Tests & quality
 
@@ -148,6 +185,16 @@ call opts in with `x-shai-shared-read: 1`; it then spends this budget and the se
 budget instead of the peer budget. A valid `x-shai-visitor-id` always wins over that
 header, so it cannot be used to escape a visitor budget. The API key is checked before
 either header is read or any budget is spent.
+
+`POST /v1/assistant/turns` counts one question to the assistant before the frontend spends
+money on it, and returns `remaining_today`. The limits are
+`ASSISTANT_VISITOR_QUESTIONS_PER_MINUTE` (6), `ASSISTANT_VISITOR_QUESTIONS_PER_DAY` (30), and
+`ASSISTANT_QUESTIONS_PER_DAY` for the whole site (200); 0 refuses every question. Days turn
+over at midnight US Eastern. A refusal is a 429 with `Retry-After` and the code
+`ASSISTANT_VISITOR_LIMIT` or `ASSISTANT_DAILY_LIMIT`, and a question refused by a visitor limit
+does not count toward the site's day. Requests without a visitor ID share one visitor's budget.
+The daily cap is only firm with shared Redis: the in-memory fallback counts per process and
+starts again on a restart.
 
 Authenticated service callers may supply `x-shai-visitor-id` as a 64-character
 lowercase hex digest. The Next frontend derives it from a trusted ingress IP and

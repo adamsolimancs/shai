@@ -91,6 +91,10 @@ def season_for_date(value: date) -> str:
     return season_label(value.year if value.month >= 10 else value.year - 1)
 
 
+def previous_season() -> str:
+    return season_label(season_year(season_for_date(nba_today())) - 1)
+
+
 def canonical_season_type(value: str | None) -> str | None:
     """Return the stored season type name, or None when it is not a known one."""
     return _SEASON_TYPES.get((value or "Regular Season").strip().lower().replace(" ", ""))

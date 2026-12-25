@@ -23,6 +23,7 @@ from app.cache import InMemoryCacheBackend
 from app.config import Settings
 from app.database import DatabaseClient
 from app.dependencies import (
+    get_assistant_limits,
     get_cache_backend,
     get_database_client,
     get_nba_client,
@@ -33,7 +34,7 @@ from app.dependencies import (
     get_shared_rate_limiter,
 )
 from app.main import app
-from app.rate_limit import RateLimiter
+from app.rate_limit import AssistantLimits, RateLimiter
 from app.resolvers import NameResolver
 from app.schemas import CacheMeta
 from app.services.nba import ServiceResult
@@ -133,7 +134,7 @@ async def _serve(
     cache = InMemoryCacheBackend(settings)
     resolver = NameResolver(cache, client_database, allow_upstream=False)
     await resolver.initialize()
-    limiter = RateLimiter(requests_per_minute=10_000)
+    limiter = RateLimiter(limit=10_000)
     monkeypatch.setattr(app.state, "redis", None, raising=False)
     provided = {
         get_settings_dependency: settings,
@@ -144,6 +145,7 @@ async def _serve(
         get_rate_limiter: limiter,
         get_shared_rate_limiter: limiter,
         get_service_rate_limiter: limiter,
+        get_assistant_limits: AssistantLimits.create(settings, None),
         require_api_key: API_KEY,
     }
     for dependency, value in provided.items():
