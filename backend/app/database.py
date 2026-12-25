@@ -7,7 +7,7 @@ import json
 import os
 import re
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -67,6 +67,20 @@ def _with_trusted_root_certificates(
     return urlunsplit(parts._replace(query=urlencode(query)))
 
 
+async def _keep_session(_connection: Any) -> None:
+    """Skip asyncpg's reset round trip: the API never changes session state.
+
+    asyncpg still rolls back an open transaction before calling this hook.
+    """
+
+
+async def _exact_reals(connection: asyncpg.Connection) -> None:
+    """Read REAL columns as their shortest decimal: 0.438, not 0.43799999356269836."""
+    await connection.set_type_codec(
+        "float4", schema="pg_catalog", encoder=str, decoder=float, format="text"
+    )
+
+
 def _row_dict(row: asyncpg.Record) -> dict[str, Any]:
     # Text IDs and JSON-looking text must retain their PostgreSQL types.
     return {
@@ -94,7 +108,10 @@ class DatabaseClient:
                         _with_trusted_root_certificates(self._database_url),
                         min_size=1,
                         max_size=10,
-                        command_timeout=30,
+                        # Callers give up after ten seconds, so a longer query is wasted work.
+                        command_timeout=10,
+                        init=_exact_reals,
+                        reset=_keep_session,
                     )
         return self._pool
 
@@ -103,78 +120,47 @@ class DatabaseClient:
 
     @staticmethod
     def _where(filters: dict[str, str] | None, args: list[Any]) -> str:
-        if not filters:
-            return ""
-        clauses: list[str] = []
-        for column, expression in filters.items():
-            if column == "and":
-                inner = expression.removeprefix("(").removesuffix(")")
-                nested: dict[str, str] = {}
-                for part in inner.split(","):
-                    name, operator, value = part.split(".", 2)
-                    nested[f"{name}__{len(nested)}"] = f"{operator}.{value}"
-                for nested_column, nested_expression in nested.items():
-                    actual_column = nested_column.split("__", 1)[0]
-                    clauses.append(
-                        DatabaseClient._condition(actual_column, nested_expression, args)
-                    )
-                continue
-            clauses.append(DatabaseClient._condition(column, expression, args))
-        return " WHERE " + " AND ".join(clauses)
+        """Build equality filters on text columns.
 
-    @staticmethod
-    def _condition(column: str, expression: str, args: list[Any]) -> str:
-        quoted = f'"{_identifier(column)}"'
-        operator, separator, raw_value = expression.partition(".")
-        if not separator:
-            raise ValueError(f"Invalid filter expression: {expression!r}")
-        if operator == "in":
-            raw_items = raw_value.removeprefix("(").removesuffix(")")
-            values = [item for item in raw_items.split(",") if item]
-            args.append(values)
-            return f"{quoted}::text = ANY(${len(args)}::text[])"
-        sql_operator = {
-            "eq": "=",
-            "neq": "<>",
-            "gt": ">",
-            "gte": ">=",
-            "lt": "<",
-            "lte": "<=",
-            "like": "LIKE",
-            "ilike": "ILIKE",
-        }.get(operator)
-        if sql_operator is None:
-            raise ValueError(f"Unsupported filter operator: {operator!r}")
-        value = raw_value.replace("*", "%") if operator in {"like", "ilike"} else raw_value
-        args.append(value)
-        return f"{quoted}::text {sql_operator} ${len(args)}"
+        Columns are compared without a cast so their indexes stay usable. Queries on
+        other column types, ranges, or joins belong in ``fetch`` with typed arguments.
+        """
+        clauses: list[str] = []
+        for column, expression in (filters or {}).items():
+            operator, separator, value = expression.partition(".")
+            if operator != "eq" or not separator:
+                raise ValueError(f"Unsupported filter expression: {expression!r}")
+            args.append(value)
+            clauses.append(f'"{_identifier(column)}" = ${len(args)}')
+        return " WHERE " + " AND ".join(clauses) if clauses else ""
+
+    async def fetch(self, query: str, *args: Any) -> list[dict[str, Any]]:
+        """Run one read-only statement; ``{schema}`` expands to the application schema.
+
+        A pooled connection can be closed by the server while idle (Neon suspends idle
+        compute), so a lost connection is retried once on a new one.
+        """
+        pool = await self._get_pool()
+        statement = query.replace("{schema}", f'"{self._schema}"')
+        try:
+            rows = await pool.fetch(statement, *args)
+        except (asyncpg.PostgresConnectionError, ConnectionResetError):
+            rows = await pool.fetch(statement, *args)
+        return [_row_dict(row) for row in rows]
 
     async def select(
         self,
         table: str,
         *,
         filters: dict[str, str] | None = None,
-        order: str | None = None,
         limit: int | None = None,
-        offset: int | None = None,
-        columns: Iterable[str] | None = None,
     ) -> list[dict[str, Any]]:
-        selected = "*" if columns is None else ", ".join(f'"{_identifier(c)}"' for c in columns)
         args: list[Any] = []
-        query = f"SELECT {selected} FROM {self._table(table)}"
-        query += self._where(filters, args)
-        if order:
-            column, _, direction = order.partition(".")
-            direction_sql = "DESC" if direction.lower() == "desc" else "ASC"
-            query += f' ORDER BY "{_identifier(column)}" {direction_sql}'
+        query = f"SELECT * FROM {self._table(table)}" + self._where(filters, args)
         if limit is not None:
             args.append(limit)
             query += f" LIMIT ${len(args)}"
-        if offset is not None:
-            args.append(offset)
-            query += f" OFFSET ${len(args)}"
-        pool = await self._get_pool()
-        return [_row_dict(row) for row in await pool.fetch(query, *args)]
+        return await self.fetch(query, *args)
 
     async def select_one(
         self, table: str, *, filters: dict[str, str] | None = None
@@ -189,28 +175,7 @@ class DatabaseClient:
             f"SELECT g.*, (SELECT b.status FROM {self._table('boxscores')} b "
             f"WHERE b.game_id=g.game_id) AS status FROM {self._table('games')} g"
         )
-        query += self._where(filters, args) + ' ORDER BY "date" ASC'
-        pool = await self._get_pool()
-        return [_row_dict(row) for row in await pool.fetch(query, *args)]
-
-    async def select_all(
-        self,
-        table: str,
-        *,
-        filters: dict[str, str] | None = None,
-        order: str | None = None,
-        page_size: int = 1000,
-    ) -> list[dict[str, Any]]:
-        rows: list[dict[str, Any]] = []
-        offset = 0
-        while True:
-            chunk = await self.select(
-                table, filters=filters, order=order, limit=page_size, offset=offset
-            )
-            rows.extend(chunk)
-            if len(chunk) < page_size:
-                return rows
-            offset += page_size
+        return await self.fetch(query + self._where(filters, args) + ' ORDER BY "date" ASC', *args)
 
     async def upsert(self, table: str, rows: list[dict[str, Any]], *, on_conflict: str) -> None:
         if not rows:
@@ -268,19 +233,17 @@ class DatabaseClient:
         assignments = ", ".join(
             f'"{name}" := ${index}' for index, name in enumerate(safe_params, start=1)
         )
-        pool = await self._get_pool()
-        if function_name == "search_suggestions":
-            rows = await pool.fetch(
-                f'SELECT * FROM "{self._schema}"."{function_name}"({assignments})', *args
-            )
-            return [_row_dict(row) for row in rows]
         if function_name == "publish_game_snapshot":
             assignments = ", ".join(
                 f'"{name}" := ${index}::jsonb' for index, name in enumerate(safe_params, start=1)
             )
-        row = await pool.fetchrow(
-            f'SELECT "{self._schema}"."{function_name}"({assignments}) AS result', *args
-        )
+        query = f'SELECT "{self._schema}"."{function_name}"({assignments}) AS result'
+        # Only reads go through fetch, which may repeat a statement after a lost connection.
+        if function_name == "get_boxscore_snapshot":
+            rows = await self.fetch(query, *args)
+            return _json_value(rows[0]["result"]) if rows else None
+        pool = await self._get_pool()
+        row = await pool.fetchrow(query, *args)
         return _json_value(row["result"]) if row else None
 
     async def close(self) -> None:

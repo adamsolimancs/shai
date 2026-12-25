@@ -1,11 +1,107 @@
 # Ingestion workers
 
-## Current live-data bootstrap (2026–27)
+## NBA data import
 
-`bootstrap.js` is the scheduled/current entrypoint. It imports only 2026–27
-regular-season data and a two-calendar-day window of played box scores. It has
-no previous-season, career, bio, awards, or historical backfill stages.
-`worker-live.js` remains the shared source/normalization library and legacy runner.
+`import_archive.py` fills the database from the [SportsDataverse](https://github.com/sportsdataverse/sportsdataverse-data)
+archive (CC BY 4.0), which carries NBA ids and NBA numbers for 1996–97 onward and is
+rebuilt every day around 15:00 UTC. It costs nothing and works from GitHub Actions,
+where stats.nba.com is blocked.
+
+```sh
+python3 -m pip install -r requirements.txt   # Python 3.11
+node --env-file=worker.env ingest.js daily                # refresh the current season
+node --env-file=worker.env ingest.js backfill 1997 2027   # seasons, by the year they end in
+```
+
+`ingest.js` holds the shared Redis writer lease while the import runs, then clears the
+cached API responses the changes made out of date. With `REVALIDATE_URL` (the site's
+`/api/revalidate` address) and `REVALIDATE_SECRET` set, it also refreshes the website.
+To check the stored history without writing anything, run `import_archive.py verify` with
+`DATABASE_URL` set. After a migration or a manual fix, `ingest.js clear-cache` drops every
+cached API response and leaves rate limits alone.
+
+Both modes use the same mapping in `nba_archive/`, and a season is written in one
+transaction. Rows are only rewritten when their values change, and an empty value never
+replaces a stored one, so any command can be run again. `backfill` skips seasons already
+imported from the same files. Use `--force` to import them anyway, and `--cache DIR` to
+keep the downloads.
+
+The **Daily NBA data** workflow (`nba-data.yml`) runs `daily` four times a day, because
+GitHub often starts scheduled runs hours late. ESPN's public scoreboard supplies final
+scores until the archive has the box scores.
+
+A run fails when:
+
+- a game that ended more than 36 hours ago has no verified box score.
+- a file is damaged. It only holds back its own tables.
+- the database cannot be written. Seasons and bios saved before that stay, and the receipt
+  lists them under `changed`.
+- the cached API responses could not be cleared. The data is saved, but later runs find
+  nothing new and will not clear them, so run `ingest.js clear-cache`.
+
+Anything else is a warning in the run summary: a file that is missing or will not download, an
+ESPN answer that cannot be read, or standings that are one night behind. `daily` then keeps the
+stored values and imports the rest. Without the season's schedule it imports nothing, and in
+September it stays on the finished season until the new schedule is out. `backfill` stops at a
+file that will not download, because no later run would fill that gap.
+
+What to know about the data:
+
+- A box score is published when both teams' totals match the final score. If the player
+  points do not match, a new game waits up to three days for a correction and is then
+  published with a warning. Two old games never matched: `0029800661` and `0029900712`.
+- `games.season_type` is `Regular Season`, `Playoffs`, `Play-In` or `NBA Cup`. The NBA Cup
+  final does not count in the standings. Preseason and All-Star games are not stored.
+- Scheduled games have empty scores.
+- Box scores list players who played. Starters are marked from 2017–18 on.
+- Seasons before 1996–97 have player averages and totals only. No free source has complete
+  games or standings for them. Statistics the NBA did not record yet are empty, never zero:
+  minutes before 1951–52, steals and blocks before 1973–74, turnovers before 1977–78, threes
+  before 1979–80. A season with a club that folded has no team.
+- For 25 player seasons before 1954–55, almost all in the 1949–50 playoffs, the NBA lists more
+  shots made than tried, usually 0 tried. Those attempts, and the percentages made from them,
+  are empty. `verify` fails if any come back.
+- A traded player has one row per season, under his last team.
+- Team turnovers in box scores include the ones charged to the team, which only ESPN
+  publishes. For 2017–18 they are the players' turnovers only.
+- League leaders are derived. `map_leaders` documents the qualification rules.
+- Arena names are stored for the current season only, and quarter scores where ESPN has them.
+
+### Seed files
+
+`nba_archive/seeds/` holds facts the archive lacks: player bios, awards, season totals before
+1996–97, starts before 2017–18 and team details. `daily` and `backfill` load them, so
+production never needs stats.nba.com.
+
+`enrich_nba.py` collects them, one request at a time and only from a home network. It keeps
+every response in `CACHE`, so it can be stopped and started again. Run it once a year, after
+the season's awards are announced, with a new `CACHE` directory. It takes about three hours.
+`build` refuses to replace a seed with a shorter one. Commit the changed seeds:
+
+```sh
+python3 -m pip install nba_api==1.11.4
+python3 enrich_nba.py fetch CACHE --season 2026-27
+python3 enrich_nba.py build CACHE
+```
+
+### Tests
+
+```sh
+npm test                                 # ingest.js and the workflow's own script
+python3 -m unittest discover -s tests    # the importer; needs initdb and pg_ctl on PATH
+```
+
+The Python tests serve a small season from this machine and import it into a throwaway
+PostgreSQL. Neither suite uses the internet or a real database.
+
+## Paused live worker (2026–27)
+
+The rest of this page is about the paused worker, not the daily import.
+
+`bootstrap.js` reads stats.nba.com directly. It is paused because that site blocks cloud
+servers. It is the only path to scores during a game, and needs a machine at home. It
+imports only 2026–27 regular-season data and a two-calendar-day window of played box
+scores. `worker-live.js` is its source and normalization library.
 
 From `workers/`, with Node 24+, PostgreSQL initialized from the tracked schema,
 and an existing `worker.env` containing the target database and Redis credentials:
@@ -106,7 +202,7 @@ paused during the Render investigation. Both recurring runners are paused. The
 [self-hosted runbook](SELF_HOSTED.md) covers a restart on an awake, online Mac,
 and the [pipeline notes](../PIPELINE.md) record past verification.
 
-## Read-only health and coverage report
+### Read-only health and coverage report
 
 ```sh
 cd workers
@@ -194,7 +290,7 @@ establish player/standings source freshness, validate every stat, or inspect
 Redis/application serving freshness. `healthy` means these documented checks
 pass; it is not a claim of complete league data or upstream availability.
 
-## Bootstrap validation
+### Bootstrap validation
 
 ```sh
 npm run test
@@ -215,13 +311,13 @@ stale/future/unknown observations, failed/running stages, optional failures,
 zero-game/off-day states, missing box scores/player lines, invalid snapshots,
 and New York calendar boundaries without network services or credentials.
 
-## Legacy runner behavior
+### Legacy runner behavior
 
 The following sections describe direct `worker-live.js` cron/live execution, not
 the focused bootstrap entrypoint above.
 
 
-## Cron outcomes
+### Cron outcomes
 
 A cron run is successful only when every due refresh completes. Each scheduled task has an outcome in `ingestion_state.last_cursor.task_outcomes` on the `nba_api` / `cron_budget` row: `ok`, `failed`, `skipped`, or `not_started`. Interval skips and deliberate maintenance-budget skips are neutral. A runtime-budget abort marks the remaining tasks `not_started` with reason `budget_exhausted`.
 
@@ -231,7 +327,7 @@ Successful fallback reads remain successful. Optional advanced-boxscore enrichme
 
 `npm run test` includes subprocess simulations that exercise the actual CLI completion handler and ingestion-state serialization with local service fixtures: failed scoreboard refresh, successful and skipped tasks, state-read failure, budget abort, and a failed concurrent item. They assert recorded states and process exit codes without live NBA or database access.
 
-## Cron concurrency
+### Cron concurrency
 
 GitHub Actions uses the `production-ingestion` concurrency group with `cancel-in-progress: false`. The worker also requires shared Upstash Redis in cron mode and acquires a lease before reading its scheduling cursor. Every cron writer targeting the same database must use the same Redis instance and `DATABASE_SCHEMA`; the lease key is derived from the database host, database name, and schema without including credentials.
 
@@ -247,64 +343,3 @@ Redis. Existing stored rows retain their observation when reused. Cache writes
 also publish `:observation:v1` metadata with the same fresh/stale TTLs as the data;
 cache writes never use their own write time as an observation. Apply the
 `202609070002_source_observations.sql` migration before deploying this worker.
-
-## Morning database import
-
-The **Daily hoopR import** GitHub workflow starts at 10:23 a.m. Eastern, after
-the observed release time of the NBA standings and player-stat archives. It
-uses the same `DATABASE_URL` and Upstash writer lease as the main ingestion
-worker. A manual run can require a specific completed slate date.
-
-The morning worker tries NBA Stats with a five-second request timeout and
-zero retries. If a fetch fails or the full batch cannot be validated, it
-uses hoopR's NBA standings and season-stat archives and ESPN-backed final
-scores and traditional box scores. The latest three completed regular-season
-slates must reconcile. ESPN games must match one NBA schedule game by date
-and home/away teams, and played lines need an unambiguous NBA player ID. A
-missing current-season player crosswalk entry can use the previous season
-when the ESPN ID and both archived names agree.
-
-The job writes games, box scores, standings and player season stats in a
-single database transaction. It retains reconciled stored finals when the
-archive agrees or the stored source is newer. Archive standings and player
-stats cannot replace rows with more games played. Successful runs read back
-the committed rows, invalidate their serving caches, and print a publication
-receipt with written and verified counts. The workflow fails if it cannot
-verify full publication. If the season-stat archives trail the completed
-slate, the job publishes verified scores and boxes, leaves both season
-aggregates in place, and exits nonzero with the reason in its receipt.
-A receipt is also written to the existing
-`ingestion_state` table under `bootstrap:v1` for the season's `morning` entity.
-
-To validate the latest files without writing to a database:
-
-```sh
-node workers/morning.js --archive-only --check
-```
-
-The isolated hoopR preview importer remains available for Stats Search. It
-uses ESPN IDs and can be run locally from CSV with `workers/import-hoopr.py`.
-
-### One-time player season backfill
-
-SportsDataverse's NBA Stats archive includes NBA IDs, regular seasons and
-playoffs. The season files currently run from ending year 1997 through 2027.
-Generate and inspect the normalized rows before loading a private demo database:
-
-```sh
-python3 workers/import-player-seasons.py 1997 2027 > /tmp/shai-player-seasons.json
-DATABASE_URL="$DEMO_DATABASE_URL" node workers/publish-player-seasons.js < /tmp/shai-player-seasons.json
-```
-
-The publisher inserts missing player identities and season rows in one
-transaction, preserves existing rows, and records unknown historical team IDs
-as null. It uses the existing `players` and `player_season_stats` tables.
-The import leaves unavailable fields such as games started null. This backfill
-is run separately from the morning scores workflow. Seasons prior to 1996–97
-require an additional source and identifier/coverage validation.
-
-For a local scores preview, create a validated snapshot file and set
-`HOOPR_LOCAL_SNAPSHOT_PATH` to its absolute path in `frontend/.env.local` along
-with `HOOPR_POC_ENABLED=true`. Next.js uses this file only in development.
-A failed import should preserve the previous file. Redirect output to a
-temporary file and move it into place only after the command succeeds.

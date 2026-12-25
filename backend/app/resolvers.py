@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -13,27 +12,9 @@ from rapidfuzz import fuzz, process
 
 from .cache import CacheBackend
 from .database import DatabaseClient
+from .utils import fold_name
 
 logger = logging.getLogger(__name__)
-
-try:
-    from nba_api.stats.endpoints import commonallplayers as commonallplayers_module
-    from nba_api.stats.endpoints import franchisehistory as franchisehistory_module
-    from nba_api.stats.static import players as static_players_module
-except Exception:  # pragma: no cover - nba_api only required at runtime
-    commonallplayers_module = None
-    franchisehistory_module = None
-    static_players_module = None
-
-
-def _normalize(value: str) -> str:
-    return (
-        unicodedata.normalize("NFKD", value)
-        .encode("ascii", "ignore")
-        .decode("ascii")
-        .strip()
-        .lower()
-    )
 
 
 @dataclass
@@ -92,8 +73,9 @@ class NameResolver:
     async def initialize(self) -> None:
         cached = await self.cache.get_stale(self.CACHE_KEY)
         if cached:
-            self.players = cached.get("players", {})
-            self.teams = cached.get("teams", {})
+            self._apply_data(
+                {"players": cached.get("players", {}), "teams": cached.get("teams", {})}
+            )
             ts = cached.get("last_refreshed")
             if ts:
                 self.last_refreshed = datetime.fromisoformat(ts)
@@ -147,15 +129,16 @@ class NameResolver:
         await self.cache.set(self.CACHE_KEY, payload, ttl=60 * 60 * 24)
 
     def _fetch_latest(self) -> dict[str, dict[str, Any]]:
-        if not commonallplayers_module or not franchisehistory_module:
-            raise RuntimeError("nba_api is required to refresh resolver data")
-        players_endpoint = commonallplayers_module.CommonAllPlayers(is_only_current_season=0)
-        teams_endpoint = franchisehistory_module.FranchiseHistory()
+        # Imported on use: nba_api loads pandas, which production never needs.
+        from nba_api.stats.endpoints import commonallplayers, franchisehistory
+
+        players_endpoint = commonallplayers.CommonAllPlayers(is_only_current_season=0)
+        teams_endpoint = franchisehistory.FranchiseHistory()
         players_df = players_endpoint.get_data_frames()[0]
         teams_df = teams_endpoint.get_data_frames()[0]
         players = {}
         for row in players_df.to_dict("records"):
-            key = _normalize(row.get("DISPLAY_FIRST_LAST", ""))
+            key = fold_name(row.get("DISPLAY_FIRST_LAST", ""))
             players[key] = {
                 "id": int(row.get("PERSON_ID")),
                 "name": row.get("DISPLAY_FIRST_LAST"),
@@ -164,7 +147,7 @@ class NameResolver:
         teams = {}
         for row in teams_df.to_dict("records"):
             display = f"{row.get('TEAM_CITY', '')} {row.get('TEAM_NAME', '')}".strip()
-            key = _normalize(display)
+            key = fold_name(display)
             abbreviation = (
                 row.get("TEAM_ABBREVIATION") or row.get("TRICODE") or row.get("ABBREVIATION")
             )
@@ -174,20 +157,24 @@ class NameResolver:
                 "abbreviation": abbreviation,
             }
             if row.get("TEAM_NAME"):
-                teams[_normalize(row["TEAM_NAME"])] = teams[key]
+                teams[fold_name(row["TEAM_NAME"])] = teams[key]
             if abbreviation:
-                teams[_normalize(abbreviation)] = teams[key]
+                teams[fold_name(abbreviation)] = teams[key]
         return {"players": players, "teams": teams}
 
     async def _fetch_from_db(self) -> dict[str, dict[str, Any]]:
         if not self.supabase:
             raise RuntimeError("Supabase client unavailable")
-        players_rows = await self.supabase.select_all("players", order="full_name.asc")
-        teams_rows = await self.supabase.select_all("teams", order="name.asc")
+        players_rows = await self.supabase.fetch(
+            "SELECT player_id, full_name, current_team_id FROM {schema}.players ORDER BY full_name"
+        )
+        teams_rows = await self.supabase.fetch(
+            "SELECT team_id, city, name, abbreviation FROM {schema}.teams ORDER BY name"
+        )
         players = {}
         for row in players_rows:
             name = row.get("full_name") or ""
-            key = _normalize(str(name))
+            key = fold_name(str(name))
             if not key:
                 continue
             try:
@@ -202,7 +189,7 @@ class NameResolver:
         teams = {}
         for row in teams_rows:
             display = f"{row.get('city', '')} {row.get('name', '')}".strip()
-            key = _normalize(display)
+            key = fold_name(display)
             abbreviation = row.get("abbreviation")
             try:
                 team_id = int(row["team_id"])
@@ -214,9 +201,9 @@ class NameResolver:
                 "abbreviation": abbreviation,
             }
             if row.get("name"):
-                teams[_normalize(str(row["name"]))] = teams[key]
+                teams[fold_name(str(row["name"]))] = teams[key]
             if abbreviation:
-                teams[_normalize(str(abbreviation))] = teams[key]
+                teams[fold_name(str(abbreviation))] = teams[key]
         return {"players": players, "teams": teams}
 
     def resolve_player(self, query: str) -> Resolution | None:
@@ -232,7 +219,7 @@ class NameResolver:
             if record:
                 return Resolution(id=player_id, name=record["name"], confidence=1.0)
             return None
-        normalized = _normalize(query)
+        normalized = fold_name(query)
         if normalized in self.players:
             record = self.players[normalized]
             return Resolution(id=record["id"], name=record["name"], confidence=1.0)
@@ -294,10 +281,10 @@ class NameResolver:
         return self._resolve_player(query, allow_fallback=False)
 
     def _resolve_from_static_players(self, query: str) -> Resolution | None:
-        if not static_players_module:
-            return None
         try:
-            matches = static_players_module.find_players_by_full_name(query)
+            from nba_api.stats.static import players as static_players
+
+            matches = static_players.find_players_by_full_name(query)
         except Exception:
             logger.exception("static player lookup failed")
             return None
@@ -313,7 +300,7 @@ class NameResolver:
     def resolve_team(self, query: str) -> Resolution | None:
         if not query:
             return None
-        normalized = _normalize(query)
+        normalized = fold_name(query)
         if normalized in self.teams:
             record = self.teams[normalized]
             return Resolution(
@@ -327,6 +314,8 @@ class NameResolver:
         if not match:
             return None
         best_key, score, _ = match
+        if score < 70:
+            return None
         record = self.teams[best_key]
         return Resolution(
             id=record["id"],

@@ -2024,8 +2024,9 @@ async function fetchStaticTeams() {
     id: row.id,
     team_id: row.id,
     abbreviation: row.abbreviation,
-    city: row.city,
-    name: row.nickname || row.full_name,
+    // `row.city` is where the arena is, which is San Francisco for the Golden State Warriors.
+    city: row.full_name.slice(0, -row.nickname.length).trim(),
+    name: row.nickname,
     conference: null,
     division: null,
   }));

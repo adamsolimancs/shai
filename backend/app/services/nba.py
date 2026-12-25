@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 import math
 import re
@@ -13,29 +14,6 @@ from typing import Any, TypeVar, cast
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
-from nba_api.live.nba.endpoints import boxscore as live_boxscore
-from nba_api.stats.endpoints import (
-    boxscoreadvancedv2,
-    boxscoreadvancedv3,
-    boxscoresummaryv2,
-    boxscoretraditionalv2,
-    commonallplayers,
-    commonplayerinfo,
-    leaguedashplayerbiostats,
-    leaguedashplayerstats,
-    leaguedashteamstats,
-    leaguegamefinder,
-    leagueleaders,
-    leaguestandingsv3,
-    playerawards,
-    playercareerstats,
-    playergamelog,
-    scoreboardv2,
-    shotchartdetail,
-    teamdetails,
-    teamyearbyyearstats,
-)
-from nba_api.stats.library.http import STATS_HEADERS as NBA_STATS_HEADERS
 from pydantic import ValidationError
 
 from ..cache import CacheBackend
@@ -68,6 +46,50 @@ from ..schemas import (
 from ..utils import paginate, validate_season
 
 logger = logging.getLogger(__name__)
+
+
+class _LazyModule:
+    """Import a module on first use.
+
+    nba_api loads pandas, which costs about 60 MB and most of the startup time, and a
+    production server that answers from the database never calls it.
+    """
+
+    def __init__(self, name: str) -> None:
+        self._name = name
+
+    def __getattr__(self, attribute: str) -> Any:
+        return getattr(importlib.import_module(self._name), attribute)
+
+
+_ENDPOINTS = "nba_api.stats.endpoints"
+live_boxscore: Any = _LazyModule("nba_api.live.nba.endpoints.boxscore")
+boxscoreadvancedv2: Any = _LazyModule(f"{_ENDPOINTS}.boxscoreadvancedv2")
+boxscoreadvancedv3: Any = _LazyModule(f"{_ENDPOINTS}.boxscoreadvancedv3")
+boxscoresummaryv2: Any = _LazyModule(f"{_ENDPOINTS}.boxscoresummaryv2")
+boxscoretraditionalv2: Any = _LazyModule(f"{_ENDPOINTS}.boxscoretraditionalv2")
+commonallplayers: Any = _LazyModule(f"{_ENDPOINTS}.commonallplayers")
+commonplayerinfo: Any = _LazyModule(f"{_ENDPOINTS}.commonplayerinfo")
+leaguedashplayerbiostats: Any = _LazyModule(f"{_ENDPOINTS}.leaguedashplayerbiostats")
+leaguedashplayerstats: Any = _LazyModule(f"{_ENDPOINTS}.leaguedashplayerstats")
+leaguedashteamstats: Any = _LazyModule(f"{_ENDPOINTS}.leaguedashteamstats")
+leaguegamefinder: Any = _LazyModule(f"{_ENDPOINTS}.leaguegamefinder")
+leagueleaders: Any = _LazyModule(f"{_ENDPOINTS}.leagueleaders")
+leaguestandingsv3: Any = _LazyModule(f"{_ENDPOINTS}.leaguestandingsv3")
+playerawards: Any = _LazyModule(f"{_ENDPOINTS}.playerawards")
+playercareerstats: Any = _LazyModule(f"{_ENDPOINTS}.playercareerstats")
+playergamelog: Any = _LazyModule(f"{_ENDPOINTS}.playergamelog")
+scoreboardv2: Any = _LazyModule(f"{_ENDPOINTS}.scoreboardv2")
+shotchartdetail: Any = _LazyModule(f"{_ENDPOINTS}.shotchartdetail")
+teamdetails: Any = _LazyModule(f"{_ENDPOINTS}.teamdetails")
+teamyearbyyearstats: Any = _LazyModule(f"{_ENDPOINTS}.teamyearbyyearstats")
+
+
+def _stats_headers() -> dict[str, str]:
+    from nba_api.stats.library.http import STATS_HEADERS
+
+    return cast(dict[str, str], STATS_HEADERS)
+
 
 # Use nba_api's maintained transport headers; stale overrides can stall NBA responses.
 DIRECTORY_TTL = 60 * 60 * 24
@@ -144,7 +166,7 @@ class NBAStatsClient:
                 season=season,
                 measure_type_detailed_defense="Base",
                 per_mode_detailed="PerGame",
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
             )
             df = endpoint.get_data_frames()[0]
@@ -263,7 +285,7 @@ class NBAStatsClient:
                 league_id_nullable="00",
                 date_from_nullable=date_from.isoformat() if date_from else "",
                 date_to_nullable=date_to.isoformat() if date_to else "",
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
                 get_request=False,
             )
@@ -326,7 +348,7 @@ class NBAStatsClient:
                 game_date=game_date.strftime("%m/%d/%Y"),
                 league_id="00",
                 day_offset=0,
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
             )
             payload = endpoint.get_dict()
@@ -351,7 +373,7 @@ class NBAStatsClient:
                 league_id=league_id,
                 season=season,
                 season_type=season_type,
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
             )
             df = endpoint.standings.get_data_frame()
@@ -393,7 +415,7 @@ class NBAStatsClient:
                 season_type_all_star=season_type,
                 date_from_nullable=date_from.isoformat() if date_from else "",
                 date_to_nullable=date_to.isoformat() if date_to else "",
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
             )
             df = endpoint.get_data_frames()[0]
@@ -425,7 +447,7 @@ class NBAStatsClient:
         def fetch() -> list[dict[str, Any]]:
             endpoint = playercareerstats.PlayerCareerStats(
                 player_id=player_id,
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
             )
             payload = endpoint.get_dict()
@@ -448,7 +470,7 @@ class NBAStatsClient:
         def fetch() -> list[dict[str, Any]]:
             endpoint = playerawards.PlayerAwards(
                 player_id=player_id,
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
             )
             df = endpoint.get_data_frames()[0]
@@ -476,7 +498,7 @@ class NBAStatsClient:
             endpoint = leaguedashplayerbiostats.LeagueDashPlayerBioStats(
                 season=season,
                 season_type_all_star="Regular Season",
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
             )
             df = endpoint.get_data_frames()[0]
@@ -505,7 +527,7 @@ class NBAStatsClient:
         def fetch() -> list[dict[str, Any]]:
             endpoint = commonplayerinfo.CommonPlayerInfo(
                 player_id=player_id,
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
             )
             df = endpoint.common_player_info.get_data_frame()
@@ -541,7 +563,7 @@ class NBAStatsClient:
                 league_id="00",
                 per_mode_simple=per_mode,
                 season_type_all_star=season_type,
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
             )
             df = endpoint.team_stats.get_data_frame()
@@ -578,7 +600,7 @@ class NBAStatsClient:
         if not stat_field:
             supported = ", ".join(sorted(LEAGUE_LEADER_STAT_FIELDS))
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail={
                     "code": "INVALID_STAT_CATEGORY",
                     "message": (
@@ -596,7 +618,7 @@ class NBAStatsClient:
                 season=season,
                 season_type_all_star=season_type,
                 stat_category_abbreviation=stat_category,
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
             )
             df = endpoint.league_leaders.get_data_frame()
@@ -628,7 +650,7 @@ class NBAStatsClient:
         def fetch() -> dict[str, list[dict[str, Any]]]:
             endpoint = teamdetails.TeamDetails(
                 team_id=team_id,
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
             )
             return {
@@ -715,7 +737,7 @@ class NBAStatsClient:
                 context_measure_simple="FGA",
                 date_from_nullable=date_from.isoformat() if date_from else "",
                 date_to_nullable=date_to.isoformat() if date_to else "",
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
             )
             df = endpoint.shot_chart_detail.get_data_frame()
@@ -740,7 +762,7 @@ class NBAStatsClient:
                 season=season,
                 measure_type_detailed_defense=measure,
                 per_mode_detailed=per_mode,
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
             )
             df = endpoint.get_data_frames()[0]
@@ -804,7 +826,7 @@ class NBAStatsClient:
                 measure_type_detailed_defense=measure,
                 per_mode_detailed=per_mode,
                 team_id_nullable=team_id,
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
             )
             df = endpoint.get_data_frames()[0]
@@ -837,7 +859,7 @@ class NBAStatsClient:
             endpoint = commonallplayers.CommonAllPlayers(
                 season=season,
                 is_only_current_season=0,
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
             )
             return endpoint.get_data_frames()[0]
@@ -849,7 +871,7 @@ class NBAStatsClient:
             )
             fallback = commonallplayers.CommonAllPlayers(
                 is_only_current_season=0,
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
             )
             return fallback.get_data_frames()[0]
@@ -1258,7 +1280,7 @@ class NBAStatsClient:
             start_range="0",
             end_range="0",
             range_type="0",
-            headers=NBA_STATS_HEADERS,
+            headers=_stats_headers(),
             timeout=self._stats_timeout,
         )
         traditional_players = [
@@ -1278,7 +1300,7 @@ class NBAStatsClient:
         advanced_players = [self._normalize_advanced_player(row) for row in advanced_rows]
 
         summary = boxscoresummaryv2.BoxScoreSummaryV2(
-            game_id=game_id, headers=NBA_STATS_HEADERS, timeout=self._stats_timeout
+            game_id=game_id, headers=_stats_headers(), timeout=self._stats_timeout
         )
         summary_rows = self._dataset_to_rows(summary.game_summary)
         if not summary_rows:
@@ -1338,7 +1360,7 @@ class NBAStatsClient:
         try:
             payload = live_boxscore.BoxScore(
                 game_id=game_id,
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
             ).get_dict()
         except Exception as exc:
@@ -1535,7 +1557,7 @@ class NBAStatsClient:
                 start_range="0",
                 end_range="0",
                 range_type="0",
-                headers=NBA_STATS_HEADERS,
+                headers=_stats_headers(),
                 timeout=self._stats_timeout,
             )
             rows = self._dataset_to_rows(endpoint.player_stats)
@@ -1550,7 +1572,7 @@ class NBAStatsClient:
             start_range="0",
             end_range="0",
             range_type="0",
-            headers=NBA_STATS_HEADERS,
+            headers=_stats_headers(),
             timeout=self._stats_timeout,
         )
         return cast(

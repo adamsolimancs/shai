@@ -1,99 +1,125 @@
 import type { Metadata } from "next";
-import MagicBentoLeaderboardGrid from "@/components/MagicBentoLeaderboardGrid";
-import { DEFAULT_SEASON, nbaFetch } from "@/lib/nbaApi";
+import { Suspense } from "react";
 
-export const metadata: Metadata = {
-  title: "NBA Player Leaderboards",
-  description: "Explore NBA per-game leaders in points, rebounds, assists, steals, and blocks.",
-  alternates: { canonical: "/players" },
-  openGraph: { url: "/players" },
-};
+import LeaderBoards from "@/components/players/LeaderBoards";
+import LeaderTable from "@/components/players/LeaderTable";
+import Link from "@/components/ui/Link";
+import QuerySelect from "@/components/ui/QuerySelect";
+import { Note } from "@/components/ui/Section";
+import WakingUp, { RetryQuietly } from "@/components/ui/WakingUp";
+import { LEADER_LABELS, qualifierNote } from "@/lib/leaders";
+import { currentSeason, getLeaders, LEADER_STATS, type LeaderStat } from "@/lib/queries";
+import { pickSeason, pickSeasonType, seasonsThrough, type SeasonType } from "@/lib/seasons";
+import { dataOr, longestWait } from "@/lib/statsCache";
 
-type LeagueLeaderRow = {
-  player_id: number;
-  rank: number;
-  player_name: string;
-  team_abbreviation: string | null;
-  stat_value: number;
-  stat_category: string;
-};
+type Search = { season?: string | string[]; type?: string | string[]; stat?: string | string[] };
+type PlayersProps = { searchParams: Promise<Search> };
+type View = { season: string; type: SeasonType; stat: LeaderStat | null };
 
-type LeaderStatCategory = "PTS" | "REB" | "AST" | "STL" | "BLK";
+const pickStat = (value: Search["stat"]): LeaderStat | null => LEADER_STATS.find((stat) => stat === value) ?? null;
 
-type Leaderboard = {
-  id: string;
-  label: string;
-  metric: string;
-  category: LeaderStatCategory;
-  digits?: number;
-  rows: LeagueLeaderRow[];
-};
-
-type SearchParams = {
-  [key: string]: string | string[] | undefined;
-};
-
-const LEADER_LIMIT = 5;
-const LEADERBOARDS: Array<Omit<Leaderboard, "rows">> = [
-  { id: "points", label: "Points Leaders", metric: "PTS", category: "PTS" },
-  { id: "rebounds", label: "Rebounds Leaders", metric: "REB", category: "REB" },
-  { id: "assists", label: "Assists Leaders", metric: "AST", category: "AST" },
-  { id: "steals", label: "Steals Leaders", metric: "STL", category: "STL" },
-  { id: "blocks", label: "Blocks Leaders", metric: "BLK", category: "BLK" },
-];
-
-function extractParam(params: SearchParams, key: string): string {
-  const raw = params[key];
-  if (typeof raw === "string") return raw;
-  if (Array.isArray(raw)) return raw[0] ?? "";
-  return "";
+function readView(search: Search): View {
+  return { season: pickSeason(search.season, currentSeason()), type: pickSeasonType(search.type), stat: pickStat(search.stat) };
 }
 
-type PlayersPageProps = {
-  searchParams?: Promise<SearchParams>;
-};
-
-async function fetchLeaders(
-  category: LeaderStatCategory,
-  seasonType: string,
-): Promise<LeagueLeaderRow[]> {
-  const params = new URLSearchParams({
-    season: DEFAULT_SEASON,
-    season_type: seasonType,
-    per_mode: "PerGame",
-    stat_category: category,
-    limit: String(LEADER_LIMIT),
-  });
-  return nbaFetch<LeagueLeaderRow[]>(`/v1/league/leaders?${params.toString()}`);
+function hrefFor({ season, type, stat }: View): string {
+  const params = new URLSearchParams();
+  if (stat) params.set("stat", stat);
+  if (season !== currentSeason()) params.set("season", season);
+  if (type === "Playoffs") params.set("type", "playoffs");
+  return params.size ? `/players?${params}` : "/players";
 }
 
-export default async function PlayersPage({ searchParams }: PlayersPageProps) {
-  const resolvedSearchParams = await Promise.resolve(searchParams ?? {});
-  const seasonTypeParam = extractParam(resolvedSearchParams, "season_type");
-  const seasonType =
-    seasonTypeParam.toLowerCase() === "playoffs" ? "Playoffs" : "Regular Season";
+export async function generateMetadata({ searchParams }: PlayersProps): Promise<Metadata> {
+  const view = readView(await searchParams);
+  const what = view.stat ? `${LEADER_LABELS[view.stat].title} leaders` : "NBA league leaders";
+  const when = `${view.season}${view.type === "Playoffs" ? " playoffs" : ""}`;
+  return {
+    title: `${what}, ${when}`,
+    description: `Per-game leaders in points, rebounds, assists, steals and blocks for the ${when}.`,
+    alternates: { canonical: hrefFor(view) },
+    openGraph: { url: hrefFor(view) },
+  };
+}
 
-  const leaderboardsRows = await Promise.all(
-    LEADERBOARDS.map((board) => fetchLeaders(board.category, seasonType)),
-  );
-
-  const leaderboards: Leaderboard[] = LEADERBOARDS.map((board, index) => ({
-    ...board,
-    rows: leaderboardsRows[index] ?? [],
-  }));
-
+export default async function PlayersPage({ searchParams }: PlayersProps) {
+  const view = readView(await searchParams);
+  const current = currentSeason();
   return (
-    <div className="space-y-8">
-      <section className="space-y-4">
-        <div>
-          <p className="text-xs uppercase tracking-[0.4em] text-white/40">Leaderboards</p>
-          <h1 className="mt-2 text-2xl font-semibold text-white">
-            {seasonType === "Playoffs" ? "Playoff Leaders" : "Season Leaders"}
-          </h1>
-          <p className="mt-1 text-xs uppercase tracking-[0.28em] text-white/45">Per game</p>
+    <>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+        <h1 className="text-3xl font-extrabold">{view.stat ? `${LEADER_LABELS[view.stat].title} leaders` : "League leaders"}</h1>
+        <div className="flex flex-wrap gap-3">
+          <QuerySelect
+            hideLabel
+            label="Season"
+            name="season"
+            value={view.season}
+            fallback={current}
+            options={seasonsThrough(current).map((value) => ({ value, label: value }))}
+          />
+          <QuerySelect
+            hideLabel
+            label="Games"
+            name="type"
+            value={view.type === "Playoffs" ? "playoffs" : "regular"}
+            fallback="regular"
+            options={[{ value: "regular", label: "Regular season" }, { value: "playoffs", label: "Playoffs" }]}
+          />
         </div>
-        <MagicBentoLeaderboardGrid leaderboards={leaderboards} />
-      </section>
-    </div>
+      </div>
+      {view.stat ? (
+        <nav aria-label="Categories" className="mb-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
+          <Link href={hrefFor({ ...view, stat: null })} className="link">All categories</Link>
+          {LEADER_STATS.map((stat) => (
+            <Link
+              key={stat}
+              href={hrefFor({ ...view, stat })}
+              aria-current={stat === view.stat ? "page" : undefined}
+              className="underline-offset-4 hover:underline aria-[current]:underline aria-[current]:decoration-2"
+            >
+              {LEADER_LABELS[stat].title}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
+      <Suspense key={hrefFor(view)} fallback={<LeadersSkeleton />}>
+        {view.stat ? <OneStat view={view} stat={view.stat} /> : <AllStats view={view} />}
+      </Suspense>
+    </>
   );
+}
+
+const emptyNote = ({ season, type }: View) =>
+  type === "Playoffs" ? `No leaders for the ${season} playoffs yet.` : `Leaders for ${season} aren’t available yet.`;
+
+async function AllStats({ view }: { view: View }) {
+  const results = await Promise.all(LEADER_STATS.map((stat) => getLeaders(stat, view.season, view.type, 10)));
+  const boards = LEADER_STATS.map((stat, index) => ({ stat, rows: dataOr(results[index], []) })).filter((board) => board.rows.length);
+  const down = results.some((result) => result.state === "down");
+  if (!boards.length) return down ? <WakingUp what="the league leaders" retryAfter={longestWait(results)} /> : <Note>{emptyNote(view)}</Note>;
+  return (
+    <>
+      <LeaderBoards boards={boards} size={10} hrefFor={(stat) => hrefFor({ ...view, stat })} />
+      <p className="mt-6 text-sm text-muted">All figures are per game. {qualifierNote(results)}</p>
+      {down ? <RetryQuietly retryAfter={longestWait(results)} /> : null}
+    </>
+  );
+}
+
+async function OneStat({ view, stat }: { view: View; stat: LeaderStat }) {
+  const result = await getLeaders(stat, view.season, view.type, 50);
+  if (result.state === "down") return <WakingUp what="the league leaders" retryAfter={result.retryAfter} />;
+  const rows = dataOr(result, []);
+  if (!rows.length) return <Note>{emptyNote(view)}</Note>;
+  return (
+    <>
+      <LeaderTable stat={stat} rows={rows} season={view.season === currentSeason() ? undefined : view.season} />
+      <p className="mt-3 text-sm text-muted">All figures are per game. {qualifierNote([result])}</p>
+    </>
+  );
+}
+
+function LeadersSkeleton() {
+  return <div className="skeleton h-[22rem] rounded-lg" role="status" aria-label="Loading leaders" />;
 }

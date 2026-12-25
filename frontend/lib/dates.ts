@@ -1,0 +1,77 @@
+// The NBA schedules by Eastern calendar day, so a "date" here is always a plain
+// YYYY-MM-DD string in New York time. Never build a Date from one without UTC:
+// new Date("2026-12-21") is midnight UTC, which prints as Dec 20 in the Americas.
+export const LEAGUE_TIME_ZONE = "America/New_York";
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86_400_000;
+
+const easternDay = new Intl.DateTimeFormat("en-CA", {
+  timeZone: LEAGUE_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+export function easternDate(value: Date = new Date()): string {
+  return easternDay.format(value);
+}
+
+export function easternHour(value: Date = new Date()): number {
+  const hour = new Intl.DateTimeFormat("en-US", {
+    timeZone: LEAGUE_TIME_ZONE,
+    hour: "numeric",
+    hourCycle: "h23",
+  }).format(value);
+  return Number(hour);
+}
+
+export function isIsoDate(value: unknown): value is string {
+  if (typeof value !== "string" || !DATE_PATTERN.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+export function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+}
+
+// Sunday to Saturday, the way US schedules print a week.
+export function weekOf(date: string): string[] {
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  const sunday = addDays(date, -weekday);
+  return Array.from({ length: 7 }, (_, index) => addDays(sunday, index));
+}
+
+const formatters = {
+  long: { weekday: "long", month: "long", day: "numeric" },
+  full: { weekday: "long", month: "long", day: "numeric", year: "numeric" },
+  medium: { month: "short", day: "numeric", year: "numeric" },
+  short: { month: "short", day: "numeric" },
+  weekday: { weekday: "short" },
+  weekdayShort: { weekday: "short", month: "short", day: "numeric" },
+  day: { day: "numeric" },
+} as const satisfies Record<string, Intl.DateTimeFormatOptions>;
+
+export type DateStyle = keyof typeof formatters;
+
+export function formatDate(date: string, style: DateStyle = "long"): string {
+  const day = date.slice(0, 10);
+  if (!isIsoDate(day)) return "";
+  return new Intl.DateTimeFormat("en-US", { ...formatters[style], timeZone: "UTC" }).format(
+    new Date(`${day}T00:00:00Z`),
+  );
+}
+
+// "Last night" and "Tonight" only when they are literally true.
+export function relativeDay(date: string, today: string): "yesterday" | "today" | "tomorrow" | null {
+  const distance = daysBetween(today, date);
+  if (distance === 0) return "today";
+  if (distance === -1) return "yesterday";
+  if (distance === 1) return "tomorrow";
+  return null;
+}

@@ -15,7 +15,11 @@ from .schemas import CacheMeta
 
 logger = logging.getLogger(__name__)
 CacheTTL: TypeAlias = int | Callable[[Any], int]
+# How old an observation may be before the data counts as stale; None means it never ages.
+FreshFor: TypeAlias = Callable[[Any], int | None]
 CACHE_METADATA_SUFFIX = ":observation:v1"
+# An empty result often means "not ingested yet", so ask the database again soon.
+EMPTY_RESULT_TTL_SECONDS = 60
 
 
 @dataclass
@@ -25,12 +29,23 @@ class ObservedData:
     stale: bool = False
 
 
-def observation_is_stale(as_of: datetime | None, ttl: int) -> bool:
-    return as_of is not None and (datetime.now(UTC) - as_of).total_seconds() > ttl
+def observation_is_stale(as_of: datetime | None, budget: int | None) -> bool:
+    if as_of is None or budget is None:
+        return False
+    return (datetime.now(UTC) - as_of).total_seconds() > budget
+
+
+def is_empty(data: Any) -> bool:
+    """True for no row, no rows, or a page of a list that has no rows at all."""
+    if isinstance(data, dict) and "rows" in data and "total" in data:
+        return not data["total"]
+    return data is None or (isinstance(data, (list, dict)) and not data)
 
 
 def _resolve_ttl(ttl: CacheTTL, data: Any) -> int:
     resolved = ttl(data) if callable(ttl) else ttl
+    if is_empty(data):
+        resolved = min(resolved, EMPTY_RESULT_TTL_SECONDS)
     return max(1, resolved)
 
 
@@ -116,7 +131,14 @@ async def get_or_set_cache(
     allow_stale: bool = True,
     nocache: bool = False,
     lock_ttl_ms: int = 2000,
+    fresh_for: FreshFor | None = None,
 ) -> tuple[Any, CacheMeta]:
+    """Read through the cache. Observations go stale after ``fresh_for``, or the TTL."""
+
+    def is_stale(as_of: datetime | None, value: Any) -> bool:
+        budget = fresh_for(value) if fresh_for else _resolve_ttl(ttl, value)
+        return observation_is_stale(as_of, budget)
+
     start = time.perf_counter()
     if not nocache:
         cached = await _read_optional_cache(cache, key)
@@ -125,7 +147,7 @@ async def get_or_set_cache(
             as_of = await read_cache_as_of(cache, key) or source_observed_at(cached)
             return cached, CacheMeta(
                 hit=True,
-                stale=observation_is_stale(as_of, _resolve_ttl(ttl, cached)),
+                stale=is_stale(as_of, cached),
                 as_of=as_of,
             )
 
@@ -139,7 +161,7 @@ async def get_or_set_cache(
             as_of = await read_cache_as_of(cache, key) or source_observed_at(cached)
             return cached, CacheMeta(
                 hit=True,
-                stale=observation_is_stale(as_of, _resolve_ttl(ttl, cached)),
+                stale=is_stale(as_of, cached),
                 as_of=as_of,
             )
 
@@ -175,6 +197,4 @@ async def get_or_set_cache(
             logger.warning("cache fill unavailable; returning primary data")
     elapsed_ms = int((time.perf_counter() - start) * 1000)
     logger.info("cache upload", extra={"result": "miss", "latency_ms": elapsed_ms})
-    return data, CacheMeta(
-        hit=False, stale=source_stale or observation_is_stale(as_of, resolved_ttl), as_of=as_of
-    )
+    return data, CacheMeta(hit=False, stale=source_stale or is_stale(as_of, data), as_of=as_of)

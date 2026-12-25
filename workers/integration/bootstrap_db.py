@@ -22,7 +22,7 @@ def main():
             if result.returncode:
                 raise RuntimeError(result.stdout + result.stderr)
             return result.stdout
-        run(["initdb", "-D", data, "-A", "trust", "-U", "postgres", "--no-locale"])
+        run(["initdb", "-D", data, "-A", "trust", "-U", "postgres", "--no-locale", "-E", "UTF8"])
         run(["pg_ctl", "-D", data, "-l", str(Path(directory) / "postgres.log"),
              "-o", f"-h '' -k {directory}", "-w", "start"])
         try:

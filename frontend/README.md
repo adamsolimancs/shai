@@ -30,8 +30,12 @@ by default), including response body reads. Search uses its own 5-second deadlin
 Timed-out profile saves show an error; sign-in retains its existing fallback when
 account synchronization is unavailable.
 
-Visitor limits use a server-generated HMAC of the trusted client IP for both
-server-rendered stats and account calls. On Vercel, `x-vercel-forwarded-for` is the
+Each backend call says whose rate limit it uses. Reads the app itself chooses (today's
+scores, standings, leaders, news, the 30 teams) send `x-shai-shared-read: 1`. Reads a
+visitor chooses (a player, a box score, a date, a past season, search, accounts) send
+`x-shai-visitor-id`, a server-generated HMAC of the trusted client IP, so one person
+cannot use up everyone's budget. The two are never sent together, and the identity is
+never part of a cached value or its key. On Vercel, `x-vercel-forwarded-for` is the
 source. Other hosts must explicitly set `TRUSTED_CLIENT_IP_HEADER` **only** when
 their ingress overwrites that header and clients cannot reach the origin directly.
 No header is trusted by default on other hosts; those calls use backend peer and
@@ -40,8 +44,7 @@ Build/background calls without request context use the same safe fallback. Searc
 preserves backend HTTP 429 and `Retry-After` and can recover on a subsequent query.
 See [Vercel request-header documentation](https://vercel.com/docs/headers/request-headers).
 
-The frontend derives the current NBA season automatically. Set `NBA_DEFAULT_SEASON`
-only when you intentionally want to pin every season-aware view to an override.
+The frontend works out the current NBA season from today's date in New York.
 
 Optional (for Google OAuth):
 ```
@@ -67,21 +70,73 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The suite runs the real Next development server at `http://127.0.0.1:3100` and a
-fixture-only backend at `http://127.0.0.1:18080`. It uses an isolated `.next-e2e`
-build directory, a dummy backend key, and no real basketball/auth services. Tests
-serialize scenario resets, use hard-refresh cache headers to isolate fixtures,
-and reject unconfigured backend routes. External images are stubbed.
+The suite runs the Next development server at `http://127.0.0.1:3100` against a
+fixture backend at `http://127.0.0.1:18080` (`e2e/backend.mjs`, data in
+`e2e/fixtures.mjs`, dated relative to today). It uses its own `.next-e2e` build
+directory and a dummy key, and calls no real basketball or sign-in service.
 
-Desktop (1440×1000) and mobile (390×844) journeys cover search → player/team and
-scores → box score, with fresh, empty, partial, stale, unknown-time, and failed
-responses plus search recovery. They assert rendered identity, navigation, empty
-versus unavailable states, observation times, missing optional content, overflow,
-and runtime health. Screenshots/traces are written under `/tmp`, outside source.
-CI installs Chromium and runs these journeys as well as component tests/build.
+Every test runs at 1440×1000 and 390×844:
 
-Use `nbaFetchEnvelope` when a view needs provenance and freshness; `nbaFetch` is
-an explicit data-only adapter. Composed profiles collect response observations
-per request. Stale views label the source observation time in UTC or state that
-it is unknown. Scores use the backend's freshness decision without a second
-Next fetch cache. Failed score requests do not become empty successful slates.
+- `journeys.spec.ts`: the main paths through the app, search, and text contrast in both themes.
+- `states.spec.ts`: every page with a slow, empty, unavailable or rate-limited backend.
+- `pages.spec.ts`: what each page shows for old seasons, moved clubs, unusual players and
+  addresses, and every control by keyboard and pointer.
+- `accounts.spec.ts`: sign-in pages, saving a profile, and signing out. The tests start from
+  a session cookie. Google itself is never contacted, so its side of sign-in is not covered.
+
+`checkPage` in `app.ts` also checks each page for sideways scrolling, console errors,
+stray `null` or `undefined`, and the data credits. A test chooses how the backend behaves
+with `backend.set({ standings: 'failed' })`; the modes are listed in `e2e/backend.mjs`.
+
+```bash
+npm run test:e2e:production
+```
+
+This one makes a production build with the backend unreachable, then checks what only
+production does: caching, a sleeping backend, `POST /api/revalidate`, broken addresses, and
+that nothing private ends up in a shared page. It builds into `.next-e2e-production` and uses ports
+3102 and 18082. Traces from both suites go to `/tmp`.
+
+## Stats, caching and the daily refresh
+
+Stats change once a day and the backend may be asleep, so pages never depend on it
+being awake. The rules live in `lib/statsCache.ts`:
+
+- Pages read through `lib/queries.ts`. Every result is one of `ok`, `missing` (the
+  backend answered 404 or 422) or `down` (anything else). Only `missing` may be shown as
+  "not found".
+- Good answers are kept in Next's persistent data cache. After an hour they are still
+  served straight away while a fresh copy loads in the background, and they stay if
+  that fails.
+- Failures and empty lists are never stored. A confirmed "no such player or box score"
+  is remembered for ten minutes.
+- Names, ids, dates and seasons from the URL are checked in `lib/validate.ts` before any
+  request is made.
+- A page with nothing to show renders `WakingUp`, which retries by itself.
+- `next dev` keeps answers in memory for a minute instead. `STATS_DEV_CACHE_SECONDS`
+  changes that; 0 turns it off.
+
+### `POST /api/revalidate`
+
+The daily data job calls this after it finishes writing, once the backend is awake:
+
+```bash
+curl -fsS -X POST "https://<frontend-host>/api/revalidate" \
+  -H "Authorization: Bearer $REVALIDATE_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"tags":["scores","standings"]}'
+```
+
+Set the same `REVALIDATE_SECRET` in the frontend's environment and in the job. The
+body is optional; without it every tag is refreshed. Tags: `scores`, `standings`,
+`leaders`, `players`, `teams`, `news`.
+
+| Status | Meaning |
+| --- | --- |
+| 200 | `{"ok":true,"revalidated":["scores","standings"]}` |
+| 400 | The body is not a JSON object, or a tag is unknown |
+| 401 | Missing or wrong secret |
+| 503 | `REVALIDATE_SECRET` is not set on the frontend |
+
+Refreshing marks entries as out of date. Visitors keep getting the previous copy until
+the new one has loaded, so calling it while the backend is down does no harm.

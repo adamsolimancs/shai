@@ -2,7 +2,7 @@
 
 import { auth, unstable_update } from "@/auth";
 import { initialProfileFormState, type ProfileFormState } from "@/lib/profileFormState";
-import { updateUserAccountProfile } from "@/lib/userAccountsApi";
+import { updateUserAccountProfile, type ApiError } from "@/lib/userAccountsApi";
 
 const getField = (formData: FormData, key: string) => {
   const value = formData.get(key);
@@ -55,9 +55,12 @@ export async function updateProfileAction(
         })
       : null;
   } catch (error) {
-    const message = error instanceof Error ? error.message : "We couldn't save your profile.";
+    // Only "that username is in use" is something the visitor can act on. The rest is ours,
+    // such as "fetch failed" while the backend is down.
+    const { status, message } = error as ApiError;
+    if (status !== 409) console.error("[ShAI] profile update failed", error);
     return {
-      error: message,
+      error: status === 409 ? message : "We couldn’t save your profile. Please try again in a minute.",
       success: null,
     };
   }

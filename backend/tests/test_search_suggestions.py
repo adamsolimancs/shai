@@ -12,8 +12,8 @@ class DummySupabase:
         self.payload = payload
         self.calls = []
 
-    async def rpc(self, function_name, params=None):
-        self.calls.append((function_name, params))
+    async def fetch(self, _query, *args):
+        self.calls.append(args)
         return self.payload
 
 
@@ -49,23 +49,24 @@ async def test_fetch_search_suggestions_normalizes_canonical_urls():
     supabase = DummySupabase(
         [
             {
-                "entity_type": "player",
-                "entity_id": "2544",
-                "display_name": "LeBron James",
-                "secondary_text": "LAL",
+                "type": "player",
+                "id": "2544",
+                "name": "LeBron James",
+                "subtitle": "LAL",
             },
             {
-                "entity_type": "team",
-                "entity_id": 1610612747,
-                "display_name": "Los Angeles Lakers",
-                "secondary_text": "LAL",
+                "type": "team",
+                "id": "1610612747",
+                "name": "Los Angeles Lakers",
+                "subtitle": "LAL",
             },
         ]
     )
 
-    result = await fetch_search_suggestions(supabase, query="lakers", limit=8)
+    result = await fetch_search_suggestions(supabase, query=" Lak%rs", limit=8)
 
-    assert supabase.calls == [("search_suggestions", {"p_query": "lakers", "p_limit": 8})]
+    # Accents and case are folded, and wildcards typed by a visitor stay literal.
+    assert supabase.calls[0][:3] == ("lak%rs", "lak\\%rs", 8)
     assert [item.url for item in result] == [
         "/players/2544",
         "/teams/los-angeles-lakers",

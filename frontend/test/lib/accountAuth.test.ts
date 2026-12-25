@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-type JwtCallback = (params: Record<string, unknown>) => Promise<Record<string, unknown>>;
+type Callback = (params: Record<string, unknown>) => Promise<Record<string, unknown>>;
+type AuthConfig = { providers: { id: string }[]; callbacks: { jwt: Callback; session: Callback } };
 
-const nextAuthConfig: { current: { callbacks: { jwt: JwtCallback } } | null } = { current: null };
+const nextAuthConfig: { current: AuthConfig | null } = { current: null };
 const authSession = vi.fn();
 const updateSession = vi.fn();
 
@@ -10,7 +11,7 @@ vi.mock("next-auth/providers/google", () => ({
   default: (options: Record<string, unknown>) => ({ id: "google", ...options }),
 }));
 vi.mock("next-auth", () => ({
-  default: (config: { callbacks: { jwt: JwtCallback } }) => {
+  default: (config: AuthConfig) => {
     nextAuthConfig.current = config;
     return {
       handlers: { GET: vi.fn(), POST: vi.fn() },
@@ -146,6 +147,61 @@ describe("Google sign-in account sync", () => {
   });
 });
 
+describe("what the session holds", () => {
+  const callbacks = async () => {
+    await import("@/auth");
+    return nextAuthConfig.current!.callbacks;
+  };
+  const saved = { sub: "google:1", name: "Old Name", username: "old_name", email: "fan@example.com" };
+
+  it("takes a saved name and username, and lets a username be removed", async () => {
+    const { jwt } = await callbacks();
+    const update = (user: unknown) => jwt({ token: { ...saved }, trigger: "update", session: { user } });
+    expect(await update({ name: " New Name ", username: "New_Name" })).toMatchObject({ name: "New Name", username: "new_name" });
+    expect(await update({ name: "New Name", username: null })).toMatchObject({ name: "New Name", username: null });
+    expect(await update({ name: "New Name" })).toMatchObject({ username: "old_name" });
+  });
+
+  it("does not let an update change whose account it is", async () => {
+    // Auth.js accepts updates from the browser too, so this comes from outside.
+    const { jwt } = await callbacks();
+    const token = await jwt({ token: { ...saved }, trigger: "update", session: { user: { id: "google:2", sub: "google:2", email: "other@example.com", name: "X" } } });
+    expect(token).toMatchObject({ sub: "google:1", email: "fan@example.com" });
+    for (const session of [null, "text", {}, { user: null }]) {
+      expect(await jwt({ token: { ...saved }, trigger: "update", session })).toEqual(saved);
+    }
+  });
+
+  it("gives pages the account id and the saved details", async () => {
+    const { session } = await callbacks();
+    expect(await session({ session: { user: { name: "Google Name" }, expires: "later" }, token: { ...saved, provider: "google", picture: 4 } })).toEqual({
+      user: { id: "google:1", name: "Old Name", email: "fan@example.com", image: undefined, username: "old_name", provider: "google" },
+      expires: "later",
+    });
+    // A session from before usernames existed.
+    expect(await session({ session: { user: { name: "Google Name", email: "g@example.com" } }, token: {} })).toMatchObject({
+      user: { id: "", name: "Google Name", email: "g@example.com", username: null, provider: null },
+    });
+  });
+
+  it("offers Google only when both of its keys are set", async () => {
+    const quiet = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await import("@/auth")).hasGoogleOAuthConfigured).toBe(true);
+    expect(nextAuthConfig.current!.providers).toHaveLength(1);
+    vi.resetModules();
+    vi.stubEnv("GOOGLE_CLIENT_SECRET", "");
+    expect((await import("@/auth")).hasGoogleOAuthConfigured).toBe(false);
+    expect(nextAuthConfig.current!.providers).toEqual([]);
+    expect(quiet).toHaveBeenCalledOnce();
+  });
+
+  it("will not start without a secret to sign sessions with", async () => {
+    vi.stubEnv("AUTH_SECRET", undefined);
+    vi.stubEnv("NEXTAUTH_SECRET", undefined);
+    await expect(import("@/auth")).rejects.toThrow(/AUTH_SECRET/);
+  });
+});
+
 describe("updateProfileAction", () => {
   const profileForm = (name: string, username: string) => {
     const form = new FormData();
@@ -154,15 +210,68 @@ describe("updateProfileAction", () => {
     return form;
   };
 
-  it.each(["headers", "body"] as const)("reports a timeout when account %s stall", async (phase) => {
+  const save = async (name: string, username = "") => {
+    const { updateProfileAction } = await import("@/lib/profileActions");
+    return updateProfileAction({ error: null, success: null }, profileForm(name, username));
+  };
+  const TRY_AGAIN = "We couldn’t save your profile. Please try again in a minute.";
+
+  it.each([
+    ["", "", "Display name is required."],
+    ["   ", "", "Display name is required."],
+    ["n".repeat(81), "", "Display name must be 80 characters or fewer."],
+    ["Name", "ab", /^Username must be 3-24 characters/],
+    ["Name", "a".repeat(25), /^Username must be 3-24 characters/],
+    ["Name", "two words", /^Username must be 3-24 characters/],
+    ["Name", "naïve", /^Username must be 3-24 characters/],
+  ])("refuses the name %j with the username %j before asking the backend", async (name, username, error) => {
+    authSession.mockResolvedValue({ user: { id: "google:1" } });
+    const requests = recordFetch(() => accountResponse({}));
+    expect(await save(name, username)).toEqual({ error: typeof error === "string" ? error : expect.stringMatching(error), success: null });
+    expect(requests).toEqual([]);
+  });
+
+  it("sends nothing for a visitor who is not signed in, or whose session has no account", async () => {
+    const requests = recordFetch(() => accountResponse({}));
+    authSession.mockResolvedValue(null);
+    expect((await save("Name")).error).toBe("You need to sign in to update your profile.");
+    authSession.mockResolvedValue({ user: { id: "", name: "Name" } });
+    expect((await save("Name")).error).toBe("Sign in again to update your profile.");
+    expect(requests).toEqual([]);
+  });
+
+  it("removes a username that was cleared", async () => {
+    authSession.mockResolvedValue({ user: { id: "google:1" } });
+    const requests = recordFetch(() => accountResponse({ auth_user_id: "google:1", email: "fan@example.com", name: "Name", username: null }));
+    expect((await save("Name", "  ")).success).toBe("Profile updated.");
+    expect(requests[0].body).toEqual({ name: "Name", username: null });
+    expect(updateSession).toHaveBeenCalledWith({ user: { name: "Name", username: null } });
+  });
+
+  it.each([
+    ["the backend is down", () => { throw new TypeError("fetch failed"); }],
+    ["its database is down", () => accountResponse({ message: "The database is not available." }, 503)],
+    ["our key is wrong", () => accountResponse({ message: "Invalid or missing API key." }, 401)],
+    ["something else answers", () => new Response("<html>Bad gateway</html>", { status: 502 })],
+  ])("asks to try again, without the technical reason, when %s", async (_case, respond) => {
+    authSession.mockResolvedValue({ user: { id: "google:1" } });
+    recordFetch(respond);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await save("Name")).toEqual({ error: TRY_AGAIN, success: null });
+    expect(updateSession).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledOnce();
+  });
+
+  it.each(["headers", "body"] as const)("gives up when account %s stall", async (phase) => {
     authSession.mockResolvedValue({ user: { id: "google:001234567890", provider: "google" } });
     stallAccountRequest(phase);
+    vi.spyOn(console, "error").mockImplementation(() => {});
     const { updateProfileAction } = await import("@/lib/profileActions");
 
     const pending = updateProfileAction({ error: null, success: null }, profileForm("Name", ""));
     await vi.advanceTimersByTimeAsync(50);
 
-    expect(await pending).toEqual({ error: "Account request timed out. Please try again.", success: null });
+    expect(await pending).toEqual({ error: TRY_AGAIN, success: null });
     expect(updateSession).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
   });

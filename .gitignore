@@ -28,3 +28,6 @@ workers/worker.env
 # database stuff
 /tables
 /supabase
+
+# Reference data the archive importer needs.
+!workers/nba_archive/seeds/*.csv

@@ -2,35 +2,54 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date
+from typing import Any
+from urllib.parse import quote
 
 from .config import Settings
+from .franchises import nba_today, season_for_date
+from .utils import fold_name
+
+HOUR = 60 * 60
+DAY = 24 * HOUR
 
 
 @dataclass(frozen=True)
 class CacheTTLs:
+    """Data changes once a day, so a cached copy may lag the daily refresh by its TTL.
+
+    Workers also delete the current season's keys after a refresh. Keys without a season
+    (career, info, history) are not deleted, hence one hour rather than a day.
+    """
+
     scoreboard_live: int = 5
-    scoreboard_final: int = 60 * 60
+    scoreboard_recent: int = 60
+    scoreboard_final: int = HOUR
     boxscore_live: int = 5
-    boxscore_final: int = 60 * 60 * 12
-    standings: int = 60 * 15
-    teams: int = 60 * 60 * 24
-    team_details: int = 60 * 60 * 24
-    player_gamelog: int = 60 * 60 * 6
-    players: int = 60 * 60 * 6
-    player_bio: int = 60 * 60 * 24
-    player_awards: int = 60 * 60 * 24
-    player_stats: int = 60 * 15
-    player_info: int = 60 * 60 * 24
-    player_career: int = 60 * 60 * 24
-    team_history: int = 60 * 60 * 24
-    league_leaders: int = 60 * 15
-    team_stats: int = 60 * 15
-    player_shots: int = 60 * 60 * 6
+    boxscore_final: int = 12 * HOUR
+    standings: int = 15 * 60
+    teams: int = DAY
+    team_details: int = DAY
+    player_gamelog: int = HOUR
+    players: int = HOUR
+    player_bio: int = DAY
+    player_awards: int = 6 * HOUR
+    player_stats: int = 15 * 60
+    player_info: int = HOUR
+    player_career: int = HOUR
+    team_history: int = HOUR
+    league_leaders: int = 15 * 60
+    team_stats: int = 15 * 60
+    player_shots: int = 6 * HOUR
+    supported_seasons: int = HOUR
+    past_season: int = DAY
 
 
 TTLS = CacheTTLs()
+LIVE_FRESHNESS_SECONDS = 15 * 60
+DAILY_FRESHNESS_SECONDS = 36 * HOUR
 
 
 def cache_prefix(settings: Settings) -> str:
@@ -38,14 +57,55 @@ def cache_prefix(settings: Settings) -> str:
 
 
 def cache_key(settings: Settings, *parts: str) -> str:
-    prefix = cache_prefix(settings)
-    joined = ":".join(part.strip(":") for part in parts)
-    return f"{prefix}:{joined}" if joined else prefix
+    """Join the parts of a key, percent-encoding each one.
+
+    No part can then contain the separator, so two lists of parts never give one key, and
+    none can end in a suffix the cache reserves, such as ``:stale``.
+    """
+    return ":".join([cache_prefix(settings), *(quote(part, safe=" =") for part in parts)])
+
+
+def _optional(value: str | None) -> str:
+    """A caller's text as ``q=text``, so that it never equals ``all``, which means absent."""
+    return f"q={value}" if value else "all"
+
+
+def season_ttl(season: str, ttl: int) -> int:
+    """Finished seasons no longer change, so keep them for at least a day."""
+    return max(ttl, TTLS.past_season) if season < season_for_date(nba_today()) else ttl
+
+
+def is_tipoff_time(status: str) -> bool:
+    """Before tipoff the league publishes the start time as the status: "7:30 pm ET"."""
+    return bool(re.search(r"\d\s*[ap]\.?m\b", status, re.IGNORECASE))
+
+
+def game_freshness(data: Any) -> int | None:
+    """Seconds a game observation stays current, given its games or one box score.
+
+    A final score does not age. A game in progress does within minutes. Anything else
+    follows the daily refresh, with half a day of slack.
+    """
+    rows = data if isinstance(data, list) else [data] if isinstance(data, dict) else []
+    statuses = [str(row.get("status") or "") for row in rows]
+    unfinished = [status for status in statuses if "final" not in status.lower()]
+    if not unfinished:
+        return None
+    waiting = all(status in ("", "Scheduled") or is_tipoff_time(status) for status in unfinished)
+    return DAILY_FRESHNESS_SECONDS if waiting else LIVE_FRESHNESS_SECONDS
+
+
+def supported_seasons_key(settings: Settings) -> str:
+    return cache_key(settings, "supported_seasons")
 
 
 def scoreboard_key(settings: Settings, game_date: date | str) -> str:
     date_str = game_date if isinstance(game_date, str) else game_date.isoformat()
     return cache_key(settings, "scoreboard", date_str)
+
+
+def recent_slates_key(settings: Settings) -> str:
+    return cache_key(settings, "scoreboard", "recent-slates")
 
 
 def boxscore_key(settings: Settings, game_id: str) -> str:
@@ -69,10 +129,20 @@ def player_gamelog_key(settings: Settings, player_id: int, season: str, season_t
     return cache_key(settings, "player_gamelog", str(player_id), season, season_type)
 
 
-def players_key(settings: Settings, season: str, active: bool | None, search: str | None) -> str:
+def players_key(
+    settings: Settings,
+    season: str,
+    active: bool | None,
+    search: str | None,
+    page: int,
+    page_size: int,
+) -> str:
+    # The workers clear "players:{season}:*", so the version comes after the season.
     active_part = "all" if active is None else ("active" if active else "inactive")
-    search_part = (search or "").strip().lower()
-    return cache_key(settings, "players", season, active_part, search_part or "all")
+    search_part = _optional(fold_name(search or ""))
+    return cache_key(
+        settings, "players", season, "v2", active_part, search_part, f"{page}x{page_size}"
+    )
 
 
 def player_bio_key(settings: Settings, player_id: int, season: str) -> str:
@@ -88,7 +158,9 @@ def player_info_key(settings: Settings, player_id: int) -> str:
 
 
 def player_career_key(settings: Settings, player_id: int, season_type: str) -> str:
-    return cache_key(settings, "player_career", str(player_id), (season_type or "Regular Season"))
+    # v2 holds season totals; earlier payloads under this name held per-game averages.
+    season_type = season_type or "Regular Season"
+    return cache_key(settings, "player_career", "v2", str(player_id), season_type)
 
 
 def player_shots_key(
@@ -103,11 +175,12 @@ def player_shots_key(
     return cache_key(
         settings,
         "player_shots",
+        "v2",
         str(player_id),
         season,
         team_part,
-        date_from or "all",
-        date_to or "all",
+        _optional(date_from),
+        _optional(date_to),
     )
 
 
@@ -126,6 +199,7 @@ def league_leaders_key(
     return cache_key(
         settings,
         "league_leaders",
+        "v2",
         season,
         season_type,
         per_mode,
@@ -135,7 +209,12 @@ def league_leaders_key(
 
 
 def team_stats_key(season: str, measure: str, per_mode: str) -> str:
+    """The stored snapshot's key, shared with the ingestion workers."""
     return f"team_stats:{season}:{measure}:{per_mode}"
+
+
+def derived_team_stats_key(settings: Settings, season: str, measure: str, per_mode: str) -> str:
+    return cache_key(settings, "team_stats", season, measure, per_mode)
 
 
 def player_stats_key(
@@ -145,6 +224,10 @@ def player_stats_key(
     measure: str,
     per_mode: str,
     team_id: int | None,
+    page: str | None = None,
 ) -> str:
-    team_part = "all" if team_id is None else str(team_id)
-    return cache_key(settings, "player_stats", season, season_type, measure, per_mode, team_part)
+    parts = ["player_stats", season, season_type, measure, per_mode]
+    parts.append("all" if team_id is None else str(team_id))
+    if page:
+        parts.append(page)
+    return cache_key(settings, *parts)

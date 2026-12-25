@@ -14,7 +14,7 @@ from app.services.nba import NBAStatsClient
 
 @pytest.mark.asyncio
 async def test_games_use_maintained_headers_and_isolate_date_ranges(monkeypatch):
-    settings = Settings()
+    settings = Settings(allow_nba_api_in_development=True)
     cache = InMemoryCacheBackend(settings)
     client = NBAStatsClient(settings, cache, NameResolver(cache))
     calls = []

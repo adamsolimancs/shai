@@ -62,7 +62,8 @@
   away_team_id bigint,
   away_team_name text,
   away_team_score smallint,
-  season integer\n);\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+  season integer,
+  season_type text\n);\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | CREATE TABLE public.api_snapshots (\n  observed_at timestamp with time zone,\n  cache_key text NOT NULL,
   payload text,
   updated_at text\n);\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -118,7 +119,24 @@
   three_point_pct_pg real,
   free_throw_pct_pg real,
   true_shooting_pct_pg real,
-  season_type text NOT NULL DEFAULT 'Regular Season'::text\n);\n                                                                                                                                                                                                                                                                                                                                                                                                       |
+  season_type text NOT NULL DEFAULT 'Regular Season'::text,
+  player_age smallint,
+  minutes smallint,
+  points smallint,
+  offensive_rebounds smallint,
+  defensive_rebounds smallint,
+  rebounds smallint,
+  assists smallint,
+  steals smallint,
+  blocks smallint,
+  turnovers smallint,
+  fouls smallint,
+  field_goals_made smallint,
+  field_goals_attempted smallint,
+  three_point_made smallint,
+  three_point_attempted smallint,
+  free_throws_made smallint,
+  free_throws_attempted smallint\n);\n                                                                                                                                                                                                                                                                                                                                                                                                       |
 | CREATE TABLE public.player_info (\n  player_id text NOT NULL,
   first_name text,
   last_name text,
@@ -262,3 +280,8 @@
 | ALTER TABLE public.teams ADD CONSTRAINT teams_pkey PRIMARY KEY (team_id);\n                                                                                                             |
 | CREATE INDEX players_full_name_trgm_idx ON public.players USING gin (full_name extensions.gin_trgm_ops);\n                                                           |
 | CREATE INDEX teams_full_name_trgm_idx ON public.teams USING gin (((COALESCE(city, ''::text) || ' '::text) || COALESCE(name, ''::text)) extensions.gin_trgm_ops);\n |
+| CREATE INDEX games_season_date_idx ON public.games USING btree (season, date);\n |
+| CREATE INDEX games_date_idx ON public.games USING btree (date);\n |
+| CREATE INDEX boxscore_players_player_id_idx ON public.boxscore_players USING btree (player_id);\n |
+| CREATE INDEX player_season_stats_player_id_idx ON public.player_season_stats USING btree (player_id);\n |
+| CREATE INDEX players_folded_name_trgm_idx ON public.players USING gin (translate(lower(regexp_replace(NORMALIZE(full_name, NFD), '[\u0300-\u036f]'::text, ''::text, 'g'::text)), 'đøłı'::text, 'doli'::text) extensions.gin_trgm_ops);\n |

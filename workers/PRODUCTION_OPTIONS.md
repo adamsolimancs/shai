@@ -1,5 +1,9 @@
 # Production ingestion options
 
+> **History, October 2026.** None of these options was adopted, and the prices are from
+> that month. The site's data now comes from the daily archive import. Start with
+> [PIPELINE.md](../PIPELINE.md).
+
 Budget supplied by the user: up to USD 25/month, preferably free. This is a
 research and migration plan, not a deployed provider integration. No account,
 subscription, paid service or production ingestion setting was changed.

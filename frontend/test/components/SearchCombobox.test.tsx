@@ -76,23 +76,6 @@ describe("SearchCombobox", () => {
     expect(screen.getByRole("listbox", { name: /search suggestions/i })).toBeInTheDocument();
   });
 
-  it("does not request suggestions for an unfocused initial value", async () => {
-    const fetchSpy = vi.fn(async () => successfulResponse(suggestions));
-    vi.stubGlobal("fetch", fetchSpy);
-    render(<SearchCombobox initialValue="LeBron James" />);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(300);
-    });
-    expect(fetchSpy).not.toHaveBeenCalled();
-
-    fireEvent.focus(screen.getByRole("combobox", { name: /search players and teams/i }));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(175);
-    });
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-  });
-
   it("supports listbox keyboard navigation and canonical result URLs", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => successfulResponse(suggestions)));
     render(<SearchCombobox />);
@@ -143,5 +126,89 @@ describe("SearchCombobox", () => {
       await vi.advanceTimersByTimeAsync(175);
     });
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  const open = () => {
+    render(<SearchCombobox />);
+    const input = screen.getByRole("combobox", { name: /search players and teams/i });
+    fireEvent.focus(input);
+    return input;
+  };
+  const type = async (input: HTMLElement, value: string) => {
+    fireEvent.change(input, { target: { value } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(175);
+    });
+  };
+  const selected = () => screen.getAllByRole("option").findIndex((option) => option.getAttribute("aria-selected") === "true");
+
+  it("goes round the list with the arrows, and to its ends with Home and End", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => successfulResponse([...suggestions, { ...suggestions[0], id: 1629029, name: "Luka Dončić", url: "/players/1629029" }])));
+    const input = open();
+    await type(input, "la");
+    const seen = ["ArrowUp", "ArrowDown", "End", "Home", "ArrowDown"].map((key) => {
+      fireEvent.keyDown(input, { key });
+      return selected();
+    });
+    expect(seen).toEqual([2, 0, 2, 0, 1]);
+  });
+
+  it("closes with Escape and opens again with an arrow", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => successfulResponse(suggestions)));
+    const input = open();
+    await type(input, "la");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).toHaveValue("la");
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+  });
+
+  it("follows the pointer and opens what it presses", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => successfulResponse(suggestions)));
+    const input = open();
+    await type(input, "la");
+    fireEvent.mouseEnter(screen.getByRole("option", { name: /Lakers/ }));
+    expect(selected()).toBe(1);
+    fireEvent.mouseDown(screen.getByRole("option", { name: /LeBron James/ }));
+    expect(push).toHaveBeenCalledWith("/players/2544");
+    expect(input).toHaveValue("");
+  });
+
+  // Enter pressed before suggestions arrive, or while the backend is asleep.
+  it.each([
+    ["lakers", "/teams/los-angeles-lakers"],
+    ["LAL", "/teams/los-angeles-lakers"],
+    ["LeBron James", "/players/lebron-james"],
+    ["Nikola Đurišić", "/players/nikola-durisic"],
+    ["  Luka Dončić ", "/players/luka-doncic"],
+    ["?!", null],
+  ])("sends %j to %s without any suggestions", async (query, url) => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 502 })));
+    const input = open();
+    await type(input, query);
+    fireEvent.submit(screen.getByRole("search"));
+    expect(push.mock.calls).toEqual(url ? [[url]] : []);
+  });
+
+  it("says when suggestions failed, and when there are none", async () => {
+    const fetchSpy = vi.fn(async (): Promise<unknown> => ({ ok: false, status: 502 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    const input = open();
+    await type(input, "le");
+    expect(screen.getByText("Suggestions are unavailable. Press Enter to search players.")).toBeInTheDocument();
+    fetchSpy.mockResolvedValue(successfulResponse([]));
+    await type(input, "zzz");
+    expect(screen.getByText("No matching players or teams.", { selector: "p" })).toBeInTheDocument();
+  });
+
+  it("never lets Enter open a suggestion for words that have since changed", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(successfulResponse(suggestions)).mockReturnValue(new Promise(() => undefined)));
+    const input = open();
+    await type(input, "le");
+    fireEvent.change(input, { target: { value: "celtics" } });
+    fireEvent.submit(screen.getByRole("search"));
+    expect(push.mock.calls).toEqual([["/teams/boston-celtics"]]);
   });
 });

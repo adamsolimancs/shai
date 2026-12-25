@@ -16,6 +16,7 @@ def success(
     data: T,
     cache: CacheMeta | None = None,
     pagination: PaginationMeta | None = None,
+    note: str | None = None,
 ) -> Envelope[T]:
     meta = ServiceMeta(
         request_id=getattr(request.state, "request_id", None),
@@ -28,5 +29,6 @@ def success(
         stale=cache.stale if cache is not None else False,
         cache=cache,
         pagination=pagination,
+        note=note,
     )
     return Envelope[T](data=data, meta=meta)
