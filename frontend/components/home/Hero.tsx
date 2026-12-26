@@ -3,7 +3,7 @@ import ExampleQuestions from "@/components/home/ExampleQuestions";
 import HalfCourt from "@/components/home/HalfCourt";
 import { assistantEnabled } from "@/lib/assistant/config";
 
-// Without a Claude key nothing can be asked, so nothing here invites it.
+// Without an OpenAI key nothing can be asked, so nothing here invites it.
 export default function Hero() {
   const assistant = assistantEnabled();
   return (

@@ -22,8 +22,8 @@ export default defineConfig<{ backendUrl: string }>({
         AUTH_SECRET: 'fixture-only-auth-secret', AUTH_TRUST_HOST: 'true', REVALIDATE_SECRET: 'fixture-revalidate-secret',
         // Without these nothing can reach Google, even with real keys in .env.local.
         GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '',
-        // Production starts without a Claude key, so this is also where the site is tested without one.
-        ANTHROPIC_API_KEY: '',
+        // Production starts without an OpenAI key, so this is also where the site is tested without one.
+        OPENAI_API_KEY: '',
         HOOPR_POC_ENABLED: 'false', VERCEL: '', TRUSTED_CLIENT_IP_HEADER: 'x-fixture-client-ip',
       },
     },

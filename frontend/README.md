@@ -90,7 +90,7 @@ Every test runs at 1440×1000 and 390×844:
 stray `null` or `undefined`, and the data credits. A test chooses how the backend behaves
 with `backend.set({ standings: 'failed' })`; the modes are listed in `e2e/backend.mjs`.
 
-Questions are answered by a stand-in for the Claude API at `http://127.0.0.1:18081` (`e2e/claude.mjs`), so
+Questions are answered by a stand-in for OpenAI's API at `http://127.0.0.1:18081` (`e2e/openai.mjs`), so
 the tests need no key and cost nothing. The production suite runs without a key, as a first deploy does.
 
 ```bash

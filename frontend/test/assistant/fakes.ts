@@ -2,33 +2,33 @@ import { vi } from "vitest";
 
 import { readEvents, type AssistantEvent, type ChatMessage } from "@/lib/assistant/protocol";
 
-import { claudeStream, type Block, type StreamedReply } from "./claudeStream.mjs";
+import { modelStream, type Block, type StreamedReply } from "./modelStream.mjs";
 
-// Stands in for both services the assistant calls: the Claude API, which streams scripted
+// Stands in for both services the assistant calls: OpenAI's API, which streams scripted
 // replies, and the ShAI backend, which answers from a table of paths.
 
 export type Reply = StreamedReply & {
   // An error status, sent instead of a stream.
   status?: number;
+  code?: string;
   errorType?: string;
-  errorDetails?: Record<string, unknown>;
   headers?: Record<string, string>;
 };
 
 export type ModelRequest = { body: Record<string, any>; headers: Headers }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-export const text = (value: string): Block => ({ type: "text", text: value });
-export const toolCall = (name: string, input: unknown, id = `toolu_${name}`): Block => ({ type: "tool_use", id, name, input });
+export const text = (value: string, phase?: "commentary" | "final_answer"): Block => ({ type: "text", text: value, phase });
+export const toolCall = (name: string, input: unknown, id = `call_${name}`): Block => ({ type: "call", id, name, input });
 
 function modelResponse(reply: Reply, model: string, signal?: AbortSignal | null): Response {
   if (reply.status) {
     return Response.json(
-      { type: "error", error: { type: reply.errorType ?? "api_error", message: "secret detail", details: reply.errorDetails } },
+      { error: { type: reply.errorType ?? "server_error", code: reply.code ?? null, message: "secret detail", param: null } },
       { status: reply.status, headers: { "x-should-retry": "false", ...reply.headers } },
     );
   }
   const encoder = new TextEncoder();
-  const events = claudeStream(reply, model);
+  const events = modelStream(reply, model);
   return new Response(new ReadableStream({
     start(controller) {
       signal?.addEventListener("abort", () => {
@@ -61,11 +61,11 @@ export function fakeServices() {
   const signals: AbortSignal[] = [];
   const backend: Record<string, Handler> = { "/v1/assistant/turns": () => envelope({ remaining_today: 9 }) };
 
-  // The Anthropic SDK refuses to start in anything that looks like a browser, which jsdom does.
+  // The OpenAI SDK refuses to start in anything that looks like a browser, which jsdom does.
   vi.stubGlobal("navigator", undefined);
   vi.stubGlobal("fetch", async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(input instanceof Request ? input.url : input);
-    if (url.hostname === "api.anthropic.com") {
+    if (url.hostname === "api.openai.com") {
       const body = JSON.parse(String(init.body));
       asked.push({ body, headers: new Headers(init.headers) });
       if (init.signal) signals.push(init.signal);

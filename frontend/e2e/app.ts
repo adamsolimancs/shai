@@ -5,10 +5,10 @@ type State = Record<string, string | number>;
 type Recorded = { method: string; path: string; query: string; body: unknown; visitor: string | null; shared: string | null };
 type Fixtures = {
   backendUrl: string;
-  claudeUrl: string;
+  openaiUrl: string;
   backend: { set: (state: State) => Promise<void>; requests: () => Promise<Recorded[]> };
-  // The stand-in for the Claude API. Its scenarios are listed in e2e/claude.mjs.
-  claude: { set: (state: State) => Promise<void>; requests: () => Promise<{ question: string; messages: number; looked: boolean }[]> };
+  // The stand-in for OpenAI's API. Its scenarios are listed in e2e/openai.mjs.
+  openai: { set: (state: State) => Promise<void>; requests: () => Promise<{ question: string; model: string; messages: number; looked: boolean }[]> };
 };
 
 // The real Next server, router, server fetches and components run. Only the backend and
@@ -21,11 +21,11 @@ export const test = base.extend<Fixtures>({
       requests: async () => (await request.get(`${backendUrl}/__requests`)).json(),
     });
   },
-  claudeUrl: ['http://127.0.0.1:18081', { option: true }],
-  claude: async ({ request, claudeUrl }, provide) => {
+  openaiUrl: ['http://127.0.0.1:18081', { option: true }],
+  openai: async ({ request, openaiUrl }, provide) => {
     await provide({
-      set: async state => { await request.post(`${claudeUrl}/__scenario`, { data: state }); },
-      requests: async () => (await request.get(`${claudeUrl}/__requests`)).json(),
+      set: async state => { await request.post(`${openaiUrl}/__scenario`, { data: state }); },
+      requests: async () => (await request.get(`${openaiUrl}/__requests`)).json(),
     });
   },
   page: async ({ page, request, backendUrl }, provide) => {

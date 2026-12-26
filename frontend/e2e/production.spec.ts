@@ -59,7 +59,7 @@ test('a profile is saved, and only its owner sees it', async ({ page, context, b
   await stranger.close();
 });
 
-// Production starts without a Claude key, and this build has none either.
+// Production starts without an OpenAI key, and this build has none either.
 test('without the assistant the site offers no questions, and search still finds pages', async ({ page, request, baseURL }) => {
   await open(page, '/');
   await expect(page.getByRole('heading', { level: 1, name: 'Find any player or team' })).toBeVisible();

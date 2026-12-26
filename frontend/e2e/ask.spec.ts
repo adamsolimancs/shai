@@ -4,7 +4,7 @@ import { checkPage, expect, open, openSearch, searchBox, test } from './app';
 import { lowContrastText } from './contrast';
 
 // The whole way from the search box to an answer. The route, the lookups and the link filter
-// are the site's own. Only Claude is played by a stand-in (e2e/claude.mjs).
+// are the site's own. Only OpenAI is played by a stand-in (e2e/openai.mjs).
 
 const LEADER = 'Who leads the league in scoring?';
 const asking = (question: string) => `/ask?q=${encodeURIComponent(question)}`;
@@ -13,12 +13,12 @@ const done = (page: Page) => expect(page.getByRole('button', { name: 'Copy answe
 const answer = (page: Page) => page.locator('[data-answer]').last();
 const problem = (page: Page, text: string | RegExp) => page.locator('#content p:not([role])').filter({ hasText: text });
 
-test.beforeEach(async ({ backend, claude }) => {
+test.beforeEach(async ({ backend, openai }) => {
   await backend.set({});
-  await claude.set({});
+  await openai.set({});
 });
 
-test('another site cannot ask for a visitor, with a link or a hidden frame', async ({ page, claude, baseURL }) => {
+test('another site cannot ask for a visitor, with a link or a hidden frame', async ({ page, openai, baseURL }) => {
   const address = `${baseURL}${asking(LEADER)}`;
   await page.route('http://evil.example/', route => route.fulfill({
     contentType: 'text/html',
@@ -31,18 +31,18 @@ test('another site cannot ask for a visitor, with a link or a hidden frame', asy
   await expect(page.getByRole('heading', { level: 1, name: 'Ask a question about basketball' })).toBeVisible();
   // Asking happens on a timer, so give it time to go wrong.
   await page.waitForTimeout(1_000);
-  expect(await claude.requests()).toEqual([]);
+  expect(await openai.requests()).toEqual([]);
   await box(page).press('Enter');
   await done(page);
   // A refresh finds that chat again.
-  const asked = (await claude.requests()).length;
+  const asked = (await openai.requests()).length;
   await page.reload();
   await done(page);
-  expect(await claude.requests()).toHaveLength(asked);
+  expect(await openai.requests()).toHaveLength(asked);
 });
 
 test.describe('from the search box', () => {
-  test('a name is completed while typing, and Enter opens its page', async ({ page, claude }) => {
+  test('a name is completed while typing, and Enter opens its page', async ({ page, openai }) => {
     await open(page, '/?offseason=0');
     const input = searchBox(page);
     await input.pressSequentially('lebr');
@@ -68,7 +68,7 @@ test.describe('from the search box', () => {
     await expect(input).toBeFocused();
     await input.press('Enter');
     await expect(page).toHaveURL(/\/players\/2544$/);
-    expect(await claude.requests()).toEqual([]);
+    expect(await openai.requests()).toEqual([]);
   });
 
   test('a question opens the chat and is answered with cards', async ({ page }) => {
@@ -115,12 +115,12 @@ test.describe('from the search box', () => {
 });
 
 test.describe('a chat', () => {
-  test('is asked once: not again by a refresh, the back button or strict mode', async ({ page, claude }) => {
+  test('is asked once: not again by a refresh, the back button or strict mode', async ({ page, openai }) => {
     await open(page, asking(LEADER));
     await done(page);
     // One call looks the leaders up, the other writes the answer.
     const once = [expect.objectContaining({ looked: false }), expect.objectContaining({ looked: true })];
-    expect(await claude.requests()).toEqual(once);
+    expect(await openai.requests()).toEqual(once);
     await page.reload();
     await done(page);
     await expect(answer(page)).toContainText('leads the league with 30.4 points');
@@ -128,10 +128,10 @@ test.describe('a chat', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'LeBron James' })).toBeVisible();
     await page.goBack();
     await done(page);
-    expect(await claude.requests()).toEqual(once);
+    expect(await openai.requests()).toEqual(once);
   });
 
-  test('keeps what was said before for a follow-up, and starts over with a new chat', async ({ page, claude }) => {
+  test('keeps what was said before for a follow-up, and starts over with a new chat', async ({ page, openai }) => {
     await open(page, asking(LEADER));
     await done(page);
     if (test.info().project.name === 'desktop') await expect(box(page)).toBeFocused();
@@ -140,7 +140,7 @@ test.describe('a chat', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'And in rebounds?' })).toBeVisible();
     await expect(answer(page)).toHaveText('He is also first in rebounds, with 13.1 per game.');
     await done(page);
-    expect((await claude.requests()).at(-1)).toMatchObject({ question: expect.stringContaining('And in rebounds?'), messages: 3 });
+    expect((await openai.requests()).at(-1)).toMatchObject({ question: expect.stringContaining('And in rebounds?'), messages: 3 });
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     await page.getByRole('main').getByRole('link', { name: 'New chat' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Ask a question about basketball' })).toBeVisible();
@@ -149,11 +149,21 @@ test.describe('a chat', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'And in rebounds?' })).toBeVisible();
   });
 
-  test('says what it is doing, and stops when told to', async ({ page, claude }) => {
-    await claude.set({ hold: 'lookup' });
+  test('a hard question goes to the stronger model, and an easy one does not', async ({ page, openai }) => {
+    await page.goto('/ask?q=' + encodeURIComponent('Here is a hard one'));
+    await expect(page.getByRole('paragraph').filter({ hasText: 'That took some digging.' })).toBeVisible();
+    expect((await openai.requests()).map(({ model }) => model)).toEqual(['gpt-6.1-terra', 'gpt-6.2-sol']);
+    await openai.set({});
+    await page.goto('/ask?q=' + encodeURIComponent('Who leads the league in scoring?'));
+    await expect(page.getByRole('paragraph').filter({ hasText: /leads the league with 30\.4/ })).toBeVisible();
+    expect(new Set((await openai.requests()).map(({ model }) => model))).toEqual(new Set(['gpt-6.1-terra']));
+  });
+
+  test('says what it is doing, and stops when told to', async ({ page, openai }) => {
+    await openai.set({ hold: 'lookup' });
     await open(page, asking(LEADER));
     await expect(page.getByRole('status')).toHaveText('Putting the answer together');
-    await claude.set({ hold: 'answer' });
+    await openai.set({ hold: 'answer' });
     await page.getByRole('main').getByRole('link', { name: 'New chat' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Ask a question about basketball' })).toBeVisible();
     await box(page).fill(LEADER);
@@ -168,13 +178,13 @@ test.describe('a chat', () => {
     // Stop only stops. It must not send what is waiting in the box.
     await expect(box(page)).toHaveValue('Typed while waiting');
     await expect(page.getByRole('heading', { level: 2 })).toHaveCount(0);
-    await claude.set({});
+    await openai.set({});
     await expect(answer(page)).not.toContainText('a third of the season');
     await expect(page.getByRole('button', { name: 'Ask', exact: true })).toBeEnabled();
   });
 
-  test('follows a long answer, until the reader scrolls up', async ({ page, claude }) => {
-    await claude.set({ pace: 12 });
+  test('follows a long answer, until the reader scrolls up', async ({ page, openai }) => {
+    await openai.set({ pace: 12 });
     await open(page, asking('Explain the pick and roll at length'));
     const gap = () => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight - window.scrollY);
     await expect.poll(() => page.evaluate(() => window.scrollY), { timeout: 15_000 }).toBeGreaterThan(200);
@@ -185,7 +195,7 @@ test.describe('a chat', () => {
     await expect.poll(gap).toBeGreaterThan(grown + 100);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await expect(box(page)).toBeInViewport({ ratio: 1 });
-    await claude.set({});
+    await openai.set({});
   });
 
   test('draws a table that scrolls inside itself', async ({ page }) => {
@@ -213,12 +223,12 @@ test.describe('when a question cannot be answered', () => {
     ['asked too fast', 'backend', { assistant: 'too fast' }, 'You are asking questions quickly.', true, false],
     ['no questions left today', 'backend', { assistant: 'no more today' }, 'You have asked all your questions for today.', false, true],
     ['the site has used up its questions', 'backend', { assistant: 'site used up' }, 'The assistant has answered all it can today.', false, true],
-    ['Claude is busy', 'claude', { fail: 'busy' }, /busy/, true, false],
-    ['Claude is broken', 'claude', { fail: 'broken' }, /not available right now/, true, false],
-    ['the question is refused', 'claude', { fail: 'refused' }, /.+/, false, false],
+    ['OpenAI is busy', 'openai', { fail: 'busy' }, /busy/, true, false],
+    ['OpenAI is broken', 'openai', { fail: 'broken' }, /not available right now/, true, false],
+    ['the question is refused', 'openai', { fail: 'refused' }, /.+/, false, false],
   ] as const) {
-    test(name, async ({ page, backend, claude }) => {
-      await (fixture === 'backend' ? backend : claude).set(state);
+    test(name, async ({ page, backend, openai }) => {
+      await (fixture === 'backend' ? backend : openai).set(state);
       await open(page, asking(LEADER));
       await expect(problem(page, message).first()).toBeVisible({ timeout: 15_000 });
       const again = page.getByRole('button', { name: 'Try again' });
@@ -228,7 +238,7 @@ test.describe('when a question cannot be answered', () => {
       await checkPage(page);
       if (!retry) return;
       await backend.set({});
-      await claude.set({});
+      await openai.set({});
       // Turned off for as long as the server asked for.
       await expect(again).toBeEnabled({ timeout: 40_000 });
       await again.click();
@@ -237,26 +247,26 @@ test.describe('when a question cannot be answered', () => {
     });
   }
 
-  test('an answer that breaks off keeps its text and can be asked again', async ({ page, claude }) => {
-    await claude.set({ hold: 'answer' });
+  test('an answer that breaks off keeps its text and can be asked again', async ({ page, openai }) => {
+    await openai.set({ hold: 'answer' });
     await open(page, asking(LEADER));
     await expect(answer(page)).toContainText('leads the league');
     // Leaving in the middle: what was there is kept, and nothing is asked by itself.
     await page.reload();
     await expect(problem(page, 'This answer was cut off before it was finished.')).toBeVisible();
     await expect(answer(page)).toContainText('leads the league');
-    await claude.set({});
-    expect(await claude.requests()).toEqual([]);
+    await openai.set({});
+    expect(await openai.requests()).toEqual([]);
     await page.getByRole('button', { name: 'Try again' }).click();
     await expect(answer(page)).toContainText('a third of the season');
     await done(page);
   });
 });
 
-test('the chat is kept out of search engines, and is not asked by the server', async ({ request, claude }) => {
+test('the chat is kept out of search engines, and is not asked by the server', async ({ request, openai }) => {
   const response = await request.get(asking(LEADER));
   expect(await response.text()).toMatch(/<meta name="robots" content="noindex/);
-  expect(await claude.requests()).toEqual([]);
+  expect(await openai.requests()).toEqual([]);
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {

@@ -15,11 +15,11 @@ export default defineConfig({
   ],
   webServer: [
     { command: 'node e2e/backend.mjs', url: 'http://127.0.0.1:18080/health', reuseExistingServer: false },
-    { command: 'node e2e/claude.mjs', url: 'http://127.0.0.1:18081/health', reuseExistingServer: false },
+    { command: 'node e2e/openai.mjs', url: 'http://127.0.0.1:18081/health', reuseExistingServer: false },
     {
       command: 'npm run dev -- --hostname 127.0.0.1 --port 3100',
       url: 'http://127.0.0.1:3100/scores', reuseExistingServer: false, timeout: 120_000,
-      env: { HOOPR_POC_ENABLED: 'true', NEXT_DIST_DIR: '.next-e2e', BACKEND_API_BASE_URL: 'http://127.0.0.1:18080', BACKEND_API_KEY: 'fixture-key', STATS_DEV_CACHE_SECONDS: '0', AUTH_SECRET: 'fixture-only-auth-secret', AUTH_TRUST_HOST: 'true', GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '', ANTHROPIC_API_KEY: 'fixture-claude-key', ANTHROPIC_BASE_URL: 'http://127.0.0.1:18081', ANTHROPIC_AUTH_TOKEN: '', ASSISTANT_MODEL: '', VERCEL: '', TRUSTED_CLIENT_IP_HEADER: 'x-fixture-client-ip' },
+      env: { HOOPR_POC_ENABLED: 'true', NEXT_DIST_DIR: '.next-e2e', BACKEND_API_BASE_URL: 'http://127.0.0.1:18080', BACKEND_API_KEY: 'fixture-key', STATS_DEV_CACHE_SECONDS: '0', AUTH_SECRET: 'fixture-only-auth-secret', AUTH_TRUST_HOST: 'true', GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '', OPENAI_API_KEY: 'fixture-openai-key', OPENAI_BASE_URL: 'http://127.0.0.1:18081/v1', ASSISTANT_MODEL: '', ASSISTANT_HARD_MODEL: '', VERCEL: '', TRUSTED_CLIENT_IP_HEADER: 'x-fixture-client-ip' },
     },
   ],
 });

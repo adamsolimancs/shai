@@ -48,3 +48,11 @@ export function todayNote(now = new Date()): string {
 
 export const LAST_ROUND_NOTE =
   "You have no lookups left for this question. Answer now with what you have, and say plainly what you could not check.";
+
+// Only the fast model has this. Calling it gives the question to the strong one.
+export const HAND_OVER = {
+  name: "hand_over",
+  description:
+    "Give this question to a slower, more capable colleague, who sees the conversation and everything looked up so far. Call it on its own, before writing anything, when the question is hard: it sets several conditions at once, compares eras or many players, needs lookups that depend on each other, or asks for a judgment built on several stats. Keep the easy ones: one stat, score, schedule, record, award or story, a comparison of two players, or how the game works.",
+  schema: { type: "object", properties: {}, additionalProperties: false },
+};

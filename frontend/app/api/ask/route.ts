@@ -4,6 +4,7 @@ import { problem } from "@/lib/assistant/errors";
 import { encodeEvent, type AssistantError, type AssistantErrorCode, type AssistantEvent } from "@/lib/assistant/protocol";
 import { isSameOrigin, readMessages } from "@/lib/assistant/request";
 import { takeTurn } from "@/lib/assistant/turns";
+import { visitorReader } from "@/lib/backendHeaders";
 
 // Answers a question from the search bar or the chat. See lib/assistant/protocol.ts for what
 // goes in and what comes back.
@@ -36,6 +37,7 @@ export async function POST(request: Request): Promise<Response> {
   // Last, because it uses up one of the visitor's questions.
   const refusal = await takeTurn(request.signal);
   if (refusal) return fail(refusal);
+  const { visitor: id } = await visitorReader();
 
   const encoder = new TextEncoder();
   const closed = new AbortController();
@@ -45,7 +47,7 @@ export async function POST(request: Request): Promise<Response> {
       const emit = (event: AssistantEvent) => {
         if (!visitor.aborted) controller.enqueue(encoder.encode(encodeEvent(event)));
       };
-      await answer(messages, emit, visitor);
+      await answer(messages, emit, { signal: visitor, id });
       if (!closed.signal.aborted) controller.close();
     },
     cancel() {

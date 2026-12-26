@@ -1,9 +1,9 @@
 import "server-only";
 
-import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 
 import { webAddress, type LinkBook } from "@/lib/assistant/links";
+import type { ToolDefinition } from "@/lib/assistant/model";
 import { findPlayer, findTeam, knownTeams, type FoundPlayer } from "@/lib/assistant/names";
 import {
   counting, describeGame, linkPlayer, linkTeam, need, one, pct, printResult, shots, source, ToolProblem, unavailable,
@@ -732,10 +732,10 @@ const TOOLS: Record<string, Tool<z.ZodType>> = {
 };
 
 // Same order every time: the list opens the cached part of every request.
-export const TOOL_DEFINITIONS: Anthropic.Beta.BetaTool[] = Object.entries(TOOLS).map(([name, { description, input }]) => {
+export const TOOL_DEFINITIONS: ToolDefinition[] = Object.entries(TOOLS).map(([name, { description, input }]) => {
   const schema = z.toJSONSchema(input, { io: "input" });
   delete schema.$schema;
-  return { name, description, input_schema: schema as Anthropic.Beta.BetaTool.InputSchema };
+  return { name, description, schema };
 });
 
 export function toolStatus(name: string, input: unknown): string {

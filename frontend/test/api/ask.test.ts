@@ -14,7 +14,7 @@ import { ask, collect, failure, fakeServices, question, text } from "@/test/assi
 let services: ReturnType<typeof fakeServices>;
 
 beforeEach(() => {
-  vi.stubEnv("ANTHROPIC_API_KEY", "sk-test-key");
+  vi.stubEnv("OPENAI_API_KEY", "sk-test-key");
   for (const level of ["info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation(() => {});
   services = fakeServices();
 });
@@ -42,7 +42,7 @@ describe("POST /api/ask", () => {
   });
 
   it("is off without a key, before it takes a turn", async () => {
-    vi.stubEnv("ANTHROPIC_API_KEY", " ");
+    vi.stubEnv("OPENAI_API_KEY", " ");
     expect(await refused(ask([question("Hi")]))).toMatchObject({ status: 503, error: { code: "disabled" } });
     expect(services.backendCalls).toEqual([]);
   });

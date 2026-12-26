@@ -1,5 +1,3 @@
-import Anthropic from "@anthropic-ai/sdk";
-
 import type { AssistantError, AssistantErrorCode } from "@/lib/assistant/protocol";
 
 export const MESSAGES = {
@@ -21,30 +19,4 @@ export const problem = (code: AssistantErrorCode, message: string = MESSAGES[cod
 // A wait in whole seconds from a Retry-After header, when it holds one.
 export function waitSeconds(value: string | null | undefined): number | undefined {
   return value && /^\d{1,6}$/.test(value) && Number(value) > 0 ? Number(value) : undefined;
-}
-
-// What to tell the visitor about a failed model request. An error that arrives in the middle of
-// a stream has a type but no status, so the type is what decides.
-export function modelProblem(error: unknown): AssistantError {
-  if (error instanceof Anthropic.APIConnectionTimeoutError) return problem("unavailable", TOO_SLOW);
-  if (!(error instanceof Anthropic.APIError)) return problem("unavailable");
-  const { type } = error;
-  if (type === "timeout_error" || error instanceof Anthropic.GatewayTimeoutError) return problem("unavailable", TOO_SLOW);
-  // The month's spending limit is a 429 too, but waiting a minute does not lift it.
-  if (error.errorCode === "enforced_spend_limit_reached") return problem("unavailable");
-  if (
-    type === "rate_limit_error" || type === "overloaded_error" ||
-    error instanceof Anthropic.RateLimitError || error instanceof Anthropic.OverloadedError
-  ) {
-    return problem("busy", undefined, waitSeconds(error.headers?.get("retry-after")));
-  }
-  return problem("unavailable");
-}
-
-// Enough to find the cause in the logs. The API's own message can quote the request, so it stays out.
-export function describeError(error: unknown): string {
-  if (error instanceof Anthropic.APIError) {
-    return [error.name, error.status, error.type, error.errorCode, error.requestID].filter(Boolean).join(" ");
-  }
-  return error instanceof Error ? error.name : "unknown error";
 }
