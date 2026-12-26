@@ -1,4 +1,4 @@
-import { daysBetween, formatDate, relativeDay } from "@/lib/dates";
+import { daysBetween, formatDate } from "@/lib/dates";
 import { latestFinishedSlate, overdueGames, type Slate } from "@/lib/games";
 
 export type Freshness = {
@@ -21,12 +21,9 @@ export function describeFreshness(slates: Slate[], today: string, hour: number, 
   // Without a schedule we cannot know whether a game was due, so allow a full break.
   const late = overdue > 0 || (inSeason && !scheduleLoaded && gap > LONGEST_BREAK_DAYS);
 
-  const when = relativeDay(through, today) === "yesterday" ? "last night" : formatDate(through, "weekdayShort");
-  return {
-    through,
-    late,
-    text: late
-      ? `Results are running behind. The latest we have are from ${formatDate(through, "weekdayShort")}.`
-      : `Results through ${when}. Updated every morning.`,
-  };
+  const date = formatDate(through, "weekdayShort");
+  if (late) return { through, late, text: `Results are running behind. The latest we have are from ${date}.` };
+  // Some of a newer day's scores can be in already, and then `through` would sound too old.
+  const isWaiting = slates.some((slate) => slate.date > through && slate.games.some((game) => game.phase === "awaiting"));
+  return { through, late, text: isWaiting ? "Final scores arrive every morning." : `Results through ${date}. Updated every morning.` };
 }

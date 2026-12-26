@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import SearchCombobox from "@/components/SearchCombobox";
+import AskIcon from "@/components/ask/AskIcon";
 import SearchIcon from "@/components/ui/SearchIcon";
 
 // The box in a dialog that was just closed can keep the focus for a moment, unseen.
@@ -40,19 +41,22 @@ export default function SearchDialog({ assistant }: { assistant: boolean }) {
   }, [onHome]);
 
   if (onHome) return null;
+  const button = { type: "button", onClick: open, "aria-haspopup": "dialog", "aria-keyshortcuts": "/ Control+K Meta+K" } as const;
   return (
     <>
-      <button
-        type="button"
-        onClick={open}
-        aria-label="Search"
-        aria-haspopup="dialog"
-        aria-keyshortcuts="/ Control+K Meta+K"
-        title="Search (press /)"
-        className="icon-button"
-      >
-        <SearchIcon />
-      </button>
+      {assistant ? (
+        // Named after what people may not expect to find here. It is the same box as on the home page.
+        <button {...button} aria-label="Ask AI or search" title="Ask AI or search (press /)" className="ask-button mr-1">
+          <AskIcon className="size-5 shrink-0" />
+          <span className="max-[22rem]:hidden lg:hidden">Ask AI</span>
+          <span className="max-lg:hidden">Ask AI or search</span>
+          <kbd className="ml-5 rounded border border-current/30 px-1.5 text-xs leading-5 max-lg:hidden" aria-hidden="true">/</kbd>
+        </button>
+      ) : (
+        <button {...button} aria-label="Search" title="Search (press /)" className="icon-button">
+          <SearchIcon />
+        </button>
+      )}
       <dialog
         ref={dialog}
         aria-label="Search"

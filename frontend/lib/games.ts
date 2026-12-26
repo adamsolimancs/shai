@@ -1,8 +1,10 @@
-import { addDays, easternDate } from "@/lib/dates";
+import { addDays, easternDate, easternHour, tipOff } from "@/lib/dates";
 import { isCurrentIdentity, teamByAbbreviation, teamById, type Franchise } from "@/lib/teams";
 import type { Game } from "@/lib/types";
 
-export type GamePhase = "final" | "live" | "scheduled" | "off";
+// "awaiting" has started, and its score is not in yet. Results come once a day, so that is
+// every game from its tip-off until the next morning.
+export type GamePhase = "final" | "live" | "scheduled" | "awaiting" | "off";
 
 export type GameSide = {
   id: number | null;
@@ -19,7 +21,7 @@ export type GameView = {
   date: string;
   startTime: string | null;
   phase: GamePhase;
-  // "Final", "Final/OT", "Q3 04:12", "Postponed". Empty for a scheduled game.
+  // "Final", "Final/OT", "Q3 04:12", "Awaiting score", "Postponed". Empty for a scheduled game.
   statusText: string;
   // "Preseason", "Playoffs, round 1, game 3", "NBA Cup final". Empty for a normal game.
   note: string;
@@ -33,15 +35,21 @@ const OFF = /postponed|cancel|suspended/i;
 const SCHEDULED = /^(scheduled|pre-?game|tbd|not started|upcoming)$|\b(am|pm)\b/i;
 const LIVE = /^(q[1-4]|[1-4](st|nd|rd|th)\b|ot\d?|halftime|half|end\b|in progress|live)/i;
 
-export function gamePhase(game: Pick<Game, "status" | "date" | "home_team_score" | "away_team_score">, today = easternDate()): GamePhase {
+type Timed = Pick<Game, "status" | "date" | "start_time" | "home_team_score" | "away_team_score">;
+
+export function gamePhase(game: Timed, now = new Date()): GamePhase {
   const status = game.status?.trim() ?? "";
   if (FINAL.test(status)) return "final";
   if (OFF.test(status)) return "off";
-  if (SCHEDULED.test(status)) return "scheduled";
-  if (LIVE.test(status)) return "live";
-  // No usable status: a past game with a score is over, anything else has not been played.
-  const played = (game.home_team_score ?? 0) + (game.away_team_score ?? 0) > 0;
-  return played && game.date < today ? "final" : "scheduled";
+  const isScheduled = SCHEDULED.test(status);
+  if (!isScheduled && LIVE.test(status)) return "live";
+  const date = game.date.slice(0, 10);
+  const isPast = date < easternDate(now);
+  // No usable status: a past game with a score is over, anything else has no result.
+  const hasPoints = (game.home_team_score ?? 0) + (game.away_team_score ?? 0) > 0;
+  if (!isScheduled && hasPoints && isPast) return "final";
+  const start = tipOff(game.start_time, date);
+  return (start ? start <= now : date && isPast) ? "awaiting" : "scheduled";
 }
 
 function statusText(game: Game, phase: GamePhase): string {
@@ -52,6 +60,7 @@ function statusText(game: Game, phase: GamePhase): string {
     const count = overtime[1] || overtime[2];
     return count && count !== "1" ? `Final/${count}OT` : "Final/OT";
   }
+  if (phase === "awaiting") return "Awaiting score";
   return phase === "scheduled" ? "" : status;
 }
 
@@ -90,8 +99,8 @@ const side = (
   };
 };
 
-export function toGameView(game: Game, today = easternDate()): GameView {
-  const phase = gamePhase(game, today);
+export function toGameView(game: Game, now = new Date()): GameView {
+  const phase = gamePhase(game, now);
   const away = side(game.away_team_id, game.away_team_name, game.away_team_abbreviation, game.away_team_score, "Away");
   const home = side(game.home_team_id, game.home_team_name, game.home_team_abbreviation, game.home_team_score, "Home");
   const hasScore = (phase === "final" || phase === "live") && away.score !== null && home.score !== null;
@@ -115,11 +124,11 @@ const byTipOff = (a: GameView, b: GameView) =>
   (a.startTime ?? "").localeCompare(b.startTime ?? "") || a.id.localeCompare(b.id);
 
 // One entry per calendar day, oldest first, games in tip-off order.
-export function groupByDate(games: Game[], today = easternDate()): Slate[] {
+export function groupByDate(games: Game[], now = new Date()): Slate[] {
   const days = new Map<string, Map<string, GameView>>();
   for (const game of games) {
     if (!game?.game_id || !game.date) continue;
-    const view = toGameView(game, today);
+    const view = toGameView(game, now);
     const day = days.get(view.date) ?? new Map<string, GameView>();
     day.set(view.id, view);
     days.set(view.date, day);
@@ -138,6 +147,39 @@ export function latestFinishedSlate(slates: Slate[], today = easternDate()): Sla
   return withResults.findLast((slate) => slate.games.every(isDone)) ?? withResults.at(-1) ?? null;
 }
 
+// A day of games stays up until this long before the first tip-off of the next one, so it
+// does not vanish at midnight while people are still looking for its scores.
+const TAKEOVER_HOURS = 6;
+// When no tip-off time is known, the day takes over at this hour in New York.
+const MORNING_HOUR = 6;
+
+const tipOffs = (slate: Slate) => slate.games.flatMap((game) => tipOff(game.startTime, game.date) ?? []);
+
+export function firstAndLastTipOff(slate: Slate): [Date, Date] | null {
+  const times = tipOffs(slate).sort((a, b) => a.getTime() - b.getTime());
+  return times.length ? [times[0], times.at(-1)!] : null;
+}
+
+function hasTakenOver(slate: Slate, now: Date): boolean {
+  if (slate.games.every((game) => game.phase === "off")) return false;
+  const [first] = firstAndLastTipOff(slate) ?? [];
+  if (first) return now.getTime() >= first.getTime() - TAKEOVER_HOURS * 3_600_000;
+  const today = easternDate(now);
+  return slate.date < today || (slate.date === today && easternHour(now) >= MORNING_HOUR);
+}
+
+// The day of games to show right now, with or without its scores. It goes by tip-off times
+// and not by the calendar, so it is the same one wherever the visitor is.
+export function currentSlate(slates: Slate[], now = new Date()): Slate | null {
+  return slates.findLast((slate) => hasTakenOver(slate, now)) ?? null;
+}
+
+export const hasScores = (slate: Slate) => slate.games.some((game) => game.hasScore);
+
+export function previousResults(slates: Slate[], before: string): Slate | null {
+  return slates.findLast((slate) => slate.date < before && hasScores(slate)) ?? null;
+}
+
 export function nextSlate(slates: Slate[], after: string): Slate | null {
   return slates.find((slate) => slate.date > after && slate.games.some((game) => game.phase === "scheduled")) ?? null;
 }
@@ -148,5 +190,5 @@ export function overdueGames(slates: Slate[], today: string, hour: number): numb
   const cutoff = hour >= 12 ? today : addDays(today, -1);
   return slates
     .filter((slate) => slate.date < cutoff)
-    .reduce((count, slate) => count + slate.games.filter((game) => game.phase === "scheduled" || game.phase === "live").length, 0);
+    .reduce((count, slate) => count + slate.games.filter((game) => game.phase !== "final" && game.phase !== "off").length, 0);
 }

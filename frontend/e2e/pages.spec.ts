@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { checkPage, expect, open, openSearch, searchBox as box, test, WAKING } from './app';
+import { checkPage, expect, open, openSearch, searchBox as box, searchButton, test, WAKING } from './app';
 import { addDays, lastNightsGame, seasonOf, today } from './fixtures.mjs';
 
 const season = seasonOf(today());
@@ -261,10 +261,10 @@ test.describe('scores', () => {
 
   test('a day off points to the next games', async ({ page, backend }) => {
     await backend.set({ games: 'none today' });
-    for (const [path, heading] of [['/scores', 'Next games'], ['/?offseason=0', 'Next up']]) {
+    for (const path of ['/scores', '/?offseason=0']) {
       await open(page, path);
-      await expect(page.getByText('No games today.')).toBeVisible();
-      await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Last night’s scores' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Tomorrow’s games' })).toBeVisible();
       await checkPage(page);
     }
   });
@@ -274,7 +274,6 @@ test.describe('scores', () => {
     for (const path of ['/scores', '/?offseason=0']) {
       await open(page, path);
       await expect(page.getByText('The schedule for the coming days isn’t available yet.')).toBeVisible();
-      await expect(page.getByText('No games today.')).toHaveCount(0);
     }
     await open(page, `/scores?date=${addDays(today(), 1)}`);
     await expect(page.getByText('The schedule for this day isn’t available yet.')).toBeVisible();
@@ -333,7 +332,7 @@ test('stats search reads the last few days from the backend and answers question
   await question.press('Enter');
   await expect(answers).toHaveText(['Fixture Newcomer, BOS9 pts, 12 min']);
   await page.getByLabel('Ask about this day’s games').fill('Who had the most assists?');
-  await page.getByRole('button', { name: 'Ask' }).click();
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
   await expect(page.getByText('Try one of the sample questions about scoring, minutes, or final scores.')).toBeVisible();
   await expect(page.getByRole('row', { name: /^Fixture Reserve/ })).toContainText('Did not play');
   await page.getByRole('navigation', { name: 'Days' }).getByRole('link').nth(1).click();
@@ -418,7 +417,7 @@ test('search works with Enter alone, before or without suggestions', async ({ pa
 });
 
 test.describe('the search box', () => {
-  const button = (page: Page) => page.getByRole('banner').getByRole('button', { name: 'Search', exact: true });
+  const button = searchButton;
 
   test('is at the top of the home page, above the scores, in every season', async ({ page }) => {
     for (const [path, below] of [['/?offseason=0', 'Last night’s scores'], ['/?offseason=1', `${season} season recap`]]) {
@@ -434,6 +433,32 @@ test.describe('the search box', () => {
     await page.getByRole('option', { name: /LeBron James/ }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'LeBron James' })).toBeVisible();
     await expect(button(page)).toBeVisible();
+  });
+
+  test('types examples until it is used, and none of them is ever searched for', async ({ page }) => {
+    await open(page, '/?offseason=0');
+    const hint = page.locator('[data-hint]');
+    const first = await hint.textContent();
+    await expect(hint).not.toHaveText(first!, { timeout: 10_000 });
+    await expect(box(page)).toHaveValue('');
+    // The row under the field belongs to it.
+    await page.getByText('Ask ShAI, or search the site').click();
+    await expect(box(page)).toBeFocused();
+    await expect(hint).toHaveCount(0);
+    await box(page).press('Enter');
+    await expect(page).toHaveURL(/offseason=0$/);
+    await box(page).fill('how do the playoffs work');
+    await page.getByRole('button', { name: 'Ask or search' }).click();
+    await expect(page).toHaveURL(/\/ask/);
+  });
+
+  test('keeps the examples still for people who asked for less motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page, '/?offseason=0');
+    const hint = page.locator('[data-hint]');
+    const first = await hint.textContent();
+    await page.waitForTimeout(3_500);
+    await expect(hint).toHaveText(first!);
   });
 
   test('opens from the header elsewhere, and gives the focus back when closed', async ({ page }) => {

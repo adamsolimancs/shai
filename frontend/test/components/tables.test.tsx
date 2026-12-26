@@ -20,7 +20,7 @@ const game = (extra: Partial<Game> = {}) => toGameView({
   game_id: "0022600422", date: "2026-12-23", status: "Final", start_time: "2026-12-24T00:30:00Z",
   away_team_id: 1610612738, away_team_name: "Celtics", away_team_abbreviation: "BOS", away_team_score: 102,
   home_team_id: LAKERS, home_team_name: "Lakers", home_team_abbreviation: "LAL", home_team_score: 110, ...extra,
-} as Game, "2026-12-24");
+} as Game);
 
 describe("a box score", () => {
   const player = (id: number, name: string, extra: Partial<BoxPlayer> = {}) =>

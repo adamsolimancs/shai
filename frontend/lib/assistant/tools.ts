@@ -570,13 +570,13 @@ const TOOLS: Record<string, Tool<z.ZodType>> = {
         const loaded = need(await getTeamGames(club.id, year), `Games for the ${club.name}`);
         const matching = allGames(loaded.data).filter((game) =>
           (!against || involves(game, against.id)) && (!from || (game.date >= from && game.date < addDays(from, days))));
-        const played = matching.filter((game) => game.phase !== "scheduled" || game.date < today).toReversed();
-        const upcoming = matching.filter((game) => game.phase === "scheduled" && game.date >= today);
+        const played = matching.filter((game) => game.phase !== "scheduled").toReversed();
+        const upcoming = matching.filter((game) => game.phase === "scheduled");
         linkTeam(links, club);
         return {
           team: teamFullName(club), opponent: against && teamFullName(against), season: year, ...source(loaded.meta),
           none: matching.length ? undefined : "No game on record matches this.",
-          games_played: played.length, wins: played.filter((game) => (game.home.id === club.id ? game.home : game.away).won).length,
+          games_played: played.filter((game) => game.phase === "final").length, wins: played.filter((game) => (game.home.id === club.id ? game.home : game.away).won).length,
           counts: "Every game in this list's range, playoffs included. Not the team's regular season record.",
           played: played.slice(0, 12).map((game) => describeGame(links, game, today)),
           upcoming: upcoming.slice(0, 5).map((game) => describeGame(links, game, today)),

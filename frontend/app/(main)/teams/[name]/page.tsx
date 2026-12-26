@@ -132,7 +132,7 @@ async function Standing({ team, season }: { team: Franchise; season: string }) {
 async function Season({ team, season, isCurrent }: { team: Franchise; season: string; isCurrent: boolean }) {
   const [games, roster] = await Promise.all([getTeamGames(team.id, season), getRoster(team.id, season)]);
   const today = easternDate();
-  const schedule = groupByDate(dataOr(games, []), today).flatMap((slate) => slate.games);
+  const schedule = groupByDate(dataOr(games, [])).flatMap((slate) => slate.games);
   const players = dataOr(roster, []);
   const down = [games, roster].some((result) => result.state === "down");
   const retryAfter = longestWait([games, roster]);

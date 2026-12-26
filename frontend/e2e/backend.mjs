@@ -30,6 +30,9 @@ function games(params) {
     .filter(game => game.date >= from && game.date <= to && (!team || [game.home_team_id, game.away_team_id].includes(Number(team))))
     .filter(game => !params.get('season') || game.season === params.get('season'))
     .filter(game => !(state.games === 'none today' && game.date === league.today()) && !(state.games === 'no schedule' && game.status === 'Scheduled'))
+    // One of last night's results is still missing, or today's game is on at one in the afternoon.
+    .map(game => (state.games === 'half in' && game.home_team_score === 110 ? { ...game, status: 'Scheduled', home_team_score: null, away_team_score: null } : game))
+    .map(game => (state.games === 'early game' && game.date === league.today() ? { ...game, start_time: `${game.date}T18:00:00Z` } : game))
     .map(game => (state.homeScore && game.home_team_score === 110 ? { ...game, home_team_score: state.homeScore } : game))
     .reverse();
 }

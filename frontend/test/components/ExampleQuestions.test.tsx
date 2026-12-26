@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 
 import ExampleQuestions, { QUESTIONS } from "@/components/home/ExampleQuestions";
+import { NAME_HINTS, QUESTION_HINTS } from "@/components/home/hints";
 import { choose, readSearch } from "@/lib/searchIntent";
 
 it("links each question to its answer", () => {
@@ -12,5 +13,12 @@ it("links each question to its answer", () => {
 });
 
 it("only shows questions the search box would also send to an answer", () => {
-  for (const question of QUESTIONS) expect(choose(readSearch(question, "2026-12-25"), []).kind).toBe("ask");
+  for (const question of [...QUESTIONS, ...QUESTION_HINTS]) expect([question, choose(readSearch(question, "2026-12-25"), []).kind]).toEqual([question, "ask"]);
+});
+
+it("types something other than what the buttons already say, short enough for a phone", () => {
+  for (const hint of [...QUESTION_HINTS, ...NAME_HINTS]) {
+    expect(QUESTIONS).not.toContain(hint);
+    expect(hint.length, hint).toBeLessThanOrEqual(34);
+  }
 });

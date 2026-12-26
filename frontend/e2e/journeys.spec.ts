@@ -13,8 +13,8 @@ test('home answers last night, today, leaders, standings and your team', async (
   await expect(page.getByRole('heading', { level: 2, name: 'Last night’s scores' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Celtics 102, Lakers 110, Final. Box score' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Knicks 121, Heat 118, Final\/OT/ })).toBeVisible();
-  await expect(page.getByText(/^Results through last night\. Updated every morning\./)).toBeVisible();
-  for (const name of ['Today', 'League leaders', 'Standings', 'Headlines']) await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  await expect(page.getByText(/^Results through .+\. Updated every morning\./)).toBeVisible();
+  for (const name of ['Tonight’s games', 'League leaders', 'Standings', 'Headlines']) await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   await expect(page.getByText('Hockey story')).toHaveCount(0);
 
   await page.getByLabel('Follow a team').selectOption({ label: 'Los Angeles Lakers' });
@@ -23,6 +23,42 @@ test('home answers last night, today, leaders, standings and your team', async (
   await expect(team).toContainText('Beat Celtics 110-102');
   await page.reload();
   await expect(team.getByRole('link', { name: 'Los Angeles Lakers' })).toBeVisible();
+  await checkPage(page);
+});
+
+test('home has the scores of one day, and a button to the others', async ({ page }) => {
+  await open(page, home);
+  const before = page.getByRole('link', { name: 'Nuggets 101, Thunder 120, Final. Box score' });
+  await expect(page.getByRole('link', { name: 'Celtics 102, Lakers 110, Final. Box score' })).toBeVisible();
+  await expect(before).toHaveCount(0);
+  await page.getByRole('link', { name: 'Show more games' }).click();
+  await expect(page).toHaveURL(/\/scores$/);
+  await expect(before).toBeVisible();
+  const headings = page.getByRole('main').getByRole('heading', { level: 2 });
+  await expect(headings).toHaveText([/^Last night’s scores/, /^Tonight’s games/, /^Earlier scores/]);
+  await checkPage(page);
+});
+
+test('last night stays up while some of its scores are missing', async ({ page, backend }) => {
+  await backend.set({ games: 'half in' });
+  for (const path of [home, '/scores']) {
+    await open(page, path);
+    await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('Last night’s scores');
+    await expect(page.getByRole('link', { name: /Knicks 121, Heat 118/ })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Awaiting score' })).toHaveCount(1);
+    await expect(page.getByText('Final scores arrive every morning.')).toBeVisible();
+    await checkPage(page);
+  }
+});
+
+test('the next games take over six hours before the first one, and the scores move below them', async ({ page, backend }) => {
+  await backend.set({ games: 'early game' });
+  await open(page, home);
+  await expect(page.getByRole('heading', { level: 2 }).nth(0)).toHaveText('Today’s games');
+  await expect(page.getByRole('heading', { level: 2 }).nth(1)).toHaveText('Last night’s scores');
+  await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: '1:00 PM EST' }).or(page.getByRole('main').getByRole('listitem').filter({ hasText: '2:00 PM EDT' }))).toBeVisible();
+  await expect(page.getByRole('link', { name: /Celtics 102, Lakers 110/ })).toHaveCount(1);
+  await expect(page.getByRole('link', { name: 'Ask AI who played best' })).toHaveCount(0);
   await checkPage(page);
 });
 

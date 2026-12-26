@@ -17,13 +17,21 @@ export function easternDate(value: Date = new Date()): string {
   return easternDay.format(value);
 }
 
-export function easternHour(value: Date = new Date()): number {
-  const hour = new Intl.DateTimeFormat("en-US", {
-    timeZone: LEAGUE_TIME_ZONE,
-    hour: "numeric",
-    hourCycle: "h23",
-  }).format(value);
-  return Number(hour);
+// The day and hour it is somewhere. Without a time zone, where this code runs, which in a
+// browser is where the visitor is.
+export const dayIn = (value: Date, timeZone?: string): string =>
+  new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(value);
+
+export const hourIn = (value: Date, timeZone?: string): number =>
+  Number(new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", hourCycle: "h23" }).format(value));
+
+export const easternHour = (value: Date = new Date()): number => hourIn(value, LEAGUE_TIME_ZONE);
+
+// When a game starts, or null when that is not known. Some sources send a midnight
+// placeholder. A real tip-off falls on the game's own day.
+export function tipOff(start: string | null | undefined, date: string): Date | null {
+  const moment = new Date(start ?? "");
+  return !Number.isNaN(moment.getTime()) && easternDate(moment) === date ? moment : null;
 }
 
 export function isIsoDate(value: unknown): value is string {
@@ -55,6 +63,7 @@ const formatters = {
   weekday: { weekday: "short" },
   weekdayShort: { weekday: "short", month: "short", day: "numeric" },
   day: { day: "numeric" },
+  monthDay: { month: "long", day: "numeric" },
 } as const satisfies Record<string, Intl.DateTimeFormatOptions>;
 
 export type DateStyle = keyof typeof formatters;

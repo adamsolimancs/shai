@@ -59,9 +59,11 @@ export async function open(page: Page, path: string) {
   return response;
 }
 
-// Every page but home keeps its search box in a dialog behind the header's button.
+// Every page but home keeps its search box in a dialog behind the header's button. Without the
+// assistant the button does not mention it.
+export const searchButton = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^(Ask AI or search|Search)$/ });
 export async function openSearch(page: Page) {
-  await page.getByRole('banner').getByRole('button', { name: 'Search', exact: true }).click();
+  await searchButton(page).click();
   return searchBox(page);
 }
 export const searchBox = (page: Page) => page.getByRole('combobox', { name: 'Search or ask a question' });

@@ -137,18 +137,29 @@ describe("games", () => {
   it("covers only the days asked for, and never shows a score for a game that has not started", async () => {
     services.backend("/v1/games", () => envelope([
       game("0022600429", "2026-12-23", { status: "Final", away_team_score: 127, home_team_score: 114 }),
-      game("0022600010", "2026-12-25", { status: "Scheduled", start_time: "2026-12-25T17:00:00Z", away_team_score: 0, home_team_score: 0 }),
+      game("0022600010", "2026-12-25", { status: "Scheduled", start_time: "2026-12-25T17:30:00Z", away_team_score: 0, home_team_score: 0 }),
     ]));
     const { games } = await run("get_games", { date: "2026-12-23" });
     expect(games).toEqual([expect.objectContaining({ score: "Jazz 127, Knicks 114", winner: "Jazz", path: "/boxscore/0022600429" })]);
     const today = (await run("get_games", {})).games;
     expect(today).toHaveLength(1);
     // There is no box score to open before the game, so the address is that day's schedule.
-    expect(today[0]).toMatchObject({ date: "2026-12-25", tip_off: "12:00 PM EST", path: "/scores?date=2026-12-25" });
+    expect(today[0]).toMatchObject({ date: "2026-12-25", tip_off: "12:30 PM EST", status: "Not played yet", path: "/scores?date=2026-12-25" });
     expect(links.has("/scores?date=2026-12-25")).toBe(true);
     expect(links.has("/boxscore/0022600010")).toBe(false);
     expect(today[0]).not.toHaveProperty("score");
     expect(links.get("/boxscore/0022600429")).toMatchObject({ type: "game", away: { score: 127 }, home: { score: 114 } });
+  });
+
+  it("says that a game has started when its result is not in yet, and does not count it", async () => {
+    services.backend("/v1/games", () => envelope([
+      game("0022600429", "2026-12-23", { status: "Final", away_team_score: 127, home_team_score: 114 }),
+      game("0022600010", "2026-12-25", { status: "Scheduled", start_time: "2026-12-25T16:00:00Z", away_team_score: 0, home_team_score: 0 }),
+    ]));
+    const { games_played, played, upcoming } = await run("get_games", { team: "Knicks" });
+    expect([games_played, upcoming]).toEqual([1, []]);
+    expect(played[0]).toMatchObject({ date: "2026-12-25", status: "Started or over, but the result is not in yet" });
+    expect(played[0]).not.toHaveProperty("tip_off");
   });
 
   it("refuses dates it has no games for", async () => {

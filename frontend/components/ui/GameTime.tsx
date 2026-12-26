@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import { easternDate, LEAGUE_TIME_ZONE } from "@/lib/dates";
+import { LEAGUE_TIME_ZONE, tipOff } from "@/lib/dates";
 
 const format = (start: string, timeZone?: string) =>
   new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone, timeZoneName: "short" }).format(
@@ -16,8 +16,7 @@ type GameTimeProps = { start: string | null; date: string };
 // Eastern time in the page the server sends, the visitor's own time once it loads. Reading
 // it as an external store makes React replace the server's text without a mismatch.
 export default function GameTime({ start, date }: GameTimeProps) {
-  // Some sources send a midnight placeholder. A real tip-off falls on the game's own day.
-  const known = Boolean(start && !Number.isNaN(Date.parse(start)) && easternDate(new Date(start)) === date);
+  const known = tipOff(start, date) !== null;
   const text = useSyncExternalStore(
     never,
     () => (known ? format(start as string) : ""),

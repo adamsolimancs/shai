@@ -9,8 +9,8 @@ function SideRow({ side, showScore, decided }: { side: GameSide; showScore: bool
     <span className="flex items-center gap-2.5">
       <TeamLogo team={side.franchise} abbreviation={side.abbreviation} size={26} />
       <span className={cn("min-w-0 flex-1 truncate", decided && !side.won ? "text-muted" : "font-medium")}>
-        <span className="@max-[13rem]:hidden">{side.name}</span>
-        <span className="@[13rem]:hidden">{side.abbreviation}</span>
+        <span className="@max-[11.5rem]:hidden">{side.name}</span>
+        <span className="@[11.5rem]:hidden">{side.abbreviation}</span>
       </span>
       {showScore ? (
         <span className={cn("num flex items-center gap-1.5 text-lg leading-none", decided && !side.won ? "text-muted" : "font-semibold")}>
@@ -55,7 +55,8 @@ export default function GameTile({ game }: { game: GameView }) {
 }
 
 // Two short tiles per row on a phone, with abbreviations; full names once there is room.
-const GRID = "grid gap-2.5 min-[22rem]:grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] sm:gap-3";
+// Five fit across the widest page, which is how many games there are on Christmas.
+const GRID = "grid gap-2.5 min-[22rem]:grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] sm:gap-3";
 
 export function GameGrid({ games }: { games: GameView[] }) {
   return (
@@ -69,18 +70,18 @@ export function GameGrid({ games }: { games: GameView[] }) {
   );
 }
 
-// One line per game, for a narrow column.
+// One line per game, in as many columns as there is room for.
 export function TipOffList({ games }: { games: GameView[] }) {
   return (
-    <ul className="panel divide-y divide-line px-4">
+    <ul className="panel grid gap-x-8 px-4 py-1.5 sm:grid-cols-[repeat(auto-fill,minmax(16.5rem,1fr))]">
       {games.map((game) => (
-        <li key={game.id} className="flex items-center gap-2 py-3 text-sm">
+        <li key={game.id} className="flex items-center gap-2 py-2 text-sm">
           <TeamLogo team={game.away.franchise} abbreviation={game.away.abbreviation} size={22} />
           <span className="w-9 font-medium">{game.away.abbreviation}</span>
           <span className="text-muted">at</span>
           <TeamLogo team={game.home.franchise} abbreviation={game.home.abbreviation} size={22} />
           <span className="font-medium">{game.home.abbreviation}</span>
-          <span className="num ml-auto text-muted">
+          <span className="num ml-auto whitespace-nowrap text-muted">
             {game.phase === "scheduled" ? (
               <GameTime start={game.startTime} date={game.date} />
             ) : game.hasScore ? (

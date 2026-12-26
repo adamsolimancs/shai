@@ -70,9 +70,9 @@ const tipOff = new Intl.DateTimeFormat("en-US", {
   timeZoneName: "short",
 });
 
-function status(game: GameView, today: string): string {
-  if (game.statusText) return game.statusText;
-  return game.date < today ? "Played, but the result is not in yet" : "Not played yet";
+function status(game: GameView): string {
+  if (game.phase === "awaiting") return "Started or over, but the result is not in yet";
+  return game.statusText || "Not played yet";
 }
 
 export function describeGame(links: LinkBook, game: GameView, today = easternDate()) {
@@ -96,7 +96,7 @@ export function describeGame(links: LinkBook, game: GameView, today = easternDat
     date: game.date,
     away: game.away.name,
     home: game.home.name,
-    status: status(game, today),
+    status: status(game),
     score: game.hasScore ? `${game.away.name} ${game.away.score}, ${game.home.name} ${game.home.score}` : undefined,
     winner: game.away.won ? game.away.name : game.home.won ? game.home.name : undefined,
     tip_off: upcoming && start && !Number.isNaN(start.getTime()) ? tipOff.format(start) : undefined,

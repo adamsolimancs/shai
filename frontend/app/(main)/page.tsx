@@ -2,23 +2,29 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import AskIcon from "@/components/ask/AskIcon";
 import FreshnessLine from "@/components/games/FreshnessLine";
 import { GameGrid, GameGridSkeleton, TipOffList } from "@/components/games/GameTile";
+import SlateTitle, { SlateDate } from "@/components/games/SlateTitle";
 import Hero from "@/components/home/Hero";
 import SeasonRecap from "@/components/home/SeasonRecap";
 import Headlines from "@/components/news/Headlines";
 import LeaderBoards from "@/components/players/LeaderBoards";
 import MyTeam from "@/components/teams/MyTeam";
 import StandingsTable, { byConference } from "@/components/teams/StandingsTable";
+import Link from "@/components/ui/Link";
 import Section, { Note } from "@/components/ui/Section";
 import WakingUp, { RetryQuietly } from "@/components/ui/WakingUp";
 import VideoGrid from "@/components/videos/VideoGrid";
-import { formatDate, relativeDay } from "@/lib/dates";
-import { nextSlate } from "@/lib/games";
+import { assistantEnabled } from "@/lib/assistant/config";
+import { formatDate } from "@/lib/dates";
+import { hasScores } from "@/lib/games";
 import { qualifierNote } from "@/lib/leaders";
 import { nbaStories } from "@/lib/news";
 import { currentSeason, getLeaders, getNews, getStandings, getVideos, LEADER_STATS } from "@/lib/queries";
+import { askHref } from "@/lib/searchIntent";
 import { resolveSeasonalMode } from "@/lib/seasonMode";
+import { slateDay } from "@/lib/slateNames";
 import { getCurrentSlates, type CurrentSlates } from "@/lib/slates";
 import { dataOr, longestWait } from "@/lib/statsCache";
 import { buildTeamBriefs } from "@/lib/teamBriefs";
@@ -63,42 +69,36 @@ export default async function HomePage({ searchParams }: HomeProps) {
   );
 }
 
-const headingFor = (date: string, today: string) =>
-  relativeDay(date, today) === "yesterday" ? "Last night’s scores" : `Scores from ${formatDate(date, "weekdayShort")}`;
-
 async function Scoreboard() {
-  const [current, standings] = await Promise.all([getCurrentSlates(), getStandings(currentSeason())]);
-  if (current.state === "down") {
+  const [loaded, standings] = await Promise.all([getCurrentSlates(), getStandings(currentSeason())]);
+  if (loaded.state === "down") {
     return (
       <Section title="NBA scores">
-        <WakingUp what="scores" retryAfter={current.retryAfter} />
+        <WakingUp what="scores" retryAfter={loaded.retryAfter} />
       </Section>
     );
   }
 
-  const { latest, today, slates, freshness } = current;
-  // A quiet night leaves room for the day before.
-  const previous =
-    latest && latest.games.length <= 6
-      ? slates.findLast((slate) => slate.date < latest.date && slate.games.every((game) => game.phase === "final"))
-      : undefined;
+  const { current, now, today, slates, freshness } = loaded;
   return (
-    <div className="grid gap-x-10 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="space-y-10">
       <Section
-        title={latest ? headingFor(latest.date, today) : "NBA scores"}
+        title={current ? <SlateTitle slate={slateDay(current)} now={now} /> : "NBA scores"}
         aside={<FreshnessLine freshness={freshness} />}
-        link={{ href: "/scores", label: "All scores" }}
       >
-        {latest ? <GameGrid games={latest.games} /> : <Note>No results yet this season.</Note>}
-        {previous ? (
-          <div className="max-sm:hidden">
-            <h3 className="mb-2.5 mt-6">{formatDate(previous.date)}</h3>
-            <GameGrid games={previous.games} />
-          </div>
-        ) : null}
+        {current ? <GameGrid games={current.games} /> : <Note>No results yet this season.</Note>}
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
+          <Link href="/scores" className="button">Show more games</Link>
+          {current && hasScores(current) && assistantEnabled() ? (
+            <Link href={askHref(`Who had the best game on ${formatDate(current.date, "monthDay")}?`)} className="link tap inline-flex items-center gap-1.5 text-sm">
+              <AskIcon className="size-4.5" />
+              Ask AI who played best
+            </Link>
+          ) : null}
+        </div>
       </Section>
-      <div className="grid content-start gap-x-10 gap-y-10 sm:max-lg:grid-cols-2">
-        <Today current={current} />
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <OtherGames slates={loaded} />
         <Section title="Your team">
           <MyTeam briefs={buildTeamBriefs(dataOr(standings, []), slates, today)} />
         </Section>
@@ -107,19 +107,21 @@ async function Scoreboard() {
   );
 }
 
-function Today({ current }: { current: CurrentSlates }) {
-  const { today, slates, scheduleLoaded } = current;
-  const games = slates.find((slate) => slate.date === today)?.games ?? [];
-  const next = games.length ? null : nextSlate(slates, today);
+// What comes next. Once the games above are the ones still to be played, their schedule is
+// already on the page, and the last scores take this place instead.
+function OtherGames({ slates: { current, next, previous, now, scheduleLoaded } }: { slates: CurrentSlates }) {
+  const other = current && !hasScores(current) && previous ? previous : next;
+  if (!other) {
+    return (
+      <Section title="Next games">
+        <Note>{scheduleLoaded ? "No games in the coming days." : "The schedule for the coming days isn’t available yet."}</Note>
+      </Section>
+    );
+  }
+  const day = slateDay(other);
   return (
-    <Section title="Today" aside={formatDate(today, "weekdayShort")}>
-      {games.length ? <TipOffList games={games} /> : <Note>{scheduleLoaded ? "No games today." : "The schedule for the coming days isn’t available yet."}</Note>}
-      {next ? (
-        <>
-          <h3 className="mb-2 mt-5 text-sm">Next up, {formatDate(next.date)}</h3>
-          <TipOffList games={next.games} />
-        </>
-      ) : null}
+    <Section title={<SlateTitle slate={day} now={now} otherwise={other === next ? "Next games" : "Latest scores"} />} aside={<SlateDate slate={day} now={now} />}>
+      <TipOffList games={other.games} />
     </Section>
   );
 }
