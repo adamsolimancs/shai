@@ -16,8 +16,8 @@ describe("the followed team", () => {
     home_team_id: KNICKS, home_team_name: "Knicks", home_team_score: home,
     away_team_id: 1610612762, away_team_name: "Jazz", away_team_score: away,
   });
-  const brief = (standings: Standing[], games: Game[]) =>
-    buildTeamBriefs(standings, groupByDate(games, "2026-12-24"), "2026-12-24").find((entry) => entry.id === KNICKS);
+  const brief = (standings: Standing[], games: Game[], now = new Date("2026-12-24T17:00:00Z")) =>
+    buildTeamBriefs(standings, groupByDate(games, now), "2026-12-24").find((entry) => entry.id === KNICKS);
 
   it("sums up record, streak, last result and next game", () => {
     const row = { team_id: KNICKS, team_name: "Knicks", wins: 15, losses: 15, conference_rank: 7, streak: "L3" };
@@ -26,6 +26,20 @@ describe("the followed team", () => {
       last: { gameId: "1", text: "Lost to Jazz 127-114", won: false },
       next: { date: "2026-12-25", text: "vs Jazz" },
     });
+  });
+
+  it("does not call a game that has started the next one", () => {
+    const games = [game("1", "2026-12-24", null, null), game("2", "2026-12-26", null, null)];
+    expect(brief([], games)?.next?.date).toBe("2026-12-24");
+    expect(brief([], games, new Date("2026-12-24T23:31:00Z"))?.next?.date).toBe("2026-12-26");
+  });
+
+  it("says so while a result is awaited, and stops once a newer one is in", () => {
+    const evening = new Date("2026-12-24T23:31:00Z");
+    const games = [game("1", "2026-12-23", 114, 127), game("2", "2026-12-24", null, null), game("3", "2026-12-26", null, null)];
+    expect(brief([], games, new Date("2026-12-24T17:00:00Z"))).not.toHaveProperty("awaiting");
+    expect(brief([], games, evening)).toMatchObject({ last: { gameId: "1" }, awaiting: { date: "2026-12-24", text: "vs Jazz" }, next: { date: "2026-12-26" } });
+    expect(brief([], [game("0", "2026-12-21", null, null), games[0]], evening)).not.toHaveProperty("awaiting");
   });
 
   it("still names the team when nothing else is known", () => {

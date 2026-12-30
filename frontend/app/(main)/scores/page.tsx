@@ -5,12 +5,14 @@ import { Suspense } from "react";
 import DateNav from "@/components/games/DateNav";
 import FreshnessLine from "@/components/games/FreshnessLine";
 import { GameGrid, GameGridSkeleton } from "@/components/games/GameTile";
+import SlateTitle from "@/components/games/SlateTitle";
 import Link from "@/components/ui/Link";
-import { Note } from "@/components/ui/Section";
+import Section, { Note } from "@/components/ui/Section";
 import WakingUp from "@/components/ui/WakingUp";
-import { easternDate, formatDate, relativeDay, weekOf } from "@/lib/dates";
-import { groupByDate, nextSlate, type Slate } from "@/lib/games";
-import { currentSeason, getWeekGames } from "@/lib/queries";
+import { addDays, easternDate, formatDate, weekOf } from "@/lib/dates";
+import { groupByDate, hasScores, type Slate } from "@/lib/games";
+import { currentSeason, getWeekGames, SLATE_DAYS } from "@/lib/queries";
+import { slateDay } from "@/lib/slateNames";
 import { getCurrentSlates } from "@/lib/slates";
 import { isGameDate } from "@/lib/validate";
 
@@ -53,53 +55,40 @@ function NearestDays({ slates, date }: { slates: Slate[]; date: string }) {
 
 const counts = (slates: Slate[]) => Object.fromEntries(slates.map((slate) => [slate.date, slate.games.length]));
 
-// No date in the URL: today's games, then the latest finished day.
+// No later schedule is loaded than this.
+const scheduleEnd = (today: string) => addDays(today, SLATE_DAYS);
+
+// No date in the URL: the games on show, then the next ones and the ones before them.
 async function CurrentScores() {
-  const current = await getCurrentSlates();
-  const today = easternDate();
-  if (current.state === "down") {
+  const loaded = await getCurrentSlates();
+  if (loaded.state === "down") {
     return (
       <>
         <Heading title="Scores" />
-        <WakingUp what="scores" retryAfter={current.retryAfter} />
+        <WakingUp what="scores" retryAfter={loaded.retryAfter} />
       </>
     );
   }
-  const { slates, latest, freshness, scheduleLoaded } = current;
-  const todaysGames = slates.find((slate) => slate.date === today)?.games ?? [];
-  const next = nextSlate(slates, today);
+  const { slates, current, next, previous, now, today, freshness, scheduleLoaded } = loaded;
   return (
     <>
       <Heading title="Scores">
         <FreshnessLine freshness={freshness} />
       </Heading>
-      <DateNav date={today} selected={null} today={today} counts={counts(slates)} complete={scheduleLoaded} />
+      <DateNav now={now} selected={null} counts={counts(slates)} completeThrough={scheduleLoaded ? scheduleEnd(today) : null} />
       <div className="space-y-10">
-        <Day heading="Today" date={today}>
-          {todaysGames.length ? (
-            <GameGrid games={todaysGames} />
-          ) : (
-            <Note>{scheduleLoaded ? "No games today." : "The schedule for the coming days isn’t available yet."}</Note>
-          )}
-        </Day>
-        {!todaysGames.length && next ? (
-          <Day heading="Next games" date={next.date}>
-            <GameGrid games={next.games} />
-          </Day>
-        ) : null}
-        {latest && latest.date !== today ? (
-          <Day heading={relativeDay(latest.date, today) === "yesterday" ? "Last night" : "Latest results"} date={latest.date}>
-            <GameGrid games={latest.games} />
-          </Day>
-        ) : null}
-        {!latest ? <Note>No results yet this season.</Note> : null}
+        {current ? <Day slate={current} now={now} otherwise="Latest scores" /> : <Note>No results yet this season.</Note>}
+        {next ? <Day slate={next} now={now} otherwise="Next games" /> : null}
+        {scheduleLoaded ? null : <Note>The schedule for the coming days isn’t available yet.</Note>}
+        {previous ? <Day slate={previous} now={now} otherwise={hasScores(previous) ? "Earlier scores" : "Earlier games"} /> : null}
       </div>
     </>
   );
 }
 
 async function OneDay({ date }: { date: string }) {
-  const today = easternDate();
+  const now = new Date();
+  const today = easternDate(now);
   const title = formatDate(date, "full");
   // This week is already in the rolling slate, which can answer while the backend sleeps.
   const week = weekOf(date);
@@ -110,19 +99,19 @@ async function OneDay({ date }: { date: string }) {
     return (
       <>
         <Heading title={title} />
-        <DateNav date={date} selected={date} today={today} counts={{}} complete={false} />
+        <DateNav now={now.toISOString()} selected={date} counts={{}} completeThrough={null} />
         <WakingUp what="scores" retryAfter={loaded.state === "down" ? loaded.retryAfter : undefined} />
       </>
     );
   }
-  const slates = "slates" in loaded ? loaded.slates : groupByDate(loaded.data, today);
+  const slates = "slates" in loaded ? loaded.slates : groupByDate(loaded.data);
   const games = slates.find((slate) => slate.date === date)?.games ?? [];
   // With nothing at all around this day, do not claim the league had the day off.
   const known = slates.some((slate) => (date >= today ? slate.date > today : slate.date >= week[0]));
   return (
     <>
       <Heading title={title} />
-      <DateNav date={date} selected={date} today={today} counts={counts(slates)} complete={known} />
+      <DateNav now={now.toISOString()} selected={date} counts={counts(slates)} completeThrough={known ? scheduleEnd(today) : null} />
       {games.length ? (
         <GameGrid games={games} />
       ) : (
@@ -148,15 +137,11 @@ function Heading({ title, children }: { title: string; children?: React.ReactNod
   );
 }
 
-function Day({ heading, date, children }: { heading: string; date: string; children: React.ReactNode }) {
+function Day({ slate, now, otherwise }: { slate: Slate; now: string; otherwise: string }) {
   return (
-    <section aria-labelledby={`day-${date}`}>
-      <h2 id={`day-${date}`} className="mb-4 flex flex-wrap items-baseline gap-x-3">
-        {heading}
-        <span className="text-sm font-normal text-muted">{formatDate(date)}</span>
-      </h2>
-      {children}
-    </section>
+    <Section title={<SlateTitle slate={slateDay(slate)} now={now} otherwise={otherwise} />} aside={formatDate(slate.date)}>
+      <GameGrid games={slate.games} />
+    </Section>
   );
 }
 

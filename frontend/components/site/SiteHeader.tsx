@@ -15,14 +15,17 @@ export default function SiteHeader() {
       </a>
       {/* Five section names do not fit beside the controls on a phone, so they get their own row. */}
       <div className="shell flex flex-wrap items-center gap-x-1 pt-2 md:h-16 md:flex-nowrap md:pt-0">
-        <Link href="/" aria-label="ShAI home" className="mr-auto flex h-11 shrink-0 items-center gap-2 md:mr-8">
+        <Link href="/" aria-label="ShAI home" className="flex h-11 shrink-0 items-center gap-2 md:mr-3 lg:mr-8">
           <Logo className="size-8" />
           <span className="text-xl font-semibold tracking-tight">ShAI</span>
         </Link>
-        <SiteNav className="order-last w-full md:order-none md:mr-auto md:w-auto" />
-        <SearchDialog assistant={assistantEnabled()} />
-        <ThemeToggle />
-        <AccountMenu />
+        <SiteNav className="order-last w-full md:order-none md:w-auto" />
+        {/* Takes what is left of the row and no more, so a long name is cut short instead of wrapping. */}
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-x-1 pl-2">
+          <SearchDialog assistant={assistantEnabled()} />
+          <ThemeToggle />
+          <AccountMenu />
+        </div>
       </div>
     </header>
   );

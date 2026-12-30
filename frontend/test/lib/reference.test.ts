@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addDays, daysBetween, easternDate, formatDate, isIsoDate, relativeDay, weekOf } from "@/lib/dates";
+import { addDays, daysBetween, easternDate, formatDate, isIsoDate, leagueToday, relativeDay, weekOf } from "@/lib/dates";
 import { clockMinutes, decimal, gamesBack, initials, madeAttempted, ordinal, percent, signed, winPct } from "@/lib/format";
 import { isSeason, pickSeason, pickSeasonType, seasonForGameDate, seasonsThrough } from "@/lib/seasons";
 import { TEAMS, isCurrentIdentity, teamFromSlug, teamNameFor } from "@/lib/teams";
@@ -14,6 +14,20 @@ describe("dates", () => {
   it("uses New York for today", () => {
     expect(easternDate(new Date("2026-12-24T04:30:00Z"))).toBe("2026-12-23");
     expect(easternDate(new Date("2026-07-24T04:30:00Z"))).toBe("2026-07-24");
+  });
+
+  it.each([
+    // Ten past midnight in New York.
+    ["2026-12-26T05:10:00Z", "America/New_York", "2026-12-26"],
+    ["2026-12-26T05:10:00Z", "America/Los_Angeles", "2026-12-25"],
+    ["2026-12-26T05:10:00Z", "Pacific/Honolulu", "2026-12-25"],
+    ["2026-12-26T05:10:00Z", "Europe/London", "2026-12-26"],
+    // Two in the afternoon of the 26th in Tokyo, where Christmas evening's games were on that morning.
+    ["2026-12-26T05:10:00Z", "Asia/Tokyo", "2026-12-25"],
+    ["2026-12-25T15:10:00Z", "Asia/Tokyo", "2026-12-25"],
+    ["2026-12-26T15:10:00Z", "Asia/Tokyo", "2026-12-26"],
+  ])("at %s in %s, the games of today are the league's %s", (now, timeZone, date) => {
+    expect(leagueToday(new Date(now), timeZone)).toBe(date);
   });
   it("does calendar arithmetic", () => {
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");

@@ -20,24 +20,21 @@ const seconds = (minutes: string | null | undefined): number => {
   return Number.isFinite(value) ? value : 0;
 };
 
-export function boxGame(box: BoxScore, today?: string): GameView {
-  return toGameView(
-    {
-      game_id: box.game_id,
-      date: box.game_date ?? "",
-      start_time: box.start_time,
-      status: box.status,
-      home_team_id: box.home_team.team_id,
-      home_team_name: box.home_team.team_name,
-      home_team_abbreviation: box.home_team.team_abbreviation,
-      home_team_score: box.home_team.score,
-      away_team_id: box.away_team.team_id,
-      away_team_name: box.away_team.team_name,
-      away_team_abbreviation: box.away_team.team_abbreviation,
-      away_team_score: box.away_team.score,
-    },
-    today,
-  );
+export function boxGame(box: BoxScore): GameView {
+  return toGameView({
+    game_id: box.game_id,
+    date: box.game_date ?? "",
+    start_time: box.start_time,
+    status: box.status,
+    home_team_id: box.home_team.team_id,
+    home_team_name: box.home_team.team_name,
+    home_team_abbreviation: box.home_team.team_abbreviation,
+    home_team_score: box.home_team.score,
+    away_team_id: box.away_team.team_id,
+    away_team_name: box.away_team.team_name,
+    away_team_abbreviation: box.away_team.team_abbreviation,
+    away_team_score: box.away_team.score,
+  });
 }
 
 export function boxSide(box: BoxScore, team: BoxTeam): BoxSide {

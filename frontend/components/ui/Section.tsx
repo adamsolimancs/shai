@@ -4,7 +4,7 @@ import Link from "@/components/ui/Link";
 import { cn } from "@/lib/utils";
 
 type SectionProps = {
-  title: string;
+  title: ReactNode;
   // A short fact beside the title, such as a season.
   aside?: ReactNode;
   link?: { href: string; label: string };

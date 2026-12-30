@@ -1,27 +1,15 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { tipOff } from "@/lib/dates";
+import { useVisitorsZone } from "@/lib/useVisitorsZone";
 
-import { easternDate, LEAGUE_TIME_ZONE } from "@/lib/dates";
-
-const format = (start: string, timeZone?: string) =>
-  new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone, timeZoneName: "short" }).format(
-    new Date(start),
-  );
-
-const never = () => () => {};
+const format = (start: Date, timeZone?: string) =>
+  new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone, timeZoneName: "short" }).format(start);
 
 type GameTimeProps = { start: string | null; date: string };
 
-// Eastern time in the page the server sends, the visitor's own time once it loads. Reading
-// it as an external store makes React replace the server's text without a mismatch.
 export default function GameTime({ start, date }: GameTimeProps) {
-  // Some sources send a midnight placeholder. A real tip-off falls on the game's own day.
-  const known = Boolean(start && !Number.isNaN(Date.parse(start)) && easternDate(new Date(start)) === date);
-  const text = useSyncExternalStore(
-    never,
-    () => (known ? format(start as string) : ""),
-    () => (known ? format(start as string, LEAGUE_TIME_ZONE) : ""),
-  );
+  const known = tipOff(start, date);
+  const text = useVisitorsZone((timeZone) => (known ? format(known, timeZone) : ""));
   return known ? <time dateTime={start as string}>{text}</time> : <>Time to be set</>;
 }

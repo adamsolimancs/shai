@@ -1,9 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import AskIcon from "@/components/ask/AskIcon";
+import TypedHint from "@/components/home/TypedHint";
+import Logo from "@/components/site/Logo";
 import Headshot from "@/components/ui/Headshot";
 import SearchIcon from "@/components/ui/SearchIcon";
 import TeamLogo from "@/components/ui/TeamLogo";
@@ -24,13 +26,16 @@ type SearchComboboxProps = {
   size: "hero" | "dialog";
   // Whether questions can be answered. Without it the box only finds pages.
   assistant: boolean;
+  // Examples to type into the empty field until somebody uses it.
+  hints?: string[];
   // Called once the page that was chosen has opened.
   onNavigated?: () => void;
   className?: string;
 };
 
 const FIELD = {
-  hero: "h-14 rounded-2xl pl-13 pr-4 sm:text-lg",
+  // The border and the focus ring are on the box around this one.
+  hero: "h-15 rounded-3xl border-transparent bg-transparent px-5 text-lg focus-visible:outline-none max-[22rem]:text-base sm:h-16 sm:px-6 sm:text-xl",
   dialog: "h-11 rounded-xl border-transparent pl-11 pr-3 focus-visible:outline-none",
 };
 
@@ -87,7 +92,7 @@ function rowFor(choice: Choice, reading: Reading, assistant: boolean): Row | nul
   }
 }
 
-export default function SearchCombobox({ size, assistant, onNavigated, className }: SearchComboboxProps) {
+export default function SearchCombobox({ size, assistant, hints, onNavigated, className }: SearchComboboxProps) {
   const inputId = useId();
   const listboxId = `${inputId}-listbox`;
   const statusId = `${inputId}-status`;
@@ -111,6 +116,16 @@ export default function SearchCombobox({ size, assistant, onNavigated, className
     if (wasPending.current && !isPending) onNavigated?.();
     wasPending.current = isPending;
   }, [isPending, onNavigated]);
+
+  // The field can be typed in before this code has loaded. It takes over from there.
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (input?.value) setQuery(input.value);
+    if (input && input === document.activeElement) {
+      setIsFocused(true);
+      setIsOpen(true);
+    }
+  }, []);
 
   const reading = readSearch(query);
   const { matches, earlier, settle } = useNameMatches(reading.name);
@@ -224,11 +239,19 @@ export default function SearchCombobox({ size, assistant, onNavigated, className
           .filter(Boolean)
           .join(" ");
   const isBusy = isPending || isWaiting;
+  const isHero = size === "hero";
+  const showsHint = Boolean(hints?.length) && !query && !isFocused;
 
   return (
     <form
       role="search"
-      className={cn(size === "hero" && "relative", className)}
+      className={cn(isHero && "composer relative", className)}
+      // The whole box looks like the field, so a press anywhere in it starts typing.
+      onMouseDown={(event) => {
+        if (!isHero || (event.target as HTMLElement).closest("input, button, [role=listbox]")) return;
+        event.preventDefault();
+        inputRef.current?.focus();
+      }}
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
         void submit();
@@ -238,18 +261,11 @@ export default function SearchCombobox({ size, assistant, onNavigated, className
         {label}
       </label>
       <div className="relative">
-        <button
-          type="submit"
-          aria-label="Search"
-          aria-busy={isBusy}
-          className={cn("absolute left-0 top-0 z-10 flex items-center justify-center text-muted hover:text-ink", size === "hero" ? "size-14" : "size-11")}
-        >
-          {isBusy ? (
-            <span className="size-4 animate-spin rounded-full border-2 border-line-strong border-t-primary" aria-hidden="true" />
-          ) : (
-            <SearchIcon />
-          )}
-        </button>
+        {isHero ? null : (
+          <button type="submit" aria-label="Search" aria-busy={isBusy} className="absolute left-0 top-0 z-10 flex size-11 items-center justify-center text-muted hover:text-ink">
+            {isBusy ? <Spinner className="border-line-strong border-t-primary" /> : <SearchIcon />}
+          </button>
+        )}
         <input
           ref={inputRef}
           id={inputId}
@@ -266,7 +282,8 @@ export default function SearchCombobox({ size, assistant, onNavigated, className
           autoCorrect="off"
           spellCheck={false}
           maxLength={CHAT_LIMITS.userChars}
-          placeholder={label}
+          // A space counts as a placeholder, which is how the styles know that the field is empty.
+          placeholder={showsHint ? " " : isHero && assistant ? "Ask a question or type a name" : label}
           value={query}
           onFocus={() => {
             setIsFocused(true);
@@ -286,10 +303,34 @@ export default function SearchCombobox({ size, assistant, onNavigated, className
           onCompositionEnd={() => setIsComposing(false)}
           onKeyDown={handleKeyDown}
           // Never under 16px: iOS zooms the page into any smaller field.
-          className={cn("field text-base", FIELD[size])}
+          className={cn("field peer text-base", FIELD[size])}
         />
         {showsCompletion && completion ? <Completion typed={query} rest={completion.rest} className={FIELD[size]} /> : null}
+        {/* The styles take it out of the way as well, for as long as this code has not loaded. */}
+        {showsHint && hints ? (
+          <TypedHint hints={hints} className={cn("absolute inset-0 peer-not-placeholder-shown:hidden peer-focus:hidden", FIELD[size])} />
+        ) : null}
       </div>
+      {isHero ? (
+        <div className="flex items-center gap-2 pb-2.5 pl-5 pr-2.5 text-sm text-muted sm:pb-3 sm:pl-6 sm:pr-3">
+          <Logo className="size-5 shrink-0 text-primary" />
+          <p className="min-w-0 flex-1">{assistant ? "Ask ShAI, or search the site" : "Players, teams, scores and standings"}</p>
+          <button
+            type="submit"
+            aria-label={assistant ? "Ask or search" : "Search"}
+            aria-busy={isBusy}
+            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary hover:bg-primary-hover"
+          >
+            {isBusy ? (
+              <Spinner className="border-on-primary/40 border-t-on-primary" />
+            ) : (
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />
+              </svg>
+            )}
+          </button>
+        </div>
+      ) : null}
 
       <span id={statusId} className="sr-only" aria-live="polite">
         {statusText}
@@ -327,6 +368,8 @@ export default function SearchCombobox({ size, assistant, onNavigated, className
     </form>
   );
 }
+
+const Spinner = ({ className }: { className: string }) => <span className={cn("size-4 animate-spin rounded-full border-2", className)} aria-hidden="true" />;
 
 // Lies exactly over the field. The typed part is there, unseen, only to push the rest into place.
 function Completion({ typed, rest, className }: { typed: string; rest: string; className: string }) {

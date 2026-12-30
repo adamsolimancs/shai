@@ -115,7 +115,7 @@ function BoxScoreView({ box }: { box: BoxScore }) {
         )
       ) : (
         <Note>
-          {game.phase === "scheduled"
+          {game.phase === "scheduled" || game.phase === "awaiting"
             ? "The box score will be here the morning after the game."
             : "Player stats for this game aren’t available yet."}
         </Note>

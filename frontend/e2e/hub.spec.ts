@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { checkPage, expect, open, test, WAKING } from './app';
+import { checkPage, expect, open, sidewaysScroll, test, WAKING } from './app';
 import { lowContrastText } from './contrast';
 
 const PLAYER = 'https://www.youtube-nocookie.com';
@@ -253,7 +253,7 @@ test('five sections fit on one line of the smallest phones', async ({ page }) =>
     await page.setViewportSize({ width, height: 700 });
     for (const path of ['/videos', '/news', '/news?team=miami-heat', home]) {
       await open(page, path);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${path} at ${width}`).toBeLessThanOrEqual(0);
+      expect(await sidewaysScroll(page), `${path} at ${width}`).toBeLessThanOrEqual(0);
     }
     const links = page.getByRole('navigation', { name: 'Main' }).getByRole('link');
     await expect(links).toHaveText(['Scores', 'Teams', 'Players', 'News', 'Videos']);

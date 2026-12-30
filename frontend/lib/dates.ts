@@ -17,13 +17,36 @@ export function easternDate(value: Date = new Date()): string {
   return easternDay.format(value);
 }
 
-export function easternHour(value: Date = new Date()): number {
-  const hour = new Intl.DateTimeFormat("en-US", {
-    timeZone: LEAGUE_TIME_ZONE,
-    hour: "numeric",
-    hourCycle: "h23",
-  }).format(value);
-  return Number(hour);
+// The day and hour it is somewhere. Without a time zone, where this code runs, which in a
+// browser is where the visitor is.
+export const dayIn = (value: Date, timeZone?: string): string =>
+  new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(value);
+
+export const hourIn = (value: Date, timeZone?: string): number =>
+  Number(new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", hourCycle: "h23" }).format(value));
+
+export const easternHour = (value: Date = new Date()): number => hourIn(value, LEAGUE_TIME_ZONE);
+
+// A night of basketball ends at five in the morning, not at midnight.
+const NIGHT_ENDS = 5;
+export const nightOf = (moment: Date, timeZone?: string): string => dayIn(new Date(moment.getTime() - NIGHT_ENDS * 3_600_000), timeZone);
+
+// The league's date for the games a visitor has "today". That is the date where they are,
+// except in Asia and Oceania, where an evening in New York is already the next morning.
+export function leagueToday(now: Date, timeZone?: string): string {
+  const day = dayIn(now, timeZone);
+  const evening = new Date(`${day}T23:30:00Z`);
+  return nightOf(evening, timeZone) === day ? day : addDays(day, -1);
+}
+
+// The same for "tonight", which past midnight is still the night that is ending.
+export const leagueTonight = (now: Date, timeZone?: string): string => leagueToday(new Date(now.getTime() - NIGHT_ENDS * 3_600_000), timeZone);
+
+// When a game starts, or null when that is not known. Some sources send a midnight
+// placeholder. A real tip-off falls on the game's own day.
+export function tipOff(start: string | null | undefined, date: string): Date | null {
+  const moment = new Date(start ?? "");
+  return !Number.isNaN(moment.getTime()) && easternDate(moment) === date ? moment : null;
 }
 
 export function isIsoDate(value: unknown): value is string {
@@ -55,6 +78,7 @@ const formatters = {
   weekday: { weekday: "short" },
   weekdayShort: { weekday: "short", month: "short", day: "numeric" },
   day: { day: "numeric" },
+  monthDay: { month: "long", day: "numeric" },
 } as const satisfies Record<string, Intl.DateTimeFormatOptions>;
 
 export type DateStyle = keyof typeof formatters;

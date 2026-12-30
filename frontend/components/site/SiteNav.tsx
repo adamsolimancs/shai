@@ -23,7 +23,7 @@ export default function SiteNav({ className = "" }: { className?: string }) {
               <Link
                 href={href}
                 aria-current={current ? (pathname === href ? "page" : "true") : undefined}
-                className="relative flex h-11 items-center px-2 font-medium text-muted after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 hover:text-ink focus-visible:-outline-offset-2 aria-[current]:text-ink aria-[current]:after:bg-accent min-[22rem]:px-2.5 min-[22rem]:after:inset-x-2.5 md:h-16 md:px-3 md:after:inset-x-3"
+                className="relative flex h-11 items-center px-2 font-medium text-muted after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 hover:text-ink focus-visible:-outline-offset-2 aria-[current]:text-ink aria-[current]:after:bg-accent min-[22rem]:px-2.5 min-[22rem]:after:inset-x-2.5 md:h-16 lg:px-3 lg:after:inset-x-3"
               >
                 {label}
               </Link>

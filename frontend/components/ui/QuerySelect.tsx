@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useTransition } from "react";
+import { useOptimistic, useTransition } from "react";
 
 type QuerySelectProps = {
   label: string;
@@ -20,13 +20,19 @@ export default function QuerySelect({ label, name, value, fallback, options, hid
   const pathname = usePathname();
   const params = useSearchParams();
   const [isPending, startTransition] = useTransition();
+  // Shows the choice while its page loads. Going back to the old one until then would make
+  // every further key of a typed choice open the page again.
+  const [shown, setShown] = useOptimistic(value);
 
   const change = (next: string) => {
     const search = new URLSearchParams(params);
     if (next === fallback) search.delete(name);
     else search.set(name, next);
     const text = search.toString();
-    startTransition(() => router.push(text ? `${pathname}?${text}` : pathname, { scroll: false }));
+    startTransition(() => {
+      setShown(next);
+      router.push(text ? `${pathname}?${text}` : pathname, { scroll: false });
+    });
   };
 
   return (
@@ -34,7 +40,7 @@ export default function QuerySelect({ label, name, value, fallback, options, hid
       <span className={hideLabel ? "sr-only" : "text-muted"}>{label}</span>
       <span className="relative">
         <select
-          value={value}
+          value={shown}
           onChange={(event) => change(event.target.value)}
           className="button appearance-none pr-9"
         >

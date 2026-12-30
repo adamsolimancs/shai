@@ -14,7 +14,8 @@ describe("what search engines are told", () => {
     expect(new Set(urls).size).toBe(36);
   });
 
-  it("keeps crawlers out of the API and points to the sitemap", () => {
-    expect(robots()).toMatchObject({ rules: { allow: "/", disallow: ["/api/"] }, sitemap: `${site}/sitemap.xml` });
+  it("keeps crawlers out of the API and away from links that ask a question, and points to the sitemap", () => {
+    // A crawler that runs scripts would spend one of the day's questions on each link. The page itself is fine.
+    expect(robots()).toMatchObject({ rules: { allow: "/", disallow: ["/api/", "/ask?"] }, sitemap: `${site}/sitemap.xml` });
   });
 });

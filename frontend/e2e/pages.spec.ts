@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { checkPage, expect, open, openSearch, searchBox as box, test, WAKING } from './app';
+import { checkPage, expect, open, openSearch, searchBox as box, searchButton, sidewaysScroll, signIn, test, WAKING } from './app';
 import { addDays, lastNightsGame, seasonOf, today } from './fixtures.mjs';
 
 const season = seasonOf(today());
@@ -89,9 +89,14 @@ test.describe('player', () => {
     const log = page.getByRole('region', { name: 'Game log' }).getByRole('row');
     await expect(log).toHaveCount(3);
     const [seasons, games] = [page.getByRole('combobox', { name: 'Season' }), page.getByRole('combobox', { name: 'Games' })];
+    const loads: string[] = [];
+    page.on('request', request => { if (request.url().includes(`season=${lastSeason}`)) loads.push(request.url()); });
     await seasons.focus();
     await page.keyboard.type(lastSeason);
+    // The menu shows the choice at once, so the rest of the keys do not choose it again.
+    await expect(seasons).toHaveValue(lastSeason);
     await expect(page).toHaveURL(`/players/2544?season=${lastSeason}`);
+    expect(loads).toHaveLength(1);
     // Ten rows until asked for the rest.
     await expect(log.locator('visible=true')).toHaveCount(11);
     const more = page.getByRole('button', { name: 'Show all 14 games' });
@@ -261,10 +266,10 @@ test.describe('scores', () => {
 
   test('a day off points to the next games', async ({ page, backend }) => {
     await backend.set({ games: 'none today' });
-    for (const [path, heading] of [['/scores', 'Next games'], ['/?offseason=0', 'Next up']]) {
+    for (const path of ['/scores', '/?offseason=0']) {
       await open(page, path);
-      await expect(page.getByText('No games today.')).toBeVisible();
-      await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Last night’s scores' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Tomorrow’s games' })).toBeVisible();
       await checkPage(page);
     }
   });
@@ -274,7 +279,6 @@ test.describe('scores', () => {
     for (const path of ['/scores', '/?offseason=0']) {
       await open(page, path);
       await expect(page.getByText('The schedule for the coming days isn’t available yet.')).toBeVisible();
-      await expect(page.getByText('No games today.')).toHaveCount(0);
     }
     await open(page, `/scores?date=${addDays(today(), 1)}`);
     await expect(page.getByText('The schedule for this day isn’t available yet.')).toBeVisible();
@@ -326,14 +330,14 @@ test('stats search reads the last few days from the backend and answers question
   await open(page, '/stats-search');
   expect((await backend.requests()).map(({ path }) => path)).toContain('/v1/slates/recent');
   const answers = page.locator('ol').getByRole('listitem');
-  await expect(answers).toHaveText(['Jayson Tatum, BOS40 pts, 38 min, +15.0 vs. 25.0 avg', 'LeBron James, LAL25 pts, 35 min, −0.6 vs. 25.7 avg']);
+  await expect(answers).toHaveText(['Jayson Tatum, BOS40 pts, 38 min, +15.0 vs. 25.0 avg', 'Fixture Guard, NYK12 pts, 31 min, 0.0 vs. 12.0 avg', 'LeBron James, LAL25 pts, 35 min, −0.6 vs. 25.7 avg']);
   await checkPage(page);
   const question = page.getByLabel('Ask about this day’s games');
   await question.fill('Top scorers under 30 minutes');
   await question.press('Enter');
   await expect(answers).toHaveText(['Fixture Newcomer, BOS9 pts, 12 min']);
   await page.getByLabel('Ask about this day’s games').fill('Who had the most assists?');
-  await page.getByRole('button', { name: 'Ask' }).click();
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
   await expect(page.getByText('Try one of the sample questions about scoring, minutes, or final scores.')).toBeVisible();
   await expect(page.getByRole('row', { name: /^Fixture Reserve/ })).toContainText('Did not play');
   await page.getByRole('navigation', { name: 'Days' }).getByRole('link').nth(1).click();
@@ -418,7 +422,7 @@ test('search works with Enter alone, before or without suggestions', async ({ pa
 });
 
 test.describe('the search box', () => {
-  const button = (page: Page) => page.getByRole('banner').getByRole('button', { name: 'Search', exact: true });
+  const button = searchButton;
 
   test('is at the top of the home page, above the scores, in every season', async ({ page }) => {
     for (const [path, below] of [['/?offseason=0', 'Last night’s scores'], ['/?offseason=1', `${season} season recap`]]) {
@@ -434,6 +438,37 @@ test.describe('the search box', () => {
     await page.getByRole('option', { name: /LeBron James/ }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'LeBron James' })).toBeVisible();
     await expect(button(page)).toBeVisible();
+  });
+
+  test('types examples until it is used, and none of them is ever asked or searched for', async ({ page, backend }) => {
+    const sent = async () => (await backend.requests()).map(({ path }) => path).filter(path => /assistant|search/.test(path));
+    await open(page, '/?offseason=0');
+    const hint = page.locator('[data-hint]');
+    const first = await hint.textContent();
+    await expect(hint).not.toHaveText(first!, { timeout: 10_000 });
+    await expect(box(page)).toHaveValue('');
+    // The row under the field belongs to it.
+    await page.getByText('Ask ShAI, or search the site').click();
+    await expect(box(page)).toBeFocused();
+    await expect(hint).toHaveCount(0);
+    await box(page).press('Enter');
+    await expect(page).toHaveURL(/offseason=0$/);
+    expect(await sent()).toEqual([]);
+    await box(page).fill('how do the playoffs work');
+    await page.getByRole('button', { name: 'Ask or search' }).click();
+    await expect(page).toHaveURL(/\/ask/);
+    // What was typed is asked, once, which shows that a question would have been seen above.
+    await expect.poll(sent, { timeout: 15_000 }).toContain('/v1/assistant/turns');
+    expect((await sent()).filter(path => path.includes('assistant'))).toHaveLength(1);
+  });
+
+  test('keeps the examples still for people who asked for less motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page, '/?offseason=0');
+    const hint = page.locator('[data-hint]');
+    const first = await hint.textContent();
+    await page.waitForTimeout(3_500);
+    await expect(hint).toHaveText(first!);
   });
 
   test('opens from the header elsewhere, and gives the focus back when closed', async ({ page }) => {
@@ -483,10 +518,70 @@ test.describe('the search box', () => {
   });
 });
 
+test.describe('the search box before the page is live', () => {
+  // As on a slow connection, where the page can be read long before its scripts run.
+  test.use({ javaScriptEnabled: false });
+  test('gets the example out of the way of what is typed', async ({ page }) => {
+    await page.goto('/?offseason=0');
+    const hint = page.locator('[data-hint]');
+    await expect(hint).toBeVisible();
+    await box(page).fill('LeBron James');
+    await page.getByRole('heading', { level: 1 }).click();
+    await expect(box(page)).not.toBeFocused();
+    await expect(hint).toBeHidden();
+    await box(page).fill('');
+    await expect(hint).toBeHidden();
+    await box(page).blur();
+    await expect(hint).toBeVisible();
+  });
+});
+
+test.describe('who played best', () => {
+  const link = (page: Page) => page.getByRole('link', { name: 'Ask AI who played best' });
+
+  test('can be asked once every box score of the night is in', async ({ page, backend }) => {
+    await open(page, '/?offseason=0');
+    await expect(link(page)).toHaveAttribute('href', /^\/ask\?q=Who\+had\+the\+best\+game\+on\+/);
+    // The scores come first and the players' lines hours later.
+    await backend.set({ slates: 'one missing' });
+    await open(page, '/?offseason=0');
+    await expect(page.getByRole('link', { name: 'Show more games' })).toBeVisible();
+    await expect(link(page)).toHaveCount(0);
+  });
+
+  test('never holds up the scores', async ({ page, backend }) => {
+    await backend.set({ slates: 'held' });
+    await page.goto('/?offseason=0', { waitUntil: 'commit' });
+    await expect(page.getByRole('link', { name: /Celtics 102, Lakers 110/ })).toBeVisible();
+    await expect(link(page)).toHaveCount(0);
+    await backend.set({});
+    await expect(link(page)).toBeVisible();
+  });
+});
+
+test('a long name does not break the header', async ({ page, context, baseURL }) => {
+  await signIn(context, baseURL!, { sub: 'google:1', name: 'Bartholomew Fan', email: 'fixture@example.com', provider: 'google' });
+  for (const width of [320, 360, 390, 768, 1024]) {
+    await page.setViewportSize({ width, height: 700 });
+    await open(page, '/teams');
+    const header = page.getByRole('banner');
+    const account = header.getByRole('link', { name: 'Bartholomew' });
+    await expect(account).toBeVisible();
+    expect(await sidewaysScroll(page), `${width}`).toBeLessThanOrEqual(0);
+    const boxes = await Promise.all([header.getByRole('link', { name: 'ShAI home' }), searchButton(page), account].map(async item => (await item.boundingBox())!));
+    // One row, inside the page.
+    const middles = boxes.map(({ y, height }) => y + height / 2);
+    expect(Math.max(...middles) - Math.min(...middles), `${width}`).toBeLessThan(2);
+    expect(boxes[2].x + boxes[2].width, `${width}`).toBeLessThanOrEqual(width - 16);
+    // Only the narrowest phones have to cut it short.
+    if (width >= 390) expect(await account.locator('span').evaluate(name => name.scrollWidth - name.clientWidth), `${width}`).toBeLessThanOrEqual(0);
+  }
+});
+
 test('no page scrolls sideways on the smallest phones', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   for (const path of ['/?offseason=0', '/?offseason=1', '/scores', `/boxscore/${lastNightsGame()!.game_id}`, '/teams', '/teams/los-angeles-lakers', '/players', '/players?stat=PTS', '/players/2544', '/news', '/ask', '/ask?q=Compare+them', '/signin', '/logout', '/stats-search', '/nope']) {
     await open(page, path);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), path).toBeLessThanOrEqual(0);
+    expect(await sidewaysScroll(page), path).toBeLessThanOrEqual(0);
   }
 });

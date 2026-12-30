@@ -69,6 +69,20 @@ class MappingTest(unittest.TestCase):
         season.game("0022600002", "2026-12-26", LAKERS, CELTICS)
         self.assertEqual([row["game_id"] for row in self.table(season, "games")], ["0022600002"])
 
+    def test_postponed_game_is_not_listed_until_it_has_a_new_date(self):
+        season = SeasonFiles(self.directory)
+        season.game("0022600001", "2026-12-23", LAKERS, CELTICS)
+        season.game("0022600002", "2026-12-23", WARRIORS, SPURS)
+        season.espn("2026-12-23", LAKERS, CELTICS, start="2026-12-24T01:00Z",
+                    status="STATUS_POSTPONED")
+        season.espn("2026-12-23", WARRIORS, SPURS, start="2026-12-24T03:00Z",
+                    status="STATUS_SCHEDULED")
+        self.assertEqual([row["game_id"] for row in self.table(season, "games")], ["0022600002"])
+        # The league gives it another day, where ESPN's old entry does not count.
+        season.rows["schedule"][0]["game_date"] = "2026-12-28"
+        self.assertEqual([row["game_id"] for row in self.table(season, "games")],
+                         ["0022600001", "0022600002"])
+
     def test_live_result_fills_a_score_the_archive_lacks(self):
         season = SeasonFiles(self.directory)
         season.game("0022600001", "2026-12-23", WARRIORS, LAKERS)

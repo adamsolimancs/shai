@@ -1,4 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import SearchCombobox, { type SearchSuggestion } from "@/components/SearchCombobox";
@@ -201,7 +203,7 @@ describe("Enter before the names are here", () => {
     change(input, "wembanyama");
     enter();
     expect(push).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Search" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "Ask or search" })).toHaveAttribute("aria-busy", "true");
     await wait(0);
     answer(successfulResponse([{ ...LEBRON, id: 1641705, name: "Victor Wembanyama", url: "/players/1641705", match: "word" }]));
     await wait(0);
@@ -229,7 +231,7 @@ describe("Enter before the names are here", () => {
     answer(successfulResponse([{ ...LEBRON, name: "Joel Embiid", url: "/players/203954", match: "word" }]));
     await wait(3_000);
     expect(push).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Search" })).toHaveAttribute("aria-busy", "false");
+    expect(screen.getByRole("button", { name: "Ask or search" })).toHaveAttribute("aria-busy", "false");
   });
 
   // The names never come: the backend is asleep or says no.
@@ -309,4 +311,73 @@ it("can be on the page twice without sharing an id, and says when the chosen pag
   fireEvent.submit(screen.getAllByRole("search")[1]);
   expect(push.mock.calls).toEqual([["/teams/los-angeles-lakers"]]);
   expect(onNavigated).toHaveBeenCalledOnce();
+});
+
+describe("the typed questions", () => {
+  const hint = () => document.querySelector("[data-hint]");
+
+  it("show only in an empty field that nobody is using", async () => {
+    names({});
+    render(<SearchCombobox size="hero" assistant hints={["Who won last night?"]} />);
+    const input = screen.getByRole<HTMLInputElement>("combobox");
+    expect(hint()).toHaveTextContent("Who won last night?");
+    // Two texts would lie on top of each other.
+    expect(input.getAttribute("placeholder")?.trim()).toBe("");
+    fireEvent.focus(input);
+    expect(hint()).toBeNull();
+    expect(input).toHaveAttribute("placeholder", "Ask a question or type a name");
+    await type(input, "leb");
+    fireEvent.blur(input);
+    expect(hint()).toBeNull();
+    change(input, "");
+    expect(hint()).not.toBeNull();
+  });
+
+  it("are not in the dialog, where the field is in use from the start", () => {
+    render(<SearchCombobox size="dialog" assistant />);
+    expect(hint()).toBeNull();
+    expect(screen.getByRole("button", { name: "Search" })).toBeInTheDocument();
+  });
+});
+
+it("puts the cursor in the field when the box around it is pressed", () => {
+  render(<SearchCombobox size="hero" assistant />);
+  fireEvent.mouseDown(screen.getByText(/or search the site/i));
+  expect(screen.getByRole("combobox")).toHaveFocus();
+});
+
+describe("before the page is live", () => {
+  const box = <SearchCombobox size="hero" assistant hints={["Who won last night?"]} />;
+  const hydrate = async (early: (input: HTMLInputElement) => void) => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = renderToString(box);
+    const input = container.querySelector("input")!;
+    early(input);
+    const root = await act(async () => hydrateRoot(container, box));
+    return { input, leave: () => { act(() => root.unmount()); container.remove(); } };
+  };
+
+  it("takes over what was typed", async () => {
+    names({ lebron: [LEBRON] });
+    const { input, leave } = await hydrate((field) => { field.focus(); field.value = "lebron"; });
+    expect(input).toHaveValue("lebron");
+    expect(document.querySelector("[data-hint]")).toBeNull();
+    await wait(175);
+    expect(rows()[0]).toContain("LeBron James");
+    enter();
+    expect(push).toHaveBeenCalledWith("/players/2544");
+    leave();
+  });
+
+  it("clears the example out of the way of somebody who has only just clicked", async () => {
+    const { leave } = await hydrate((field) => field.focus());
+    expect(document.querySelector("[data-hint]")).toBeNull();
+    leave();
+  });
+
+  it("leaves the example alone when nobody has touched the field", async () => {
+    const { leave } = await hydrate(() => undefined);
+    expect(document.querySelector("[data-hint]")).toHaveTextContent("Who won last night?");
+    leave();
+  });
 });

@@ -76,8 +76,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         <ThemeScript />
         <SiteHeader />
-        <main id="content" tabIndex={-1} className="shell flex-1 pb-20 pt-6 outline-none md:pt-10">
-          {children}
+        {/* As wide as the page, so that a drawing can reach both edges and no further. */}
+        <main id="content" tabIndex={-1} className="flex-1 overflow-x-clip outline-none">
+          <div className="shell pb-20 pt-6 md:pt-10">{children}</div>
         </main>
         <SiteFooter />
       </body>

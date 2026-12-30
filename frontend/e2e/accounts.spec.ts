@@ -36,7 +36,7 @@ test.describe('signed out', () => {
   test('a profile needs a session, and one that ran out does not count', async ({ page, context, baseURL }) => {
     await open(page, '/profile');
     await expect(page).toHaveURL(/\/signin$/);
-    await signIn(context, baseURL!, undefined, -60);
+    await signIn(context, baseURL!, undefined, -86_400);
     await open(page, '/profile');
     await expect(page).toHaveURL(/\/signin$/);
     await expect(account(page)).toHaveText('Sign in');
@@ -162,7 +162,7 @@ test.describe('signed in', () => {
   });
 
   test('a session that runs out while the form is open saves nothing', async ({ page, context, baseURL, backend }) => {
-    await signIn(context, baseURL!, undefined, -60);
+    await signIn(context, baseURL!, undefined, -86_400);
     await nameField(page).fill('New Name');
     await save(page).click();
     await expect(status(page)).toHaveText('You need to sign in to update your profile.');

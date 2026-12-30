@@ -75,12 +75,17 @@ fixture backend at `http://127.0.0.1:18080` (`e2e/backend.mjs`, data in
 `e2e/fixtures.mjs`, dated relative to today). It uses its own `.next-e2e` build
 directory and a dummy key, and calls no real basketball or sign-in service.
 
+For the site it is nine in the morning in New York (`e2e/clock.mjs`), unless a test says otherwise with
+`clock.set('00:10')`. Which games are on show depends on the time of day, so without a fixed hour the results would too.
+
 Every test runs at 1440×1000 and 390×844:
 
 - `journeys.spec.ts`: the main paths through the app, search, and text contrast in both themes.
 - `states.spec.ts`: every page with a slow, empty, unavailable or rate-limited backend.
 - `pages.spec.ts`: what each page shows for old seasons, moved clubs, unusual players and
   addresses, and every control by keyboard and pointer.
+- `clock.spec.ts`: which games are on show at which hour, and what they are called in another time zone.
+- `scrollbar.spec.ts`: that nothing scrolls sideways beside a scrollbar that takes space.
 - `ask.spec.ts`: from the search box to an answer, follow-ups, stopping, every way a question can fail, and
   answers that try to smuggle in a link.
 - `accounts.spec.ts`: sign-in pages, saving a profile, and signing out. The tests start from

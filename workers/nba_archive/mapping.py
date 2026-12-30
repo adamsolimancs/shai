@@ -15,6 +15,9 @@ from .sources import EASTERN, FIRST_SEASON, season_end_year, season_label
 
 # NBA game ids start with the kind of game. Preseason (001) and All-Star (003) are left out.
 GAME_TYPES = {"002": "Regular Season", "004": "Playoffs", "005": "Play-In", "006": "NBA Cup"}
+# What ESPN says of a game that is not played on its day. It keeps saying so on that day after
+# the league has given the game a new one.
+CALLED_OFF = "('STATUS_POSTPONED', 'STATUS_CANCELED')"
 STAT_TYPES = {"regular-season": "Regular Season", "playoffs": "Playoffs"}
 BOX_STARTERS_FROM = 2018  # Older box scores do not mark who started.
 LEADER_LIMIT = 50
@@ -237,11 +240,10 @@ def map_season(year, files, *, starts=None, live=(), today=None, now=None):
         season.tables["boxscores"].fallback = frozenset({"team_totals"})
     # Still missing: results without a verified box score, and past games nobody has a result for.
     connection.execute("CREATE TABLE IF NOT EXISTS verified (game_id TEXT)")
-    season.pending = connection.execute("""
+    season.pending = connection.execute(f"""
         SELECT s.game_id, s.game_date FROM slate s ANTI JOIN verified v USING (game_id)
         WHERE s.in_archive OR s.espn_final
-          OR (s.game_date < ? AND coalesce(s.espn_status, '') NOT IN
-              ('STATUS_POSTPONED', 'STATUS_CANCELED'))
+          OR (s.game_date < ? AND coalesce(s.espn_status, '') NOT IN {CALLED_OFF})
         ORDER BY s.game_id""", [today]).fetchall()
     if "standings" in files:
         attempt(season, map_standings, connection, season)
@@ -302,8 +304,8 @@ def map_games(connection, season, files, today, now):
             attempt(season, map_names, connection, source, priority)
     connection.execute("""CREATE TABLE nicknames AS
         SELECT team_id, arg_min(name, priority) AS name FROM names GROUP BY team_id""")
-    # An unplayed game that is days old was cancelled, or is waiting for a new date.
-    season.tables["games"] = query(connection, """
+    # An unplayed game that is called off or days old was cancelled, or is waiting for a new date.
+    season.tables["games"] = query(connection, f"""
         SELECT CASE WHEN espn_final AND NOT coalesce(in_archive, false) THEN ?::TIMESTAMPTZ
                     ELSE ?::TIMESTAMPTZ END AS observed_at,
                game_id, CAST(game_date AS TEXT) AS date, start_time,
@@ -317,7 +319,8 @@ def map_games(connection, season, files, today, now):
         FROM slate
         LEFT JOIN nicknames h ON h.team_id = home_team_id
         LEFT JOIN nicknames a ON a.team_id = away_team_id
-        WHERE in_archive OR espn_final OR game_date >= ?
+        WHERE in_archive OR espn_final
+          OR (game_date >= ? AND coalesce(espn_status, '') NOT IN {CALLED_OFF})
         ORDER BY game_id""",
         [now, files["schedule"].observed_at, season.year - 1, today - timedelta(days=3)])
 

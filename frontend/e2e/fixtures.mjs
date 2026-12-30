@@ -1,6 +1,24 @@
+import { renameSync, writeFileSync } from 'node:fs';
+
 // A very small league, dated around today so the pages behave as they do in season.
 const eastern = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
-export const today = () => eastern.format(new Date());
+// A run keeps the day it began on, or everything would move on when it goes past midnight.
+export const today = () => process.env.FIXTURE_DATE ?? eastern.format(new Date());
+// The moment it is "19:30" in New York on a date, in winter or in summer.
+export const easternTime = (date, time) => {
+  const written = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', dateStyle: 'short', timeStyle: 'short' });
+  const utc = Date.parse(`${date}T${time}:00Z`);
+  const wanted = `${date.split('-').reverse().join('/')}, ${time}`;
+  return new Date([4, 5].map(hours => utc + hours * 3_600_000).find(moment => written.format(moment) === wanted));
+};
+export const setClock = moment => {
+  const file = process.env.FIXTURE_CLOCK;
+  writeFileSync(`${file}.new`, String(moment.getTime() - Date.now()));
+  // In one step, since the website may be reading it.
+  renameSync(`${file}.new`, file);
+};
+// Last night's games are over, and tonight's are far off.
+export const morning = () => easternTime(today(), '09:00');
 export const addDays = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 const label = start => `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
 const startYear = date => Number(date.slice(0, 4)) - (date.slice(5, 7) < '10' ? 1 : 0);
@@ -56,8 +74,8 @@ const line = (points, rebounds, assists, minutes, extra = {}) => ({
   field_goals_made: 8, field_goals_attempted: 17, three_point_made: 2, three_point_attempted: 5,
   free_throws_made: 4, free_throws_attempted: 4, offensive_rebounds: 1, defensive_rebounds: rebounds - 1, ...extra,
 });
-export function boxscore(id) {
-  const entry = schedule().find(candidate => candidate.game_id === id && candidate.status !== 'Scheduled');
+export function boxscore(id, isEarly = false) {
+  const entry = schedule().find(candidate => candidate.game_id === id && (isEarly || candidate.status !== 'Scheduled'));
   if (!entry) return null;
   // Games this old carry no starters, periods or advanced numbers.
   const old = id.startsWith('00205') || id.startsWith('00496');
@@ -66,9 +84,9 @@ export function boxscore(id) {
     team_city: null, score: entry[`${key}_team_score`], record: null, is_home: key === 'home', leaders: [],
   });
   const teams = [team('away'), team('home')];
-  if (id === '0020500101') {
+  if (isEarly || id === '0020500101') {
     return {
-      game_id: id, status: entry.status, game_date: `${entry.date}T00:00:00`, start_time: entry.start_time, arena: null, attendance: null, officials: ['Fixture Official', 'Second Official'],
+      game_id: id, status: entry.status, game_date: `${entry.date}T00:00:00`, start_time: entry.start_time, arena: null, attendance: null, officials: isEarly ? [] : ['Fixture Official', 'Second Official'],
       home_team: teams[1], away_team: teams[0], line_score: [], team_totals: [], starter_bench: [], traditional_players: [], advanced_players: [],
     };
   }
@@ -278,12 +296,13 @@ export function search(query) {
 const statLine = (id, name, team, minutes, points, previousGames, previousPoints) => ({
   id, name, team, minutes, points, rebounds: 5, assists: 4, steals: 1, blocks: 0, fg: [8, 17], three: [2, 5], ft: [4, 4], previousGames, previousPoints,
 });
-// 25.65 points a game going in, which rounds to 25.7.
-export const recentSlates = () => ({
+const gameId = home => schedule().find(({ date, home_team_abbreviation }) => date >= addDays(today(), -2) && home_team_abbreviation === home).game_id;
+// 25.65 points a game going in, which rounds to 25.7. A game is only here once its players' lines are.
+export const recentSlates = (isOneMissing = false) => ({
   slates: [
-    { date: addDays(today(), -1), games: [{ id: '1', away: 'Celtics', awayScore: 102, home: 'Lakers', homeScore: 110, didNotPlay: [{ id: '9', name: 'Fixture Reserve', team: 'LAL' }], players: [
+    { date: addDays(today(), -1), games: [{ id: gameId('LAL'), away: 'Celtics', awayScore: 102, home: 'Lakers', homeScore: 110, didNotPlay: [{ id: '9', name: 'Fixture Reserve', team: 'LAL' }], players: [
       statLine('2544', 'LeBron James', 'LAL', 35, 25, 20, 513), statLine('1628369', 'Jayson Tatum', 'BOS', 38, 40, 10, 250), statLine('8', 'Fixture Newcomer', 'BOS', 12, 9, 0, null),
-    ] }] },
-    { date: addDays(today(), -2), games: [{ id: '2', away: 'Nuggets', awayScore: 101, home: 'Thunder', homeScore: 120, players: [statLine('203999', 'Nikola Jokić', 'DEN', 36, 31, 25, 700)], didNotPlay: [] }] },
+    ] }, ...(isOneMissing ? [] : [{ id: gameId('MIA'), away: 'Knicks', awayScore: 121, home: 'Heat', homeScore: 118, didNotPlay: [], players: [statLine('7', 'Fixture Guard', 'NYK', 31, 12, 20, 240)] }])] },
+    { date: addDays(today(), -2), games: [{ id: gameId('OKC'), away: 'Nuggets', awayScore: 101, home: 'Thunder', homeScore: 120, players: [statLine('203999', 'Nikola Jokić', 'DEN', 36, 31, 25, 700)], didNotPlay: [] }] },
   ],
 });
