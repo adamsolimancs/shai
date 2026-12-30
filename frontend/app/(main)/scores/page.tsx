@@ -9,9 +9,9 @@ import SlateTitle from "@/components/games/SlateTitle";
 import Link from "@/components/ui/Link";
 import Section, { Note } from "@/components/ui/Section";
 import WakingUp from "@/components/ui/WakingUp";
-import { easternDate, formatDate, weekOf } from "@/lib/dates";
-import { groupByDate, type Slate } from "@/lib/games";
-import { currentSeason, getWeekGames } from "@/lib/queries";
+import { addDays, easternDate, formatDate, weekOf } from "@/lib/dates";
+import { groupByDate, hasScores, type Slate } from "@/lib/games";
+import { currentSeason, getWeekGames, SLATE_DAYS } from "@/lib/queries";
 import { slateDay } from "@/lib/slateNames";
 import { getCurrentSlates } from "@/lib/slates";
 import { isGameDate } from "@/lib/validate";
@@ -55,7 +55,10 @@ function NearestDays({ slates, date }: { slates: Slate[]; date: string }) {
 
 const counts = (slates: Slate[]) => Object.fromEntries(slates.map((slate) => [slate.date, slate.games.length]));
 
-// No date in the URL: the games on show, then the next ones and the last results before them.
+// No later schedule is loaded than this.
+const scheduleEnd = (today: string) => addDays(today, SLATE_DAYS);
+
+// No date in the URL: the games on show, then the next ones and the ones before them.
 async function CurrentScores() {
   const loaded = await getCurrentSlates();
   if (loaded.state === "down") {
@@ -72,19 +75,20 @@ async function CurrentScores() {
       <Heading title="Scores">
         <FreshnessLine freshness={freshness} />
       </Heading>
-      <DateNav date={today} selected={null} today={today} counts={counts(slates)} complete={scheduleLoaded} />
+      <DateNav now={now} selected={null} counts={counts(slates)} completeThrough={scheduleLoaded ? scheduleEnd(today) : null} />
       <div className="space-y-10">
         {current ? <Day slate={current} now={now} otherwise="Latest scores" /> : <Note>No results yet this season.</Note>}
         {next ? <Day slate={next} now={now} otherwise="Next games" /> : null}
         {scheduleLoaded ? null : <Note>The schedule for the coming days isn’t available yet.</Note>}
-        {previous ? <Day slate={previous} now={now} otherwise="Earlier scores" /> : null}
+        {previous ? <Day slate={previous} now={now} otherwise={hasScores(previous) ? "Earlier scores" : "Earlier games"} /> : null}
       </div>
     </>
   );
 }
 
 async function OneDay({ date }: { date: string }) {
-  const today = easternDate();
+  const now = new Date();
+  const today = easternDate(now);
   const title = formatDate(date, "full");
   // This week is already in the rolling slate, which can answer while the backend sleeps.
   const week = weekOf(date);
@@ -95,7 +99,7 @@ async function OneDay({ date }: { date: string }) {
     return (
       <>
         <Heading title={title} />
-        <DateNav date={date} selected={date} today={today} counts={{}} complete={false} />
+        <DateNav now={now.toISOString()} selected={date} counts={{}} completeThrough={null} />
         <WakingUp what="scores" retryAfter={loaded.state === "down" ? loaded.retryAfter : undefined} />
       </>
     );
@@ -107,7 +111,7 @@ async function OneDay({ date }: { date: string }) {
   return (
     <>
       <Heading title={title} />
-      <DateNav date={date} selected={date} today={today} counts={counts(slates)} complete={known} />
+      <DateNav now={now.toISOString()} selected={date} counts={counts(slates)} completeThrough={known ? scheduleEnd(today) : null} />
       {games.length ? (
         <GameGrid games={games} />
       ) : (

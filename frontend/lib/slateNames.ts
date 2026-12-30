@@ -1,4 +1,4 @@
-import { dayIn, formatDate, hourIn, relativeDay } from "@/lib/dates";
+import { dayIn, formatDate, hourIn, nightOf, relativeDay } from "@/lib/dates";
 import { firstAndLastTipOff, hasScores, type Slate } from "@/lib/games";
 
 // What to call a day of games. "Tonight" depends on where the visitor is, so this runs in the
@@ -17,14 +17,9 @@ export function slateDay(slate: Slate): SlateDay {
   return { date: slate.date, first: first ?? null, last: last ?? null, hasScores: hasScores(slate) };
 }
 
-// A night of basketball ends at five in the morning, not at midnight.
-const NIGHT_ENDS = 5;
 const NIGHT_STARTS = 17;
-const nightOf = (moment: Date, timeZone?: string) => dayIn(new Date(moment.getTime() - NIGHT_ENDS * 3_600_000), timeZone);
-const isNight = (moment: Date, timeZone?: string) => {
-  const hour = hourIn(moment, timeZone);
-  return hour >= NIGHT_STARTS || hour < NIGHT_ENDS;
-};
+const isPastMidnight = (moment: Date, timeZone?: string) => dayIn(moment, timeZone) !== nightOf(moment, timeZone);
+const isNight = (moment: Date, timeZone?: string) => isPastMidnight(moment, timeZone) || hourIn(moment, timeZone) >= NIGHT_STARTS;
 
 // Far from New York the games of one date can fall on two days. Before they start, the first
 // one says when to watch. After that, the last one says how recent the scores are.
@@ -43,22 +38,21 @@ export function slateDate(slate: SlateDay, now: Date, timeZone?: string): string
 export function slateTitle(slate: SlateDay, now: Date, timeZone?: string, otherwise?: string): string {
   const { hasStarted, tipOff } = decidingGame(slate, now);
   const noun = slate.hasScores ? "scores" : "games";
-  const calendarDay = dayIn(now, timeZone);
-  const isPastMidnight = calendarDay !== nightOf(now, timeZone);
-  // Past midnight, games that were on belong to the night that is ending. Games to come are
-  // on the new day, as a calendar beside them would say.
-  const day = tipOff ? nightOf(tipOff, timeZone) : slate.date;
-  switch (relativeDay(day, hasStarted ? nightOf(now, timeZone) : calendarDay)) {
+  const isLate = isPastMidnight(now, timeZone);
+  const wasByDay = tipOff !== null && !isNight(tipOff, timeZone);
+  // Past midnight, the evening's games belong to the night that is ending. Afternoon games were
+  // on yesterday, and games to come are on the new day, as a calendar beside them would say.
+  const today = hasStarted && !wasByDay ? nightOf(now, timeZone) : dayIn(now, timeZone);
+  switch (relativeDay(tipOff ? nightOf(tipOff, timeZone) : slate.date, today)) {
     case "today": {
-      const isTonight = hasStarted
-        ? isPastMidnight || (isNight(now, timeZone) && tipOff !== null && isNight(tipOff, timeZone))
-        : !isPastMidnight && tipOff !== null && isNight(tipOff, timeZone);
+      // Without a time, only the hour can tell that it was in the evening.
+      const isTonight = hasStarted ? (tipOff ? !wasByDay && isNight(now, timeZone) : isLate) : tipOff !== null && !wasByDay && !isLate;
       return `${isTonight ? "Tonight’s" : "Today’s"} ${noun}`;
     }
     case "yesterday":
       // It is past midnight, and a game that has not started is on before the morning.
       if (!hasStarted && tipOff) return `Tonight’s ${noun}`;
-      return `${tipOff && !isNight(tipOff, timeZone) ? "Yesterday’s" : "Last night’s"} ${noun}`;
+      return `${wasByDay ? "Yesterday’s" : "Last night’s"} ${noun}`;
     case "tomorrow":
       return `Tomorrow’s ${noun}`;
     default:

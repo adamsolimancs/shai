@@ -32,6 +32,8 @@ function games(params) {
     .filter(game => !(state.games === 'none today' && game.date === league.today()) && !(state.games === 'no schedule' && game.status === 'Scheduled'))
     // One of last night's results is still missing, or today's game is on at one in the afternoon.
     .map(game => (state.games === 'half in' && game.home_team_score === 110 ? { ...game, status: 'Scheduled', home_team_score: null, away_team_score: null } : game))
+    // Nothing has come in since the night before last.
+    .map(game => (state.scores === 'late' && game.date === league.addDays(league.today(), -1) ? { ...game, status: 'Scheduled', home_team_score: null, away_team_score: null } : game))
     .map(game => (state.games === 'early game' && game.date === league.today() ? { ...game, start_time: `${game.date}T18:00:00Z` } : game))
     .map(game => (state.homeScore && game.home_team_score === 110 ? { ...game, home_team_score: state.homeScore } : game))
     .reverse();
@@ -42,8 +44,8 @@ const career = params => (params.get('season_type') === 'Playoffs' ? 'playoffs' 
 // A key like "team.roster" follows "team" unless a scenario names "roster" itself.
 const ROUTES = [
   [/^\/v1\/games$/, 'games', (_, params) => games(params), []],
-  [/^\/v1\/boxscores\/(\d{10})$/, 'boxscore', ([, id]) => league.boxscore(id) ?? undefined, undefined],
-  [/^\/v1\/slates\/recent$/, 'slates', () => league.recentSlates(), { slates: [] }],
+  [/^\/v1\/boxscores\/(\d{10})$/, 'boxscore', ([, id]) => league.boxscore(id, state.boxscore === 'before the game') ?? undefined, undefined],
+  [/^\/v1\/slates\/recent$/, 'slates', () => league.recentSlates(state.slates === 'one missing'), { slates: [] }],
   [/^\/v1\/league_standings$/, 'standings', (_, params) => league.standings(params.get('season')), []],
   [/^\/v1\/teams\/stats$/, 'teamStats', (_, params) => league.teamStats(params.get('season')), []],
   [/^\/v1\/league\/leaders$/, 'leaders', (_, params) => league.leaders(params.get('stat_category'), params.get('season'), params.get('season_type'), state.leaders === 'playoffs over'), []],

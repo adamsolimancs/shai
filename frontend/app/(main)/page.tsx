@@ -18,10 +18,10 @@ import WakingUp, { RetryQuietly } from "@/components/ui/WakingUp";
 import VideoGrid from "@/components/videos/VideoGrid";
 import { assistantEnabled } from "@/lib/assistant/config";
 import { formatDate } from "@/lib/dates";
-import { hasScores } from "@/lib/games";
+import { hasScores, type Slate } from "@/lib/games";
 import { qualifierNote } from "@/lib/leaders";
 import { nbaStories } from "@/lib/news";
-import { currentSeason, getLeaders, getNews, getStandings, getVideos, LEADER_STATS } from "@/lib/queries";
+import { currentSeason, getLeaders, getNews, getRecentSlates, getStandings, getVideos, LEADER_STATS } from "@/lib/queries";
 import { askHref } from "@/lib/searchIntent";
 import { resolveSeasonalMode } from "@/lib/seasonMode";
 import { slateDay } from "@/lib/slateNames";
@@ -89,11 +89,10 @@ async function Scoreboard() {
         {current ? <GameGrid games={current.games} /> : <Note>No results yet this season.</Note>}
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
           <Link href="/scores" className="button">Show more games</Link>
-          {current && hasScores(current) && assistantEnabled() ? (
-            <Link href={askHref(`Who had the best game on ${formatDate(current.date, "monthDay")}?`)} className="link tap inline-flex items-center gap-1.5 text-sm">
-              <AskIcon className="size-4.5" />
-              Ask AI who played best
-            </Link>
+          {current && assistantEnabled() ? (
+            <Suspense fallback={null}>
+              <AskWhoPlayedBest slate={current} />
+            </Suspense>
           ) : null}
         </div>
       </Section>
@@ -107,8 +106,24 @@ async function Scoreboard() {
   );
 }
 
+// The final scores come in hours before the players' lines, and without all of those the
+// answer would be wrong or missing.
+async function AskWhoPlayedBest({ slate }: { slate: Slate }) {
+  const played = slate.games.filter((game) => game.phase === "final");
+  if (!played.length) return null;
+  const { slates } = dataOr(await getRecentSlates(), { slates: [] });
+  const withPlayers = new Set(slates.find(({ date }) => date === slate.date)?.games.map(({ id }) => id));
+  if (!played.every(({ id }) => withPlayers.has(id))) return null;
+  return (
+    <Link href={askHref(`Who had the best game on ${formatDate(slate.date, "monthDay")}?`)} className="link tap inline-flex items-center gap-1.5 text-sm">
+      <AskIcon className="size-4.5" />
+      Ask AI who played best
+    </Link>
+  );
+}
+
 // What comes next. Once the games above are the ones still to be played, their schedule is
-// already on the page, and the last scores take this place instead.
+// already on the page, and the games before them take this place instead.
 function OtherGames({ slates: { current, next, previous, now, scheduleLoaded } }: { slates: CurrentSlates }) {
   const other = current && !hasScores(current) && previous ? previous : next;
   if (!other) {
@@ -119,8 +134,9 @@ function OtherGames({ slates: { current, next, previous, now, scheduleLoaded } }
     );
   }
   const day = slateDay(other);
+  const otherwise = other === next ? "Next games" : hasScores(other) ? "Latest scores" : "Earlier games";
   return (
-    <Section title={<SlateTitle slate={day} now={now} otherwise={other === next ? "Next games" : "Latest scores"} />} aside={<SlateDate slate={day} now={now} />}>
+    <Section title={<SlateTitle slate={day} now={now} otherwise={otherwise} />} aside={<SlateDate slate={day} now={now} />}>
       <TipOffList games={other.games} />
     </Section>
   );

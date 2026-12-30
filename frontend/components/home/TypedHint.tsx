@@ -15,12 +15,14 @@ const shuffled = (hints: string[]) => hints.map((hint) => ({ hint, at: Math.rand
 // Types one example after another over an empty field. The first is whole from the start: it is
 // what the server sends, and all that people who asked for less motion see.
 export default function TypedHint({ hints, className }: { hints: string[]; className?: string }) {
-  const [text, setText] = useState(hints[0]);
+  // A refresh of the page sends the same examples in a new list, which must not start this over.
+  const [examples] = useState(hints);
+  const [text, setText] = useState(examples[0]);
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     // A different order on every visit, or few people would see the last ones.
-    const order = [hints[0], ...shuffled(hints.slice(1))];
+    const order = [examples[0], ...shuffled(examples.slice(1))];
     let turn = 0;
     let length = order[0].length;
     let isErasing = true;
@@ -42,7 +44,7 @@ export default function TypedHint({ hints, className }: { hints: string[]; class
       timer = window.setTimeout(step, wait);
     }
     return () => window.clearTimeout(timer);
-  }, [hints]);
+  }, [examples]);
 
   return (
     <span aria-hidden="true" className={cn("pointer-events-none flex items-center overflow-hidden whitespace-pre text-muted", className)}>

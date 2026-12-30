@@ -1,12 +1,16 @@
 import { expect, test as base, type BrowserContext, type Page } from '@playwright/test';
 import { encode } from 'next-auth/jwt';
 
+import { easternTime, morning, setClock, today } from './fixtures.mjs';
+
 type State = Record<string, string | number>;
 type Recorded = { method: string; path: string; query: string; body: unknown; visitor: string | null; shared: string | null };
 type Fixtures = {
   backendUrl: string;
   openaiUrl: string;
   backend: { set: (state: State) => Promise<void>; requests: () => Promise<Recorded[]> };
+  // What time it is in New York, for the website and for the browser. Nine in the morning until set.
+  clock: { set: (time: string, date?: string) => Promise<void> };
   // The stand-in for OpenAI's API. Its scenarios are listed in e2e/openai.mjs.
   openai: { set: (state: State) => Promise<void>; requests: () => Promise<{ question: string; model: string; messages: number; looked: boolean }[]> };
 };
@@ -20,6 +24,16 @@ export const test = base.extend<Fixtures>({
       set: async state => { await request.post(`${backendUrl}/__scenario`, { data: state }); },
       requests: async () => (await request.get(`${backendUrl}/__requests`)).json(),
     });
+  },
+  clock: async ({ page }, provide) => {
+    await provide({
+      set: async (time, date = today()) => {
+        const moment = easternTime(date, time);
+        setClock(moment);
+        await page.clock.setFixedTime(moment);
+      },
+    });
+    setClock(morning());
   },
   openaiUrl: ['http://127.0.0.1:18081', { option: true }],
   openai: async ({ request, openaiUrl }, provide) => {
@@ -76,12 +90,15 @@ export async function signIn(context: BrowserContext, baseURL: string, token: Re
   await context.addCookies([{ name, value, url: baseURL, httpOnly: true, sameSite: 'Lax' }]);
 }
 
+// How far the page scrolls sideways. A scrollbar that takes space makes the page narrower than the window.
+export const sidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
 // Things that are wrong on any page.
 export async function checkPage(page: Page) {
   await expect(page).toHaveTitle(/ShAI/);
   await expect(page.locator('h1')).toHaveCount(1);
   await expect(page.locator('main')).not.toContainText(/undefined|\bNaN\b|\bnull\b|\[object/);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   // The data's licence asks for this wherever the data is shown.
   const footer = page.getByRole('contentinfo');
   await expect(footer).toContainText('Data: SportsDataverse (sportsdataverse.org), CC BY 4.0, adapted by ShAI');

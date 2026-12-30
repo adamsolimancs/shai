@@ -162,6 +162,26 @@ describe("games", () => {
     expect(played[0]).not.toHaveProperty("tip_off");
   });
 
+  it("does not leave a team's game out while its result is awaited", async () => {
+    services.backend("/v1/league_standings", () => envelope([]));
+    services.backend("/v1/games", () => envelope([
+      game("0022600429", "2026-12-23", { status: "Final", away_team_score: 127, home_team_score: 114 }),
+      game("0022600010", "2026-12-25", { status: "Scheduled", start_time: "2026-12-25T16:00:00Z" }),
+      game("0022600020", "2026-12-26", { status: "Scheduled", start_time: "2026-12-27T00:30:00Z" }),
+    ]));
+    const { last_games, next_games } = await run("get_team", { team: "Knicks", include: ["games"] });
+    expect(last_games.map((entry: { date: string }) => entry.date)).toEqual(["2026-12-25", "2026-12-23"]);
+    expect(last_games[0].status).toBe("Started or over, but the result is not in yet");
+    expect(next_games.map((entry: { date: string }) => entry.date)).toEqual(["2026-12-26"]);
+  });
+
+  it("does not give a moved game the tip-off time of its old date", async () => {
+    services.backend("/v1/games", () => envelope([game("0022600020", "2026-12-26", { status: "Scheduled", start_time: "2026-12-20T00:30:00Z" })]));
+    const [moved] = (await run("get_games", { date: "2026-12-26" })).games;
+    expect(moved).toMatchObject({ date: "2026-12-26", status: "Not played yet" });
+    expect(moved).not.toHaveProperty("tip_off");
+  });
+
   it("refuses dates it has no games for", async () => {
     expect(await problem("get_games", { date: "2031-01-01" })).toMatch(/outside it/);
     expect(await problem("get_games", { date: "2026-02-30" })).toMatch(/not valid/);

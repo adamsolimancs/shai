@@ -38,6 +38,24 @@ describe("getCurrentSlates", () => {
     expect(await getCurrentSlates()).toMatchObject({ current: { date: "2026-12-26" }, next: { date: "2026-12-27" }, previous: { date: "2026-12-25" } });
   });
 
+  it("keeps last night's games on the page when today's take over before their scores are in", async () => {
+    queries.getRollingSlate.mockResolvedValue(ok([
+      game("0", "2026-12-23", "Final", [99, 98]),
+      { ...game("1", "2026-12-25", "Scheduled"), start_time: "2026-12-26T01:00:00Z" },
+      { ...game("2", "2026-12-26", "Scheduled"), start_time: "2026-12-26T17:00:00Z" },
+    ]));
+    // Five past six, with a game at noon. The first import of the day is at 6:17.
+    vi.setSystemTime(new Date("2026-12-26T11:05:00Z"));
+    expect(await getCurrentSlates()).toMatchObject({ current: { date: "2026-12-26" }, next: null, previous: { date: "2026-12-25" } });
+  });
+
+  it("has today's games as the next ones before the first day of a season takes over", async () => {
+    queries.getRollingSlate.mockResolvedValue(ok([{ ...game("1", "2026-12-24", "Scheduled"), start_time: "2026-12-25T03:00:00Z" }]));
+    queries.getLatestGames.mockResolvedValue(ok([]));
+    vi.setSystemTime(new Date("2026-12-24T15:00:00Z"));
+    expect(await getCurrentSlates()).toMatchObject({ current: null, next: { date: "2026-12-24" } });
+  });
+
   it("looks further back when nothing finished in two weeks, and keeps the schedule it had", async () => {
     queries.getRollingSlate.mockResolvedValue(ok([game("2", "2026-12-25", "Scheduled")]));
     queries.getLatestGames.mockResolvedValue(ok([game("1", "2026-12-01", "Final", [99, 98])]));

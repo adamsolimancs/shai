@@ -27,6 +27,21 @@ export const hourIn = (value: Date, timeZone?: string): number =>
 
 export const easternHour = (value: Date = new Date()): number => hourIn(value, LEAGUE_TIME_ZONE);
 
+// A night of basketball ends at five in the morning, not at midnight.
+const NIGHT_ENDS = 5;
+export const nightOf = (moment: Date, timeZone?: string): string => dayIn(new Date(moment.getTime() - NIGHT_ENDS * 3_600_000), timeZone);
+
+// The league's date for the games a visitor has "today". That is the date where they are,
+// except in Asia and Oceania, where an evening in New York is already the next morning.
+export function leagueToday(now: Date, timeZone?: string): string {
+  const day = dayIn(now, timeZone);
+  const evening = new Date(`${day}T23:30:00Z`);
+  return nightOf(evening, timeZone) === day ? day : addDays(day, -1);
+}
+
+// The same for "tonight", which past midnight is still the night that is ending.
+export const leagueTonight = (now: Date, timeZone?: string): string => leagueToday(new Date(now.getTime() - NIGHT_ENDS * 3_600_000), timeZone);
+
 // When a game starts, or null when that is not known. Some sources send a midnight
 // placeholder. A real tip-off falls on the game's own day.
 export function tipOff(start: string | null | undefined, date: string): Date | null {

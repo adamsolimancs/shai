@@ -20,7 +20,7 @@ export default function Hero() {
         </h1>
         {assistant ? (
           <p className="mx-auto mt-3 max-w-xl text-balance text-muted sm:mt-4 sm:text-lg">
-            ShAI is an AI that looks up the real numbers for you, from last night’s box scores back to 1946.
+            ShAI is an AI that looks up the real numbers for you: box&nbsp;scores, this season’s stats and league history back to 1946.
           </p>
         ) : null}
         <SearchCombobox size="hero" assistant={assistant} hints={assistant ? QUESTION_HINTS : NAME_HINTS} className="mt-6 text-left sm:mt-8" />

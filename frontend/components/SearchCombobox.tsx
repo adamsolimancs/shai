@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import AskIcon from "@/components/ask/AskIcon";
 import TypedHint from "@/components/home/TypedHint";
@@ -116,6 +116,16 @@ export default function SearchCombobox({ size, assistant, hints, onNavigated, cl
     if (wasPending.current && !isPending) onNavigated?.();
     wasPending.current = isPending;
   }, [isPending, onNavigated]);
+
+  // The field can be typed in before this code has loaded. It takes over from there.
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (input?.value) setQuery(input.value);
+    if (input && input === document.activeElement) {
+      setIsFocused(true);
+      setIsOpen(true);
+    }
+  }, []);
 
   const reading = readSearch(query);
   const { matches, earlier, settle } = useNameMatches(reading.name);
@@ -272,7 +282,8 @@ export default function SearchCombobox({ size, assistant, hints, onNavigated, cl
           autoCorrect="off"
           spellCheck={false}
           maxLength={CHAT_LIMITS.userChars}
-          placeholder={showsHint ? "" : isHero && assistant ? "Ask a question or type a name" : label}
+          // A space counts as a placeholder, which is how the styles know that the field is empty.
+          placeholder={showsHint ? " " : isHero && assistant ? "Ask a question or type a name" : label}
           value={query}
           onFocus={() => {
             setIsFocused(true);
@@ -292,10 +303,13 @@ export default function SearchCombobox({ size, assistant, hints, onNavigated, cl
           onCompositionEnd={() => setIsComposing(false)}
           onKeyDown={handleKeyDown}
           // Never under 16px: iOS zooms the page into any smaller field.
-          className={cn("field text-base", FIELD[size])}
+          className={cn("field peer text-base", FIELD[size])}
         />
         {showsCompletion && completion ? <Completion typed={query} rest={completion.rest} className={FIELD[size]} /> : null}
-        {showsHint && hints ? <TypedHint hints={hints} className={cn("absolute inset-0", FIELD[size])} /> : null}
+        {/* The styles take it out of the way as well, for as long as this code has not loaded. */}
+        {showsHint && hints ? (
+          <TypedHint hints={hints} className={cn("absolute inset-0 peer-not-placeholder-shown:hidden peer-focus:hidden", FIELD[size])} />
+        ) : null}
       </div>
       {isHero ? (
         <div className="flex items-center gap-2 pb-2.5 pl-5 pr-2.5 text-sm text-muted sm:pb-3 sm:pl-6 sm:pr-3">

@@ -13,7 +13,7 @@ it("links each question to its answer", () => {
 });
 
 it("only shows questions the search box would also send to an answer", () => {
-  for (const question of [...QUESTIONS, ...QUESTION_HINTS]) expect([question, choose(readSearch(question, "2026-12-25"), []).kind]).toEqual([question, "ask"]);
+  for (const question of [...QUESTIONS, ...QUESTION_HINTS]) expect([question, choose(readSearch(question, new Date("2026-12-25T17:00:00Z")), []).kind]).toEqual([question, "ask"]);
 });
 
 it("types something other than what the buttons already say, short enough for a phone", () => {

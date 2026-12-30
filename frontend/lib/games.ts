@@ -138,13 +138,14 @@ export function groupByDate(games: Game[], now = new Date()): Slate[] {
     .map(([date, entries]) => ({ date, games: [...entries.values()].sort(byTipOff) }));
 }
 
-const isDone = (game: GameView) => game.phase === "final" || game.phase === "off";
+// It is on or over, whether or not its score is in.
+export const hasTippedOff = (game: GameView) => game.phase !== "scheduled" && game.phase !== "off";
 
-// The newest day that is completely finished. A day with one result in and others still
-// missing is a half-loaded slate, not "last night"; it only counts if nothing better exists.
-export function latestFinishedSlate(slates: Slate[], today = easternDate()): Slate | null {
-  const withResults = slates.filter((slate) => slate.date <= today && slate.games.some((game) => game.phase === "final"));
-  return withResults.findLast((slate) => slate.games.every(isDone)) ?? withResults.at(-1) ?? null;
+const isCalledOff = (slate: Slate) => slate.games.every((game) => game.phase === "off");
+
+// The newest day with a result, also when others of that day are still missing.
+export function latestResults(slates: Slate[]): Slate | null {
+  return slates.findLast((slate) => slate.games.some((game) => game.phase === "final")) ?? null;
 }
 
 // A day of games stays up until this long before the first tip-off of the next one, so it
@@ -153,15 +154,16 @@ const TAKEOVER_HOURS = 6;
 // When no tip-off time is known, the day takes over at this hour in New York.
 const MORNING_HOUR = 6;
 
-const tipOffs = (slate: Slate) => slate.games.flatMap((game) => tipOff(game.startTime, game.date) ?? []);
-
+// Of the games that go ahead.
 export function firstAndLastTipOff(slate: Slate): [Date, Date] | null {
-  const times = tipOffs(slate).sort((a, b) => a.getTime() - b.getTime());
+  const times = slate.games
+    .flatMap((game) => (game.phase === "off" ? [] : (tipOff(game.startTime, game.date) ?? [])))
+    .sort((a, b) => a.getTime() - b.getTime());
   return times.length ? [times[0], times.at(-1)!] : null;
 }
 
 function hasTakenOver(slate: Slate, now: Date): boolean {
-  if (slate.games.every((game) => game.phase === "off")) return false;
+  if (isCalledOff(slate)) return false;
   const [first] = firstAndLastTipOff(slate) ?? [];
   if (first) return now.getTime() >= first.getTime() - TAKEOVER_HOURS * 3_600_000;
   const today = easternDate(now);
@@ -176,8 +178,10 @@ export function currentSlate(slates: Slate[], now = new Date()): Slate | null {
 
 export const hasScores = (slate: Slate) => slate.games.some((game) => game.hasScore);
 
-export function previousResults(slates: Slate[], before: string): Slate | null {
-  return slates.findLast((slate) => slate.date < before && hasScores(slate)) ?? null;
+// With or without its scores: a day can be taken over before its results are in, and people
+// are looking for exactly those games.
+export function previousSlate(slates: Slate[], before: string): Slate | null {
+  return slates.findLast((slate) => slate.date < before && !isCalledOff(slate)) ?? null;
 }
 
 export function nextSlate(slates: Slate[], after: string): Slate | null {
@@ -190,5 +194,5 @@ export function overdueGames(slates: Slate[], today: string, hour: number): numb
   const cutoff = hour >= 12 ? today : addDays(today, -1);
   return slates
     .filter((slate) => slate.date < cutoff)
-    .reduce((count, slate) => count + slate.games.filter((game) => game.phase !== "final" && game.phase !== "off").length, 0);
+    .reduce((count, slate) => count + slate.games.filter((game) => game.phase === "awaiting").length, 0);
 }

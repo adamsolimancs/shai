@@ -28,7 +28,7 @@ export default function AccountMenu() {
   }, [onAccountPage]);
 
   return (
-    <Link href={name ? "/profile" : "/signin"} className="button ml-1 min-w-20 max-w-32 shrink-0 max-sm:px-3 md:ml-2">
+    <Link href={name ? "/profile" : "/signin"} className="button ml-1 min-w-20 max-w-32 max-sm:px-3 md:ml-2">
       <span className="truncate">{name ?? "Sign in"}</span>
     </Link>
   );

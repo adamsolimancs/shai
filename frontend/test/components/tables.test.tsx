@@ -16,11 +16,12 @@ const cells = (row: HTMLElement) => within(row).getAllByRole("cell").map((cell) 
 const heads = () => screen.getAllByRole("columnheader").map((head) => head.textContent);
 
 const LAKERS = 1610612747;
+const NOW = new Date("2026-12-24T17:00:00Z");
 const game = (extra: Partial<Game> = {}) => toGameView({
   game_id: "0022600422", date: "2026-12-23", status: "Final", start_time: "2026-12-24T00:30:00Z",
   away_team_id: 1610612738, away_team_name: "Celtics", away_team_abbreviation: "BOS", away_team_score: 102,
   home_team_id: LAKERS, home_team_name: "Lakers", home_team_abbreviation: "LAL", home_team_score: 110, ...extra,
-} as Game);
+} as Game, NOW);
 
 describe("a box score", () => {
   const player = (id: number, name: string, extra: Partial<BoxPlayer> = {}) =>

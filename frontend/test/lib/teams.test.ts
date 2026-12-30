@@ -34,6 +34,14 @@ describe("the followed team", () => {
     expect(brief([], games, new Date("2026-12-24T23:31:00Z"))?.next?.date).toBe("2026-12-26");
   });
 
+  it("says so while a result is awaited, and stops once a newer one is in", () => {
+    const evening = new Date("2026-12-24T23:31:00Z");
+    const games = [game("1", "2026-12-23", 114, 127), game("2", "2026-12-24", null, null), game("3", "2026-12-26", null, null)];
+    expect(brief([], games, new Date("2026-12-24T17:00:00Z"))).not.toHaveProperty("awaiting");
+    expect(brief([], games, evening)).toMatchObject({ last: { gameId: "1" }, awaiting: { date: "2026-12-24", text: "vs Jazz" }, next: { date: "2026-12-26" } });
+    expect(brief([], [game("0", "2026-12-21", null, null), games[0]], evening)).not.toHaveProperty("awaiting");
+  });
+
   it("still names the team when nothing else is known", () => {
     expect(brief([], [])).toEqual({ id: KNICKS });
   });

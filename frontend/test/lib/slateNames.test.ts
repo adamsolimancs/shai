@@ -25,6 +25,10 @@ describe("a day of games is named from where the visitor is", () => {
     ["today while the first games are on in the afternoon", { ...christmas, hasScores: false }, "2026-12-25T17:30:00Z", NEW_YORK, "Today’s games"],
     ["a date when it is further off", evening, "2026-12-25T20:00:00Z", NEW_YORK, "Games on Sun, Dec 27"],
     ["yesterday when the last game was in the afternoon", matinee, "2026-12-28T15:00:00Z", NEW_YORK, "Yesterday’s scores"],
+    // The night of the next ones is not over yet, but the game was in the afternoon.
+    ["yesterday when the last game was in the afternoon and it is past midnight", matinee, "2026-12-28T05:30:00Z", NEW_YORK, "Yesterday’s scores"],
+    ["today in the evening, when the last game was in the afternoon", matinee, "2026-12-28T01:00:00Z", NEW_YORK, "Today’s scores"],
+    ["tonight past midnight when no tip-off time is known", { ...matinee, first: null, last: null }, "2026-12-28T05:30:00Z", NEW_YORK, "Tonight’s scores"],
     // It is ten past midnight in New York in the next three.
     ["the same evening in Los Angeles", christmas, "2026-12-26T05:10:00Z", "America/Los_Angeles", "Tonight’s scores"],
     ["the night before in London", christmas, "2026-12-26T05:10:00Z", "Europe/London", "Last night’s scores"],

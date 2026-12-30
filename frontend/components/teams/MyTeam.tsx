@@ -15,6 +15,8 @@ export type TeamBrief = {
   place?: string;
   streak?: string;
   last?: { gameId: string; date: string; text: string; won: boolean };
+  // Its newest game, once that has started and until its score is in.
+  awaiting?: { date: string; text: string };
   next?: { date: string; start: string | null; text: string };
 };
 
@@ -93,6 +95,12 @@ export default function MyTeam({ briefs }: { briefs: TeamBrief[] }) {
             <dd>
               <Link href={`/boxscore/${brief.last.gameId}`} className="link">{brief.last.text}</Link>, {formatDate(brief.last.date, "short")}
             </dd>
+          </>
+        ) : null}
+        {brief?.awaiting ? (
+          <>
+            <dt className="text-muted">Awaiting score</dt>
+            <dd>{brief.awaiting.text}, {formatDate(brief.awaiting.date, "short")}</dd>
           </>
         ) : null}
         {brief?.next ? (

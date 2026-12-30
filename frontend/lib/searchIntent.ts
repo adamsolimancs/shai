@@ -1,4 +1,4 @@
-import { addDays, daysBetween, easternDate, formatDate } from "@/lib/dates";
+import { addDays, daysBetween, formatDate, leagueToday, leagueTonight } from "@/lib/dates";
 import { seasonForGameDate } from "@/lib/seasons";
 import { teamById, teamFromSlug, teamFullName, teamHref, TEAMS } from "@/lib/teams";
 import type { NameMatch } from "@/lib/types";
@@ -116,12 +116,17 @@ const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "frida
 
 const isoDate = (year: number, month: number, day: number) => [year, ...[month, day].map((part) => String(part).padStart(2, "0"))].join("-");
 
+// The league's dates for "today" and "tonight". Past midnight they are two different days, and
+// the scores page calls the games of the night that is ending "tonight's" too.
+type Days = { today: string; tonight: string };
+
 // The day these words name, or null when they say anything else.
-function readDay(typed: string[], today: string, ahead: boolean): string | null {
+function readDay(typed: string[], { today, tonight }: Days, ahead: boolean): string | null {
   // Its own day in the league. Dionte Christmas is still found by his full name.
   const words = typed[0] === "christmas" ? ["dec", "25", ...typed.slice(typed[1] === "day" ? 2 : 1)] : typed;
   const said = words.join(" ").replace(/(day|night)s$/, "$1");
-  if (said === "today" || said === "tonight") return today;
+  if (said === "today") return today;
+  if (said === "tonight") return tonight;
   if (said === "yesterday" || said === "last night") return addDays(today, -1);
   if (said === "tomorrow") return addDays(today, 1);
 
@@ -149,7 +154,7 @@ function readDay(typed: string[], today: string, ahead: boolean): string | null 
   return ahead ? candidates.toSorted((a, b) => distance(a) - distance(b))[0] : candidates.find((date) => date <= today)!;
 }
 
-function readPlace(all: string[], today: string): Place | null {
+function readPlace(all: string[], days: Days): Place | null {
   const words = all.filter((word) => !/^(the|nba|latest|page)$/.test(word));
   const said = words.join(" ");
   const section = SECTIONS.get(said);
@@ -162,9 +167,9 @@ function readPlace(all: string[], today: string): Place | null {
   if (!words.some((word) => SCORES.has(word))) return null;
   const day = words.filter((word) => !SCORES.has(word) && !/^(box|for|from|on|of|all)$/.test(word));
   if (!day.length) return PLACES.scores;
-  const date = readDay(day, today, words.some((word) => AHEAD.has(word)));
-  if (!date || !isGameDate(date, seasonForGameDate(today))) return null;
-  const sameYear = date.slice(0, 4) === today.slice(0, 4);
+  const date = readDay(day, days, words.some((word) => AHEAD.has(word)));
+  if (!date || !isGameDate(date, seasonForGameDate(days.today))) return null;
+  const sameYear = date.slice(0, 4) === days.today.slice(0, 4);
   return { href: `/scores?date=${date}`, label: `Scores for ${formatDate(date, sameYear ? "weekdayShort" : "medium")}` };
 }
 
@@ -200,7 +205,8 @@ function splitWish(request: string): { name: string; wishes: Wish[] } | null {
   return null;
 }
 
-export function readSearch(typed: string, today = easternDate()): Reading {
+// Without a time zone, "today" is the visitor's own.
+export function readSearch(typed: string, now = new Date(), timeZone?: string): Reading {
   const text = /[\p{L}\p{N}]/u.test(typed) ? typed.trim().replace(/\s+/g, " ") : "";
   const reading: Reading = { text, name: "", wishes: [], place: null, isQuestion: false };
   if (!text) return reading;
@@ -208,7 +214,7 @@ export function readSearch(typed: string, today = easternDate()): Reading {
   const request = text.replace(LEAD_IN, "").replace(TRAILER, "");
   const words = wordsOf(request);
   const marked = isMarked(text);
-  const place = marked ? null : readPlace(words, today);
+  const place = marked ? null : readPlace(words, { today: leagueToday(now, timeZone), tonight: leagueTonight(now, timeZone) });
   if (place) return { ...reading, place };
 
   const split = marked || OPENERS.has(words[0]) ? null : splitWish(request);

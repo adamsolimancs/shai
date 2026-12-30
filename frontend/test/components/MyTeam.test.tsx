@@ -34,6 +34,12 @@ describe("MyTeam", () => {
     expect(screen.queryByText("Streak")).not.toBeInTheDocument();
   });
 
+  it("does not lose a game between its tip-off and its score", () => {
+    render(<MyTeam briefs={[{ ...briefs[0], awaiting: { date: "2026-12-24", text: "vs Jazz" } }]} />);
+    pick(LAKERS);
+    expect(screen.getByText("Awaiting score").nextElementSibling).toHaveTextContent("vs Jazz, Dec 24");
+  });
+
   it("keeps two open tabs in step", () => {
     render(<MyTeam briefs={briefs} />);
     act(() => {

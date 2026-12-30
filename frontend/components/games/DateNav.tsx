@@ -1,17 +1,19 @@
+"use client";
+
 import DatePicker from "@/components/games/DatePicker";
 import Link from "@/components/ui/Link";
-import { addDays, formatDate, weekOf } from "@/lib/dates";
+import { addDays, formatDate, leagueToday, weekOf } from "@/lib/dates";
+import { useVisitorsZone } from "@/lib/useVisitorsZone";
 
 type DateNavProps = {
-  // The day the week is built around.
-  date: string;
+  // When the server put the page together. Which day is "today" depends on where the visitor is.
+  now: string;
   // The day being shown, or null on the plain /scores page.
   selected: string | null;
-  today: string;
   // Games per day.
   counts: Record<string, number>;
-  // Whether a day with no entry really has no games.
-  complete: boolean;
+  // The last day of which it is known that having no entry means having no games.
+  completeThrough: string | null;
 };
 
 const hrefFor = (date: string) => `/scores?date=${date}`;
@@ -24,7 +26,8 @@ function Arrow({ direction }: { direction: "left" | "right" }) {
   );
 }
 
-export default function DateNav({ date, selected, today, counts, complete }: DateNavProps) {
+export default function DateNav({ now, selected, counts, completeThrough }: DateNavProps) {
+  const today = useVisitorsZone((timeZone) => leagueToday(new Date(now), timeZone));
   const step = selected ?? today;
   const arrow = "button size-11 shrink-0 px-0";
   return (
@@ -33,9 +36,9 @@ export default function DateNav({ date, selected, today, counts, complete }: Dat
         <Arrow direction="left" />
       </Link>
       <ol className="order-last grid w-full grid-cols-7 overflow-hidden rounded-xl border border-line bg-surface sm:order-none sm:w-auto sm:flex-1">
-        {weekOf(date).map((day) => {
+        {weekOf(step).map((day) => {
           const count = counts[day] ?? 0;
-          const label = count ? `${count} ${count === 1 ? "game" : "games"}` : complete && day <= addDays(today, 7) ? "None" : "";
+          const label = count ? `${count} ${count === 1 ? "game" : "games"}` : completeThrough && day <= completeThrough ? "None" : "";
           return (
             <li key={day} className="border-l border-line first:border-l-0">
               <Link

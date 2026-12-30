@@ -14,7 +14,7 @@ import WakingUp, { RetryQuietly } from "@/components/ui/WakingUp";
 import { compactYears } from "@/lib/awards";
 import { easternDate } from "@/lib/dates";
 import { gamesBack, ordinal, plural, thousands } from "@/lib/format";
-import { groupByDate, type GameView } from "@/lib/games";
+import { groupByDate, hasTippedOff, type GameView } from "@/lib/games";
 import { storiesAboutTeam } from "@/lib/news";
 import { currentSeason, getRoster, getStandings, getTeamDetails, getTeamGames, getTeamHistory } from "@/lib/queries";
 import { pickSeason, seasonsThrough } from "@/lib/seasons";
@@ -146,7 +146,7 @@ async function Season({ team, season, isCurrent }: { team: Franchise; season: st
     );
   }
 
-  const played = schedule.filter((game) => game.phase === "final");
+  const played = schedule.filter(hasTippedOff);
   const upcoming = schedule.filter((game) => game.phase === "scheduled" && game.date >= today);
   return (
     <div className="grid gap-x-10 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem]">

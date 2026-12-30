@@ -1,4 +1,16 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { defineConfig } from '@playwright/test';
+
+import { morning, setClock, today } from './e2e/fixtures.mjs';
+
+// Set once, by the process that starts the servers and the tests. They all inherit it.
+if (!process.env.FIXTURE_CLOCK) {
+  process.env.FIXTURE_DATE = today();
+  process.env.FIXTURE_CLOCK = join(tmpdir(), `shai-e2e-clock-${process.pid}`);
+  setClock(morning());
+}
 
 export default defineConfig({
   testDir: './e2e',
@@ -19,7 +31,7 @@ export default defineConfig({
     {
       command: 'npm run dev -- --hostname 127.0.0.1 --port 3100',
       url: 'http://127.0.0.1:3100/scores', reuseExistingServer: false, timeout: 120_000,
-      env: { NODE_OPTIONS: '--import=./e2e/morning.mjs', HOOPR_POC_ENABLED: 'true', NEXT_DIST_DIR: '.next-e2e', BACKEND_API_BASE_URL: 'http://127.0.0.1:18080', BACKEND_API_KEY: 'fixture-key', STATS_DEV_CACHE_SECONDS: '0', AUTH_SECRET: 'fixture-only-auth-secret', AUTH_TRUST_HOST: 'true', GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '', OPENAI_API_KEY: 'fixture-openai-key', OPENAI_BASE_URL: 'http://127.0.0.1:18081/v1', ASSISTANT_MODEL: '', ASSISTANT_HARD_MODEL: '', VERCEL: '', TRUSTED_CLIENT_IP_HEADER: 'x-fixture-client-ip' },
+      env: { NODE_OPTIONS: '--import=./e2e/clock.mjs', HOOPR_POC_ENABLED: 'true', NEXT_DIST_DIR: '.next-e2e', BACKEND_API_BASE_URL: 'http://127.0.0.1:18080', BACKEND_API_KEY: 'fixture-key', STATS_DEV_CACHE_SECONDS: '0', AUTH_SECRET: 'fixture-only-auth-secret', AUTH_TRUST_HOST: 'true', GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '', OPENAI_API_KEY: 'fixture-openai-key', OPENAI_BASE_URL: 'http://127.0.0.1:18081/v1', ASSISTANT_MODEL: '', ASSISTANT_HARD_MODEL: '', VERCEL: '', TRUSTED_CLIENT_IP_HEADER: 'x-fixture-client-ip' },
     },
   ],
 });

@@ -5,7 +5,7 @@ import type { NameMatch } from "@/lib/types";
 
 import found from "./searchMatches.json";
 
-const TODAY = "2026-12-25"; // A Friday.
+const NOW = new Date("2026-12-25T17:00:00Z"); // A Friday, at noon in New York.
 
 // What the real backend answered for each of these names, trimmed to six rows.
 const MATCHES = found as unknown as Record<string, NameMatch[]>;
@@ -21,7 +21,7 @@ function goesTo(choice: Choice): string | null {
   return choice.kind === "place" ? choice.place.href : choice.kind === "ask" ? "ask" : choice.kind === "wait" ? "wait" : null;
 }
 const enter = (text: string) => {
-  const reading = readSearch(text, TODAY);
+  const reading = readSearch(text, NOW);
   return goesTo(choose(reading, matchesFor(reading.name)));
 };
 
@@ -192,14 +192,14 @@ describe("what Enter does", () => {
   });
 
   it("waits only for text that could be a name", () => {
-    const early = (text: string) => goesTo(choose(readSearch(text, TODAY), "loading"));
+    const early = (text: string) => goesTo(choose(readSearch(text, NOW), "loading"));
     expect(["lebron", "will barton", "lebron stats", "best"].map(early)).toEqual(["wait", "wait", "wait", "wait"]);
     expect(["who leads the league in blocks", "lebron vs jordan", "best defense", "will the lakers win"].map(early)).toEqual(["ask", "ask", "ask", "ask"]);
     expect(["lakers", "lakers roster", "scores"].map(early)).toEqual(["/teams/los-angeles-lakers", "/teams/los-angeles-lakers", "/scores"]);
   });
 
   it("lets the player page try a name while names cannot be looked up", () => {
-    const failed = (text: string) => goesTo(choose(readSearch(text, TODAY), "failed"));
+    const failed = (text: string) => goesTo(choose(readSearch(text, NOW), "failed"));
     expect(failed("  Luka Dončić ")).toBe("/players/luka-doncic");
     expect(failed("Lakers")).toBe("/teams/los-angeles-lakers");
     expect(failed("trade")).toBe("ask");
@@ -216,7 +216,7 @@ describe("what Enter does", () => {
 
 describe("the names under the box", () => {
   it("leaves out guesses that have nothing in common with the text", () => {
-    const shown = (text: string) => namesToShow(readSearch(text, TODAY), matchesFor(readSearch(text, TODAY).name)).map(({ name }) => name);
+    const shown = (text: string) => namesToShow(readSearch(text, NOW), matchesFor(readSearch(text, NOW).name)).map(({ name }) => name);
     expect(shown("seattle")).toEqual([]);
     expect(shown("trade")).toEqual([]);
     expect(shown("who is lebron")).toEqual(["LeBron James"]);
@@ -250,4 +250,21 @@ describe("completeName", () => {
 
 it("puts any question safely in an address", () => {
   expect(askHref("Who has 30 & 10?")).toBe("/ask?q=Who+has+30+%26+10%3F");
+});
+
+describe("a day by its nearness", () => {
+  const at = (text: string, now: string, timeZone: string) => goesTo(choose(readSearch(text, new Date(now), timeZone), []));
+
+  it("tonight is still the night that is ending, past midnight", () => {
+    // The page is called "Tonight's scores" at that hour too.
+    expect(at("tonight's scores", "2026-12-26T05:10:00Z", "America/New_York")).toBe("/scores?date=2026-12-25");
+    expect(at("tonight's scores", "2026-12-26T12:00:00Z", "America/New_York")).toBe("/scores?date=2026-12-26");
+    expect(at("last night's scores", "2026-12-26T05:10:00Z", "America/New_York")).toBe("/scores?date=2026-12-25");
+  });
+
+  it("today is the visitor's own", () => {
+    // Ten past midnight on the 26th in New York.
+    expect(at("today's scores", "2026-12-26T05:10:00Z", "America/Los_Angeles")).toBe("/scores?date=2026-12-25");
+    expect(at("today's scores", "2026-12-26T05:10:00Z", "America/New_York")).toBe("/scores?date=2026-12-26");
+  });
 });

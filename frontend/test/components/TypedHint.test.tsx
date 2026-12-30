@@ -33,6 +33,17 @@ it("erases a question and types the next, letter by letter, until every one has 
   expect([...seen].sort()).toEqual([...HINTS].sort());
 });
 
+it("keeps typing when the page around it is refreshed", async () => {
+  const { container, rerender } = render(<TypedHint hints={HINTS} />);
+  await wait(2_600);
+  const halfway = shown(container)!;
+  expect(halfway.length).toBeLessThan(HINTS[0].length);
+  // The server sends the same examples again, in a new list.
+  rerender(<TypedHint hints={[...HINTS]} />);
+  await wait(100);
+  expect(shown(container)!.length).toBeLessThan(halfway.length);
+});
+
 it("stands still for people who asked for less motion", async () => {
   vi.stubGlobal("matchMedia", (media: string) => ({ matches: media.includes("reduce"), media }));
   const { container } = render(<TypedHint hints={HINTS} />);
